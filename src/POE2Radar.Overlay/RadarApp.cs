@@ -75,6 +75,7 @@ public sealed class RadarApp : IDisposable
     private sealed record AtlasRender(bool Open, IReadOnlyList<AtlasMark> Marks, AtlasPoint? Start, AtlasPoint? End, IReadOnlyList<AtlasPoint>? Route, AtlasPoint? Current, IReadOnlyList<AtlasAutoSpec> AutoRoutes, IReadOnlyList<AtlasBoatSpec> Boats)
     {
         public static readonly AtlasRender Closed = new(false, Array.Empty<AtlasMark>(), null, null, null, null, Array.Empty<AtlasAutoSpec>(), Array.Empty<AtlasBoatSpec>());
+        public static readonly AtlasRender OpenWithoutNodes = Closed with { Open = true };
     }
     private readonly List<Poe2Atlas.AtlasBoatButton> _atlasButtons = new();   // world-thread scratch: region buttons from the canvas walk
     private volatile AtlasRender _atlasRender = AtlasRender.Closed;
@@ -169,7 +170,7 @@ public sealed class RadarApp : IDisposable
     // ≈ 0.574 at max zoom-out, offset 0.)
 
     /// <summary>Directory holding the user config files (shared with <see cref="RadarSettings"/>).</summary>
-    private static string ConfigDir => Path.Combine(AppContext.BaseDirectory, "config");
+    private static string ConfigDir => RadarSettings.ConfigDirectory;
 
     // ── World-thread working fields (written ONLY by the world tick; never read by the render thread —
     //    the render thread reads the published _world snapshot instead). ──
@@ -223,7 +224,8 @@ public sealed class RadarApp : IDisposable
 
     // ── Auto-flask (opt-in input). Foreground + in-game gated; F8 master kill-switch.
     //    Flask keys are configurable in RadarSettings (LifeKey/ManaKey). ──
-    private bool _autoFlask = true;                        // restored from settings in ctor; toggle with F8
+    private bool _autoFlask;                               // restored from settings in ctor; toggle with F8
+    private readonly bool _inputEnabled;
     private DateTime _lifeFiredAt = DateTime.MinValue, _manaFiredAt = DateTime.MinValue;
     private DateTime _nextToggleAt = DateTime.MinValue;
     private DateTime _nextPathKeyAt = DateTime.MinValue;
@@ -288,12 +290,13 @@ public sealed class RadarApp : IDisposable
 
     public void RequestShutdown() => _shutdown = true;
 
-    public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot)
+    public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, bool inputEnabled = true)
     {
         _process = process;
         _reader = reader;
         _settings = RadarSettings.Load();
-        _autoFlask = _settings.AutoFlaskEnabled;   // restore the persisted F8 state (default ON)
+        _inputEnabled = inputEnabled;
+        _autoFlask = inputEnabled && _settings.AutoFlaskEnabled;
         Console.WriteLine($"Settings: {RadarSettings.FilePath}");
         Console.WriteLine($"Entity names: {EntityNameResolver.Shared.Count} mappings; zones: {ZoneGuide.Shared.Count}");
         _live = new Poe2Live(reader, gameStateSlot);
@@ -563,7 +566,6 @@ public sealed class RadarApp : IDisposable
         _landmarkStoreGen = _landmarkStore.Generation;
         _modCatalog = new ModCatalog(Path.Combine(ConfigDir, "known_mods.json"));
         _priceBook = new Pricing.PriceBook(Path.Combine(ConfigDir, "price_cache.json"), _settings.GroundItems.League);
-        _priceBook.RefreshIfDue(); // kick a background fetch on startup if the cache is stale
         Console.WriteLine($"Hidden entities: {_hidden.Count} pattern(s); display rules: {_displayRules.Count}; known mods: {_modCatalog.Count}");
         _api = new ApiServer(() => _state, _settings, GetNavSelection, ToggleNavTarget, ClearNavSelection,
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
@@ -1459,7 +1461,7 @@ public sealed class RadarApp : IDisposable
         _ = _live.PlayerVitals(localPlayer);
         _charLevel = _live.PlayerLevel(localPlayer);   // changes ~never; 30 Hz is plenty
         _terrain ??= _live.Terrain(areaInstance);
-        _entities = _live.Entities(areaInstance);
+        _entities = _live.Entities(areaInstance, localPlayer);
         // Drop the local player's own entity — it lives in the AwakeEntities map like any
         // other Player, but the dedicated center blip already represents "you" (gated by
         // ShowPlayerBlip). Without this, a Player-category dot renders at map-center even with
@@ -1828,14 +1830,15 @@ public sealed class RadarApp : IDisposable
         // No plausible vitals read (Life component missing, or vital offsets drifted past the auto-
         // relocation's reach): DON'T fire — firing on unknown HP would either spam or never trigger.
         // Surface it so a post-patch break is visible instead of silently "armed but never fires".
-        if (_live.PlayerVitals(localPlayer) is not { } v)
+        if (_liveRender.PlayerVitals(localPlayer) is not { } v)
         {
             _flaskNote = "paused (vitals unreadable — offsets may have drifted)";
             return;
         }
         _hpPct = v.HpPct; _manaPct = v.ManaPct; _esPct = v.EsPct;
 
-        if (!_autoFlask) { _flaskNote = "OFF (F8)"; return; }
+        if (!_autoFlask) { _flaskNote = _inputEnabled ? "OFF (F8)" : "OFF (research mode)"; return; }
+        if (v.HpCur <= 0) { _flaskNote = "paused (character dead)"; return; }
         if (GetForegroundWindow() != _gameHwnd) { _flaskNote = "paused (PoE2 not focused)"; return; }
         _flaskNote = "armed";
 
@@ -1853,12 +1856,14 @@ public sealed class RadarApp : IDisposable
         var now = DateTime.UtcNow;
         if (lifeTrigger && now - _lifeFiredAt >= TimeSpan.FromMilliseconds(_settings.LifeCooldownMs))
         {
-            SendInputNative.Tap((ushort)_settings.LifeKey); _lifeFiredAt = now; _flaskNote = lifeReason;
+            _flaskNote = SendInputNative.TryTap((ushort)_settings.LifeKey) ? lifeReason : "life input failed";
+            _lifeFiredAt = now;
         }
         if (v.ManaPct < _settings.ManaThresholdPct &&
             now - _manaFiredAt >= TimeSpan.FromMilliseconds(_settings.ManaCooldownMs))
         {
-            SendInputNative.Tap((ushort)_settings.ManaKey); _manaFiredAt = now; _flaskNote = $"mana@{v.ManaPct:F0}%";
+            _flaskNote = SendInputNative.TryTap((ushort)_settings.ManaKey) ? $"mana@{v.ManaPct:F0}%" : "mana input failed";
+            _manaFiredAt = now;
         }
     }
 
@@ -1867,7 +1872,7 @@ public sealed class RadarApp : IDisposable
     private void HandleHotkeys()
     {
         // F8 master kill-switch for auto-flask (debounced).
-        if (Down(0x77) && DateTime.UtcNow >= _nextToggleAt)
+        if (_inputEnabled && Down(0x77) && DateTime.UtcNow >= _nextToggleAt)
         {
             _autoFlask = !_autoFlask;
             _nextToggleAt = DateTime.UtcNow.AddMilliseconds(300);
@@ -1984,12 +1989,13 @@ public sealed class RadarApp : IDisposable
     /// screen = relPos × (UIscale×zoom), UIscale = winH/1600. Pure uniform scale, NO offset — relPos
     /// already has pan baked in and the canvas origin sits at screen (0,0) (the long-proven 1080p default
     /// was scale≈0.572 / offset 0). This is what lines up at any resolution with no hand-calibration.
-    /// Returned in the 8-coeff homography layout (shear + perspective + offset = 0).</summary>
+    /// The node position is the upper-left of a standard 40×40 icon. Center the overlay on that icon.</summary>
     private double[] AtlasProjection()
     {
         float uiScale = _window.Height > 0 ? _window.Height / 1600f : 1080f / 1600f;
         float scale = uiScale * (_atlasZoom > 0.01f ? _atlasZoom : 0.85f);
-        return new double[] { scale, 0, 0, 0, scale, 0, 0, 0 };
+        float center = 20f * scale;
+        return new double[] { scale, 0, center, 0, scale, center, 0, 0 };
     }
 
     // ── Unified navigation-target selection (draw-only guidance, multi-select). ──────────────
@@ -2810,10 +2816,12 @@ public sealed class RadarApp : IDisposable
             // flicker) so the route doesn't blink out. Treat the atlas as CLOSED only when the panel's visible
             // bit reads closed AND we've had no good read for a short grace — that absorbs both the node-read
             // miss and a racy visible-bit read, while still clearing promptly on a real close.
-            var stillOpen = _atlas.IsAtlasOpen(inGameState) || (DateTime.UtcNow - _atlasGoodAt).TotalSeconds < 0.4;
-            if (_atlasRender.Open && stillOpen) return;      // keep last marks/route — no flicker
+            var worldOpen = _atlas.IsWorldOpen(inGameState);
+            var atlasOpen = worldOpen && _atlas.IsAtlasOpen(inGameState);
+            var grace = !worldOpen && (DateTime.UtcNow - _atlasGoodAt).TotalSeconds < 0.4;
+            if (_atlasRender.Open && (atlasOpen || grace)) return;
             _builtAtlasOnce = false; _lastAtlasSig = 0;      // force a rebuild on reopen
-            if (!ReferenceEquals(_atlasRender, AtlasRender.Closed)) _atlasRender = AtlasRender.Closed;
+            _atlasRender = worldOpen ? AtlasRender.OpenWithoutNodes : AtlasRender.Closed;
             return;                                          // (manual START/END grids persist)
         }
         _atlasGoodAt = DateTime.UtcNow;
