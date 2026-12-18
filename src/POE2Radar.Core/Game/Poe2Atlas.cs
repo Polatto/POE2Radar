@@ -279,7 +279,7 @@ public sealed class Poe2Atlas
         int GridX, int GridY, string MapName, string MapCode, IReadOnlyList<string> Tags,
         bool Accessible, bool Completed, string Kind,
         string MapType, string MapGroup, IReadOnlyList<string> MapDataTags, byte Status = 0, string Rumour = "", ushort RevealId = Poe2.AtlasNode.RevealIdNone,
-        string? HideoutOwner = null, string? HideoutRewardId = null, string? HideoutReward = null, string EndgameRowId = "")
+        string? HideoutOwner = null, string? HideoutRewardId = null, string? HideoutReward = null, string EndgameRowId = "", byte RevealedFlag = 0)
     {
         /// <summary>An Expedition OCEAN ISLAND node (not a normal map that merely shares its display name). Signal: the
         /// node's EndgameMaps row (el+<see cref="Poe2Offsets.AtlasNode.EndgameMapRow"/>) carries an island rumour
@@ -303,9 +303,10 @@ public sealed class Poe2Atlas
         /// <summary>A public PLAYER hideout node (content tag "Player Hideout") — <see cref="HideoutOwner"/>/
         /// <see cref="HideoutReward"/> are set (null on every other node, incl. plain "Hideout" nodes).</summary>
         public bool IsPlayerHideout => HideoutOwner != null;
-        /// <summary>Ever revealed (u16 reveal id at <see cref="Poe2Offsets.AtlasNode.RevealId"/> != 0xFFFF). An
-        /// unrevealed node can still be fog-radius VISIBLE; an unrevealed Expedition island is a boat target.</summary>
-        public bool Revealed => RevealId != Poe2.AtlasNode.RevealIdNone;
+        /// <summary>Revealed (fog dissipated) — 1.0 byte flag at <see cref="Poe2Offsets.AtlasNode.RevealedFlag"/> (✓ 2026-12-17 tower
+        /// reveal diff). The pre-1.0 u16 <see cref="RevealId"/> is still read for the Research probes but no longer drives this.
+        /// An unrevealed node can still be loaded (fog-border band) with full content; an unrevealed island is a boat target.</summary>
+        public bool Revealed => RevealedFlag != 0;
         /// <summary>The 16x16 atlas grid block this node belongs to (see <see cref="Poe2Offsets.AtlasRegionButton"/>).</summary>
         public (int X, int Y) Block => (GridX >> Poe2.AtlasRegionButton.BlockShift, GridY >> Poe2.AtlasRegionButton.BlockShift);
         /// <summary>The node's atlas grid coordinate (<see cref="Poe2Offsets.AtlasNode.GridPos"/>) — the
@@ -328,8 +329,11 @@ public sealed class Poe2Atlas
     private nint _nodeCanvas;    // cached parent container holding the node elements
     private int _nodeRetry;      // throttle re-detection when not located
     private int _hiddenTicks;    // counts ticks the cached canvas read as hidden (self-heal a stale cache)
-    // Map names and content tags are cached per element and resolved in batches.
-    private readonly Dictionary<nint, (string code, string map, string[] content, AtlasMapData.MapMeta meta)> _tagCache = new();
+    // Map names and content tags are cached per (element, node grid pos) and resolved in batches. 1.0 POOLS the
+    // node UiElements (only a window near the camera exists; elements are re-bound to other nodes as you pan),
+    // so an element-only key served stale tags — e.g. every element that ever hosted a Player Hideout kept
+    // reporting it (and its stale owner/reward fields). Grid pos is unique per node → a re-bound element re-resolves.
+    private readonly Dictionary<(nint el, int gx, int gy), (string code, string map, string[] content, AtlasMapData.MapMeta meta)> _tagCache = new();
     private static readonly string[] NoTags = Array.Empty<string>();
 
     // Expedition "island rumour" per EndgameMaps row (el+AtlasNode.EndgameMapRow → row; row+AtlasMapRow.Rumour →
@@ -355,7 +359,7 @@ public sealed class Poe2Atlas
 
     public bool IsWorldOpen(nint inGameState)
     {
-        var panel = ChildAt(Ptr(inGameState + Poe2.InGameState.UiRoot), Poe2.AtlasPanel.UiRootChildIndex);
+        var panel = WorldPanel(Ptr(inGameState + Poe2.InGameState.UiRoot));
         return panel != 0 && HierarchicallyVisible(panel);
     }
 
@@ -449,9 +453,10 @@ public sealed class Poe2Atlas
             var status = flags;   // full state byte (fork bits: 0x04 locked, 0x10 has content)
             // Resolved (cached): map names and rolled content tags.
             // Budget-limited per call so the first read doesn't hitch the tick; fills in over a few calls.
-            if (!_tagCache.TryGetValue(el, out var resolved))
+            if (!_tagCache.TryGetValue((el, gridX, gridY), out var resolved))
             {
-                if (resolveBudget > 0) { resolved = ResolveTags(el); _tagCache[el] = resolved; resolveBudget--; }
+                if (_tagCache.Count > 8192) _tagCache.Clear();   // pooled elements × visited nodes — keep bounded
+                if (resolveBudget > 0) { resolved = ResolveTags(el); _tagCache[(el, gridX, gridY)] = resolved; resolveBudget--; }
                 else { resolved = ("", "", NoTags, default); allCached = false; } // budget spent — retried next call (not cached)
             }
             var kind = Classify(resolved.code);   // map-archetype class (Citadel/Boss/Tower/Unique/Merchant/Normal) — first-class track target
@@ -460,7 +465,8 @@ public sealed class Poe2Atlas
             outNodes.Add(new AtlasNodeLive(el, id, content, state, biome, flags, 0, x, y, w, h, scale, visible, 0, gridX, gridY, resolved.map, resolved.code, resolved.content, accessible, completed, kind,
                 meta.Type ?? "", meta.Group ?? "", meta.Tags ?? NoTags, status, rumourRow.Rumour,
                 _reader.TryReadStruct<ushort>(el + Poe2.AtlasNode.RevealId, out var rid) ? rid : Poe2.AtlasNode.RevealIdNone,
-                EndgameRowId: rumourRow.RowId));
+                EndgameRowId: rumourRow.RowId,
+                RevealedFlag: _reader.TryReadStruct<byte>(el + Poe2.AtlasNode.RevealedFlag, out var rvf) ? rvf : (byte)0));
             // Public PLAYER hideout (supporter-pack beacon): owner + reward, read ONLY for nodes tagged
             // "Player Hideout" (a handful) — plain claimable "Hideout" nodes don't carry these fields.
             if (Array.IndexOf(resolved.content, Poe2.AtlasNode.PlayerHideoutTag) >= 0)
@@ -718,7 +724,9 @@ public sealed class Poe2Atlas
     {
         if (_nodeCanvas == 0) return;
         var begin = Ptr(_nodeCanvas + Poe2.AtlasGraph.ConnectionsVec);
-        if (begin == 0 || !_reader.TryReadStruct<nint>(_nodeCanvas + Poe2.AtlasGraph.ConnectionsVec + 8, out var end))
+        if (begin == 0 || !_reader.TryReadStruct<nint>(_nodeCanvas + Poe2.AtlasGraph.ConnectionsVec + 8, out var end)
+            || !_reader.TryReadStruct<nint>(_nodeCanvas + Poe2.AtlasGraph.ConnectionsVec + 16, out var cap)
+            || (long)begin > (long)end || (long)end > (long)cap || ((long)begin & 0xF) != 0)
         {
             ClearGraph();
             return;
@@ -730,6 +738,15 @@ public sealed class Poe2Atlas
         if (count is <= 0 or > 200000) return;
         var buf = new byte[count * Poe2.AtlasGraph.EdgeStride];
         if (_reader.TryReadBytes(begin, buf) < buf.Length) return;   // keep the previous graph; retry next call
+        // Garbage guard: every endpoint must be a plausible grid coord (a misaligned read yields huge ints).
+        var bad = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var o = i * Poe2.AtlasGraph.EdgeStride;
+            for (var k = 0; k < 4; k++)
+                if (Math.Abs(BitConverter.ToInt32(buf, o + 4 + k * 4)) > 1000) { bad++; break; }
+        }
+        if (bad * 20 > count) return;   // >5% implausible edges: reject, keep previous graph
         ClearGraph();
         _graphBegin = begin;
         _graphEnd = end;
@@ -827,43 +844,53 @@ public sealed class Poe2Atlas
     // 2026-11-18 patch (✓ live 2026-11-25, --atlas-fogdump n.0.0.i+2E8='Powerful Map Boss'): the badge child now
     // holds the plain DISPLAY name at +0x2E8 and a "[Code|Display]"-tagged DESCRIPTION at +0x308
     // ("Area contains a [PowerfulMapBoss|Powerful Map Boss]"). Was a single "[Code|Display]" string at +0x300.
-    private const int BadgeContentStr = 0x2E8;
-    private const int BadgeDescStr    = 0x308;
+    // PoE2 1.0 (✓ 2026-12-13, --atlas-node-strings): the badge block moved -0x20 (display +0x2C8, description +0x308→+0x2E8,
+    // content row +0x308) and the stack is no longer always node[0][0] — see Poe2.AtlasBadge.
 
     /// <summary>Read + parse a node's content-badge display names (no lock — caller holds <see cref="_nodeLock"/>,
-    /// e.g. ResolveTags via ReadCanvasNodes). Returns the display portion of each "[Code|Display]" badge.</summary>
+    /// e.g. ResolveTags via ReadCanvasNodes). Scans node[i][0] for every node child i (the badge stack sits at node[1]
+    /// when node[0] is a waystone/progress widget); a child counts as a badge only if its content row (+ContentRow →
+    /// +0) is a printable identifier, which rejects unrelated widgets.</summary>
     private List<string> BadgeContentsNoLock(nint el)
     {
         var result = new List<string>();
-        var n0 = Ptr(Ptr(el + Poe2.UiElement.Children));           // node[0]
-        if (n0 == 0) return result;
-        var n00 = Ptr(Ptr(n0 + Poe2.UiElement.Children));          // node[0][0] = content-badge container
-        if (n00 == 0) return result;
-        var begin = Ptr(n00 + Poe2.UiElement.Children);
-        if (begin == 0 || !_reader.TryReadStruct<nint>(n00 + Poe2.UiElement.ChildrenEnd, out var end)) return result;
-        var count = ((long)end - (long)begin) / 8;
-        if (count is <= 0 or > 64) return result;
-        for (long i = 0; i < count; i++)
+        var nb = Ptr(el + Poe2.UiElement.Children);
+        if (nb == 0 || !_reader.TryReadStruct<nint>(el + Poe2.UiElement.ChildrenEnd, out var ne)) return result;
+        var nCount = Math.Min(((long)ne - (long)nb) / 8, Poe2.AtlasBadge.MaxStackChildren);
+        for (long k = 0; k < nCount; k++)
         {
-            var child = Ptr(begin + (nint)(i * 8));
-            if (child == 0) continue;
-            var sp = Ptr(child + BadgeContentStr);                  // badge child → display-name ptr
-            var name = sp != 0 ? ParseBadgeName(_reader.ReadStringUtf16(sp, 96)) : "";
-            if (name.Length == 0)
+            var nk = Ptr(nb + (nint)(k * 8));                       // node[k]
+            var stack = nk == 0 ? 0 : Ptr(Ptr(nk + Poe2.UiElement.Children)); // node[k][0] = candidate badge container
+            if (stack == 0) continue;
+            var begin = Ptr(stack + Poe2.UiElement.Children);
+            if (begin == 0 || !_reader.TryReadStruct<nint>(stack + Poe2.UiElement.ChildrenEnd, out var end)) continue;
+            var count = ((long)end - (long)begin) / 8;
+            if (count is <= 0 or > 64) continue;
+            for (long i = 0; i < count; i++)
             {
-                // Fallback: the description's first "[Code|Display]" token.
-                var dp = Ptr(child + BadgeDescStr);
-                if (dp != 0)
+                var child = Ptr(begin + (nint)(i * 8));
+                if (child == 0 || !IsBadgeId(_reader.ReadStringUtf16(Ptr(Ptr(child + Poe2.AtlasBadge.ContentRow)), 64))) continue;
+                var sp = Ptr(child + Poe2.AtlasBadge.DisplayStr);
+                var name = sp != 0 ? ParseBadgeName(_reader.ReadStringUtf16(sp, 96)) : "";
+                if (name.Length == 0)
                 {
-                    var d = _reader.ReadStringUtf16(dp, 128);
-                    int lb = d.IndexOf('['), rb = lb >= 0 ? d.IndexOf(']', lb) : -1;
-                    if (rb > lb) name = ParseBadgeName(d.Substring(lb, rb - lb + 1));
+                    // Fallback: the description's first "[Code|Display]" token.
+                    var dp = Ptr(child + Poe2.AtlasBadge.DescStr);
+                    if (dp != 0)
+                    {
+                        var d = _reader.ReadStringUtf16(dp, 128);
+                        int lb = d.IndexOf('['), rb = lb >= 0 ? d.IndexOf(']', lb) : -1;
+                        if (rb > lb) name = ParseBadgeName(d.Substring(lb, rb - lb + 1));
+                    }
                 }
+                if (name.Length > 0 && !result.Contains(name)) result.Add(name);
             }
-            if (name.Length > 0 && !result.Contains(name)) result.Add(name);
         }
         return result;
     }
+
+    /// <summary>Content-row id sanity check ("HildaHuntBoss", "DeadlyMapBoss"): 3..64 chars of [A-Za-z0-9_].</summary>
+    private static bool IsBadgeId(string s) => s.Length is >= 3 and <= 64 && s.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>Public, lock-guarded variant of <see cref="BadgeContentsNoLock"/> for external callers (F10).</summary>
     public List<string> ReadContentBadges(nint el)
@@ -883,6 +910,8 @@ public sealed class Poe2Atlas
         int pipe = s.IndexOf('|');
         if (pipe >= 0) s = s[(pipe + 1)..];
         s = s.Trim();
+        // Multi-token markup ("Map Boss] drops a [SanctumKey|Djinn Barya") is a description, not a badge name.
+        if (s.IndexOfAny(['[', ']', '|', '\n', '\r']) >= 0) return "";
         return LooksLikeName(s) ? s : "";
     }
 
@@ -1083,7 +1112,7 @@ public sealed class Poe2Atlas
             }
         }
 
-        // CONTENT BADGES (node[0][0] children, +0x2E8 display / +0x308 description): the boss-TIER badge "Deadly Map
+        // CONTENT BADGES (node[k][0] children, Poe2.AtlasBadge: +0x2C8 display / +0x2E8 description): the boss-TIER badge "Deadly Map
         // Boss" and any other per-node content the headline collapses. Always read (a node can have a badge
         // with a null +0x310 row), de-duped against the headline/mechanic tags above.
         foreach (var bc in BadgeContentsNoLock(el))
@@ -1112,9 +1141,32 @@ public sealed class Poe2Atlas
         return string.Join(' ', parts);
     }
 
+    // UiRoot child index of the World panel. Drifts between builds (1.0 launch: 23; 2026-12-13 hotfix: 22), so
+    // it is resolved structurally: the child whose [MapView][EndgameCanvas] path exists. Cached; re-searched
+    // around the committed index when the cached one stops matching.
+    private int _worldPanelIndex = Poe2.AtlasPanel.UiRootChildIndex;
+
+    private nint WorldPanel(nint uiRoot)
+    {
+        if (uiRoot == 0) return 0;
+        var p = ChildAt(uiRoot, _worldPanelIndex);
+        if (p != 0 && HasEndgamePath(p)) return p;
+        for (var d = 0; d <= Poe2.AtlasPanel.UiRootChildSearch; d++)
+            foreach (var i in d == 0 ? new[] { Poe2.AtlasPanel.UiRootChildIndex } : new[] { Poe2.AtlasPanel.UiRootChildIndex - d, Poe2.AtlasPanel.UiRootChildIndex + d })
+            {
+                if (i < 0 || i == _worldPanelIndex) continue;
+                var c = ChildAt(uiRoot, i);
+                if (c != 0 && HasEndgamePath(c)) { _worldPanelIndex = i; return c; }
+            }
+        return 0;
+    }
+
+    private bool HasEndgamePath(nint panel) =>
+        ChildAt(ChildAt(panel, Poe2.AtlasPanel.MapViewChildIndex), Poe2.AtlasPanel.EndgameCanvasChildIndex) != 0;
+
     private nint EndgameCanvas(nint uiRoot)
     {
-        var world = ChildAt(uiRoot, Poe2.AtlasPanel.UiRootChildIndex);
+        var world = WorldPanel(uiRoot);
         var mapView = ChildAt(world, Poe2.AtlasPanel.MapViewChildIndex);
         return ChildAt(mapView, Poe2.AtlasPanel.EndgameCanvasChildIndex);
     }

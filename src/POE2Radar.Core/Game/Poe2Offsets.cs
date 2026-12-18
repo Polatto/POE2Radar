@@ -572,7 +572,7 @@ public static class Poe2
     /// <c>--tooltip-capture</c>): all 5 offered rewards read as full item entities with no hover needed.</summary>
     public static class Ritual
     {
-        public const int TileSlotItem = 0x4E0; // ✓ 2026-11-18 patch -0x18 (was 0x4F8); item-slot UiElement → reward item Entity (also the flask-bar slot field)
+        public const int TileSlotItem = 0x4E0; // ✓ 2026-12-13 PoE2 1.0 (--hover-diag: 4/4 flask-bar slots → FourFlaskLife9/Mana9/Charm9/Charm3; unchanged by 1.0). 2026-11-18 patch -0x18 (was 0x4F8); item-slot UiElement → reward item Entity (also the flask-bar slot field)
     }
 
     /// <summary>Atlas map-node UiElement (a subclass with its own vtable; ~1200+ instances live in the
@@ -597,7 +597,7 @@ public static class Poe2
         /// <summary>Fork: on the EndgameMaps.dat row reached via <see cref="AtlasNode.EndgameMapRow"/> (rows are
         /// 0xF1 bytes, packed/unaligned): +0xE3 → UTF-16 Expedition "island rumour" (e.g. "Warm but risky..." on
         /// ExpeditionLogBook_Prairie). Null/empty for normal maps. ✓ live 2026-11-25 (pre-1.0, --atlas-rumours).</summary>
-        public const int Rumour = 0xE3;
+        public const int Rumour = 0xE3; // ✓ 2026-12-13 PoE2 1.0 (--atlas-islands core path: 25/25 islands carry a rumour, 0 false positives over 1208 nodes; e.g. "Endless cliffs...")
     }
 
     public static class AtlasNode
@@ -610,12 +610,16 @@ public static class Poe2
         public const int MapNodeId   = 0x358; // node index, which can repeat across regions
         public const int Current     = 0x35C; // set on the Atlas node showing the player marker
         // ── Fork-only node fields (not covered by upstream) ──
-        public const int EndgameMapRow = 0x2F0; // ✓ live 2026-11-25 (pre-1.0) — ptr → this node's EndgameMaps.dat row; row +AtlasMapRow.Rumour → island rumour
+        public const int EndgameMapRow = 0x310; // ✓ 2026-12-13 PoE2 1.0 (--atlas-fork-fields: 400/400 nodes, ***row = node WorldArea id). Was 0x2F0 pre-1.0 (+0x20). — ptr → this node's EndgameMaps.dat row; row +AtlasMapRow.Rumour → island rumour
         /// <summary>✓ live 2026-11-25 (pre-1.0, Research --boat-dump fog diff) — u16 sequential REVEAL id: 0xFFFF = never
         /// revealed (fogged Expedition island / unexplored node); set to the next id when the node is revealed.
         /// Fog-radius "peeks" keep 0xFFFF.</summary>
-        public const int RevealId    = 0x33E;
+        public const int RevealId    = 0x368; // ? 2026-12-13 1.0 CANDIDATE — two u16 fields fit (+0x368: 1197×0xFFFF / 11 ids; +0x36C: 1188×0xFFFF / 20 ids). Re-confirm by sailing a boat (the block's nodes must get ids) with --atlas-fork-fields before/after. Was 0x33E pre-1.0.
         public const ushort RevealIdNone = 0xFFFF;
+        /// <summary>✓ live 2026-12-17 (1.0, Research --atlas-snap/--atlas-snapdiff around a TOWER reveal): byte 0 → 1 on exactly the
+        /// 49 nodes the tower uncovered (same nodes whose UiElement visible bit +0x169 bit3 turned on); untouched elsewhere.
+        /// Replaces <see cref="RevealId"/> (+0x368 stayed 0xFFFF on revealed nodes on 1.0) as the source of AtlasNodeLive.Revealed.</summary>
+        public const int RevealedFlag = 0x363;
         public const int ContentVec  = 0x350; // (community) StdVector begin (content list); End @ +0x358
 
         // ── Player Hideout nodes (0.5.5 "Archon of Corruption" supporter-pack beacon) ──────────────────
@@ -626,10 +630,10 @@ public static class Poe2
         /// <summary>✓ live 2026-11-27 — inline MSVC <c>std::wstring</c> owner "Name#1234": 16-byte SSO buffer /
         /// heap ptr, +0x10 size, +0x18 capacity (capacity ≥ 8 ⇒ heap ptr). Size seen as chars+1 — read
         /// <c>size</c> chars and cut at the first NUL.</summary>
-        public const int PlayerHideoutOwner  = 0x3B0;
+        public const int PlayerHideoutOwner  = 0x3D8; // ✓ 1.0 (2026-12-17, --player-hideouts / --atlas-hideout-hunt): 0x3B0→0x3D8 (+0x28). Stored lowercase ("durzogavin#0793"); the game UI capitalizes it
         /// <summary>✓ live 2026-11-27 — pointer (NOT 8-aligned) to the reward row of a .dat table (row stride
-        /// 0x4B; el+0x3D8 = the dat table object). See <see cref="HideoutRewardRowId"/> / <see cref="HideoutRewardRowText"/>.</summary>
-        public const int PlayerHideoutReward = 0x3D0;
+        /// 0x4B; pre-1.0 el+0x3D8 = the dat table object — on 1.0 presumably +0x400, not checked). See <see cref="HideoutRewardRowId"/> / <see cref="HideoutRewardRowText"/>.</summary>
+        public const int PlayerHideoutReward = 0x3F8; // ✓ 1.0 (2026-12-17): 0x3D0→0x3F8 (+0x28); row +0x00 "CurrencyRerollRarex1", +0x1E "Chaos Orb"
         /// <summary>✓ live 2026-11-27 — reward row +0x00 → UTF-16 reward id ("CurrencyAddModToRarex20", "UniqueBelt").</summary>
         public const int HideoutRewardRowId   = 0x00;
         /// <summary>✓ live 2026-11-27 — reward row +0x1E → UTF-16 display text ("20x Exalted Orb", "Divine Orb").
@@ -654,6 +658,19 @@ public static class Poe2
         public const int DataStatusLockedBit     = 0x04; // ✓ live 2026-11-25 — status bit2 = locked
         public const int DataStatusHasContentBit = 0x10; // ✓ live 2026-11-25 — status bit set on nodes carrying content (badge/headline)
         public const int DataMapId   = 0x290;  // ✓ live 2026-09-05 — ptr chain → UTF-16 "MapXxx" (the ROLLED map). 2026-09-05: was 0x2A0.  // ptr chain → UTF-16 "MapXxx"
+    }
+
+    /// <summary>Atlas node CONTENT BADGES (the icons stacked on a node: "Deadly Map Boss", "Great Beast", "Corruption", …).
+    /// Container = node[i][0] where node[i] is the node child named "content_stack_layout" — usually node[0], but nodes
+    /// that also show a waystone/progress widget have that at node[0] and the badge stack at node[1] (✓ 2026-12-13 1.0,
+    /// --atlas-node-strings: Canyon n.1.0.{0,1} = Great Beast / Corruption; Sealed Vault n.0.0.0 = Deadly Map Boss).
+    /// Each container child is one badge. Whole badge block moved -0x20 on 1.0 (pre-1.0: display +0x2E8, desc +0x308).</summary>
+    public static class AtlasBadge
+    {
+        public const int DisplayStr = 0x2C8; // ✓ 2026-12-13 1.0 — ptr → UTF-16 display name: plain "Great Beast" or tagged "[DeadlyMapBoss|Deadly Map Boss]"
+        public const int DescStr    = 0x2E8; // ✓ 2026-12-13 1.0 — ptr → UTF-16 "[Code|Display]"-tagged description ("Slay the [GreatBeast|Great Beast] to earn [HildasFavour|Hilda's Favour]")
+        public const int ContentRow = 0x308; // ✓ 2026-12-13 1.0 — ptr → content .dat row; row+0 → UTF-16 id ("HildaHuntBoss", "DeadlyMapBoss", "Corrupted")
+        public const int MaxStackChildren = 8; // node children scanned for the badge stack
     }
 
     /// <summary>Atlas "region action button" (✓ live 2026-11-25, Research <c>--boat-dump</c>) — the Expedition
@@ -684,7 +701,10 @@ public static class Poe2
     /// Re-discover after a patch with <c>POE2Radar.Research --atlas-graph</c>.</summary>
     public static class AtlasGraph
     {
-        public const int ConnectionsVec = 0x5E8; // Steam 1.0 canvas StdVector<edge>; end at +0x5F0
+        // ✓ 2026-12-17: 0x5F8 (begin@+0x5F8, end@+0x600, cap@+0x608). Live 845 loaded nodes: 1260 edges, 100% (2520/2520)
+        // endpoints == loaded node GridPos, avg degree 2.99. The old 0x5E8 was misaligned (+0x5E0 is a 68-byte
+        // neighbour-list vector; +0x5E8 read its end/cap pair) and +0x5C8 (20280 B) matches only 16.7%.
+        public const int ConnectionsVec = 0x5F8; // Steam 1.0 canvas StdVector<edge> (begin,end,cap)
         public const int EdgeStride     = 20;
         public const int EdgeSourceOff  = 0x04;  // StdTuple2D<int>
         public const int EdgeTargetOff  = 0x0C;  // StdTuple2D<int>
@@ -702,10 +722,11 @@ public static class Poe2
     /// Its visibility gates Atlas reads. Validate with <c>--atlas-gates</c> while opening and closing the screen.</summary>
     public static class AtlasPanel
     {
-        public const int UiRootChildIndex = 23; // ✓ Steam 1.0: World title at child path 23.3.1
+        public const int UiRootChildIndex = 22; // ✓ 2026-12-13 hotfix build (module 0x53DA000): World panel = UiRoot child 22 (21 children; 0 → 6 = Endgame canvas, 931 children). Was 23 on the 1.0 launch build. Poe2Atlas resolves it structurally (±UiRootChildSearch) so a ±1 drift self-heals.
+        public const int UiRootChildSearch = 3; // fork: search window around UiRootChildIndex for the World panel
         public const int ExpectedChildCount = 21; // Steam 1.0, World panel open
         public const int MapViewChildIndex = 0;
-        public const int EndgameCanvasChildIndex = 6; // World child path 0.6, hidden on campaign tabs
+        public const int EndgameCanvasChildIndex = 6; // ✓ 2026-12-13 World child path 0.6, hidden on campaign tabs
     }
 
     /// <summary>World hover tracker (community, 2026-06-07): <c>*(UiRoot+0x7D8)+0x630</c>; hovered entity
