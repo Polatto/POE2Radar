@@ -100,7 +100,9 @@ public readonly record struct ExchangeRow(double Ratio, long Stock, long CumStoc
 /// <summary>One reward a runeshape monolith will offer (computed BEFORE the panel is opened, from the
 /// device→station read + offline catalog). <see cref="Ex"/> is the priced full-stack value in Exalted
 /// (0 = unpriced); <see cref="Runes"/> is the rune pattern (for tooltips/detail).</summary>
-public readonly record struct MonolithReward(string Name, int Count, double Ex, int Size, string Runes);
+/// <remarks>Trade = priced from the official trade API (level-20 gem, median of the cheapest listings) instead of
+/// poe.ninja; Pending = that trade lookup is queued/in flight (drawn as "…").</remarks>
+public readonly record struct MonolithReward(string Name, int Count, double Ex, int Size, string Runes, bool Trade = false, bool Pending = false);
 
 /// <summary>A runeshape monolith to mark on the map. <see cref="Grid"/> is the device's grid position
 /// (projected like an entity dot / landmark); <see cref="Holes"/> is N (the slot count, drawn as a badge);
@@ -109,7 +111,13 @@ public readonly record struct MonolithReward(string Name, int Count, double Ex, 
 /// dashboard), value-sorted. Built at world rate in RadarApp; the renderer projects + draws.</summary>
 public sealed record MonolithMarker(
     NumVec2 Grid, int Holes, bool IsUnique, bool Collected, string AnchorName,
-    double BestEx, string BestName, uint Color, IReadOnlyList<MonolithReward> Rewards);
+    double BestEx, string BestName, uint Color, IReadOnlyList<MonolithReward> Rewards, bool BestTrade = false);
+
+/// <summary>An essence crystal (rare monster imprisoned in an essence monolith). <see cref="Grid"/> is the crystal's
+/// grid position; <see cref="Label"/> the compact essence list + value; <see cref="Color"/> the value tier
+/// (packed 0xAARRGGBB); <see cref="RareGrids"/> the co-located imprisoned rare(s) to ring (may be empty).</summary>
+public sealed record EssenceMarker(
+    NumVec2 Grid, string Label, double TotalEx, uint Color, IReadOnlyList<NumVec2> RareGrids, IReadOnlyList<string> Essences);
 
 /// <summary>What the PoE2 renderer needs each frame. Built fresh by <see cref="RadarApp"/>.</summary>
 public sealed record RenderContext(

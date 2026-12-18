@@ -690,9 +690,10 @@ public sealed class OverlayRenderer : IDisposable
     private void DrawRuneforge(ID2D1RenderTarget rt, RenderContext ctx)
     {
         if (ctx.RuneLabels is not { Count: > 0 } labels) return;
-        const float gap = 8f, boxW = 96f, boxH = 22f;
+        const float gap = 8f, boxH = 22f;
         foreach (var r in labels)
         {
+            var boxW = Math.Max(96f, r.Text.Length * 7.5f + 10f);   // widen for the longer "… trade" chips
             var lx = r.X + r.W + gap;             // just past the row's right edge
             var cy = r.Y + r.H * 0.5f;            // vertically centered on the row
             var box = new Vortice.RawRectF(lx, cy - boxH * 0.5f, lx + boxW, cy + boxH * 0.5f);
@@ -811,7 +812,7 @@ public sealed class OverlayRenderer : IDisposable
             rt.DrawEllipse(new Ellipse(p, 9f, 9f), _bStyle, 2.4f);          // value-coloured ring
             rt.DrawText(m.Holes.ToString(), _tf!,                           // N badge (white) inside the ring
                 new Rect(p.X - 4f, p.Y - 8f, p.X + 10f, p.Y + 8f), _bText!, DrawTextOptions.Clip);
-            var label = m.BestEx > 0 ? $"{m.BestEx:F0}ex · {m.BestName}" : $"{m.AnchorName} {m.Holes}h";
+            var label = m.BestEx > 0 ? $"{m.BestEx:F0}ex · {m.BestName}" + (m.BestTrade ? " (trade)" : "") : $"{m.AnchorName} {m.Holes}h";
             rt.DrawText(label, _tf!, new Rect(p.X + 13f, p.Y - 8f, p.X + 340f, p.Y + 9f), _bStyle, DrawTextOptions.Clip);
         }
     }
@@ -846,7 +847,7 @@ public sealed class OverlayRenderer : IDisposable
         float h = pad * 2f + titleH;
         foreach (var m in list)
         {
-            var rows = 0; foreach (var r in m.Rewards) if (r.Ex > 0 && rows < 3) rows++;
+            var rows = 0; foreach (var r in m.Rewards) if ((r.Ex > 0 || r.Pending) && rows < 3) rows++;
             h += headH + lineH * rows;
         }
         rt.FillRectangle(new Vortice.RawRectF(x, y, x + w, y + h), _bPanel!);
@@ -864,8 +865,9 @@ public sealed class OverlayRenderer : IDisposable
             var shown = 0;
             foreach (var r in m.Rewards)
             {
-                if (r.Ex <= 0 || shown >= 3) continue;
-                rt.DrawText($"  {r.Ex,4:F0}  {r.Name}", _tf!, new Rect(x + pad, cy, x + w - pad, cy + lineH), _bText!, DrawTextOptions.Clip);
+                if ((r.Ex <= 0 && !r.Pending) || shown >= 3) continue;
+                var row = r.Ex > 0 ? $"  {r.Ex,4:F0}  {r.Name}" + (r.Trade ? " (trade)" : "") : $"     …  {r.Name} (trade)";
+                rt.DrawText(row, _tf!, new Rect(x + pad, cy, x + w - pad, cy + lineH), _bText!, DrawTextOptions.Clip);
                 cy += lineH; shown++;
             }
         }

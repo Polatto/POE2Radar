@@ -1084,8 +1084,8 @@ public sealed class ApiServer : IDisposable
             monoliths = (s.Monoliths ?? Array.Empty<MonolithMarker>()).Select(m => new
             {
                 holes = m.Holes, unique = m.IsUnique, collected = m.Collected, anchor = m.AnchorName,
-                bestEx = m.BestEx, bestName = m.BestName, color = m.Color,
-                rewards = m.Rewards.Select(r => new { name = r.Name, count = r.Count, ex = r.Ex, size = r.Size, runes = r.Runes }),
+                bestEx = m.BestEx, bestName = m.BestName, bestTrade = m.BestTrade, color = m.Color,
+                rewards = m.Rewards.Select(r => new { name = r.Name, count = r.Count, ex = r.Ex, size = r.Size, runes = r.Runes, trade = r.Trade, pending = r.Pending }),
             }),
             // Currency-exchange live order book (when the exchange panel is open) for the dashboard
             // depth card + autonomous verification. Ratio = Get/Give; cum = running stock total.

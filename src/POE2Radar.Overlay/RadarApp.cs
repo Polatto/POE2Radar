@@ -51,6 +51,7 @@ public sealed class RadarApp : IDisposable
     private readonly LandmarkStore _landmarkStore;
     private readonly ModCatalog _modCatalog;
     private readonly Pricing.PriceBook _priceBook;
+    private readonly Pricing.TradeGemPricer _tradeGems;   // level-20 gem prices via the official trade API (throttled background queue)
     private int _landmarkGen;
     private int _displayRulesGen;
     private int _landmarkStoreGen;
@@ -577,6 +578,8 @@ public sealed class RadarApp : IDisposable
         _landmarkStoreGen = _landmarkStore.Generation;
         _modCatalog = new ModCatalog(Path.Combine(ConfigDir, "known_mods.json"));
         _priceBook = new Pricing.PriceBook(Path.Combine(ConfigDir, "price_cache.json"), _settings.GroundItems.League);
+        _tradeGems = new Pricing.TradeGemPricer(Path.Combine(ConfigDir, "trade_gem_cache.json"),
+            () => _priceBook.League, () => _priceBook.ExPerDivine, () => _priceBook.ExPerChaos, UpdateChecker.Current);
         Console.WriteLine($"Hidden entities: {_hidden.Count} pattern(s); display rules: {_displayRules.Count}; known mods: {_modCatalog.Count}");
         _api = new ApiServer(() => _state, _settings, GetNavSelection, ToggleNavTarget, ClearNavSelection,
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
@@ -611,6 +614,7 @@ public sealed class RadarApp : IDisposable
         exPerChaos = _priceBook.ExPerChaos,
         lastFetchUtc = _priceBook.LastFetchUtc,
         status = _priceBook.Status,
+        tradeGems = _tradeGems.Status,
     };
 
     private object VersionJson()
@@ -780,17 +784,40 @@ public sealed class RadarApp : IDisposable
         var labels = new List<RuneLabel>(rewards.Count);
         foreach (var r in rewards)
         {
-            if (_priceBook.TryByName(r.Name) is not { } pr) continue;     // unknown reward → no label
             var count = Math.Max(1, r.Count);
-            var totalEx = pr.Exalted * count;
-            // Show ONLY the value of the offer itself (full-stack value) — no "N×" count prefix, which
-            // read confusingly next to the price (e.g. "2× greater chaos orbs" → just its value).
-            var text = _priceBook.Format(totalEx);
+            double totalEx; string text;
+            if (_priceBook.TryByName(r.Name) is { } pr)
+            {
+                totalEx = pr.Exalted * count;
+                // Show ONLY the value of the offer itself (full-stack value) — no "N×" count prefix, which
+                // read confusingly next to the price (e.g. "2× greater chaos orbs" → just its value).
+                text = _priceBook.Format(totalEx);
+            }
+            else if (_settings.Monoliths.TradeGemPrices && Level20GemName(r.Name) is { } gem)
+            {
+                // "Skill Level 20: Bitter Dead" — no poe.ninja market; official trade API (lazy/throttled/cached).
+                var tp = _tradeGems.TryGet(gem, out var pending);
+                if (tp is { Found: true } t) { totalEx = t.Exalted * count; text = _priceBook.Format(totalEx) + " trade"; }
+                else if (pending) { labels.Add(new RuneLabel(r.X, r.Y, r.W, r.H, "… trade", 0xFFB0B0B0u)); continue; }
+                else continue;                                            // no listings → no label
+            }
+            else continue;                                                // unknown reward → no label
             // Value tier (absolute Exalted): ≥5 ex green, <0.5 ex dim red, else amber.
             var color = totalEx >= 5.0 ? 0xFF66E066u : totalEx < 0.5 ? 0xFFE06666u : 0xFFE6C84Du;
             labels.Add(new RuneLabel(r.X, r.Y, r.W, r.H, text, color));
         }
         _runeRender = new RuneRender(labels.Count > 0, labels);
+    }
+
+    /// <summary>The gem name from a runeforge panel row that offers a level-20 gem ("Skill Level 20: Bitter Dead",
+    /// "Support Level 20: Fist Of Kalguur"); null for any other row.</summary>
+    private static string? Level20GemName(string? row)
+    {
+        if (string.IsNullOrEmpty(row)) return null;
+        var i = row.IndexOf("Level 20:", StringComparison.OrdinalIgnoreCase);
+        if (i < 0) return null;
+        var name = row[(i + "Level 20:".Length)..].Trim();
+        return name.Length > 0 ? name : null;
     }
 
     /// <summary>Read the open Currency Exchange (Kalguur market) order book (cheap when closed — the reader
@@ -1109,12 +1136,19 @@ public sealed class RadarApp : IDisposable
 
             var offers = _monoCatalog.Offers(m.AnchorIdx, m.AnchorPos, m.HoleCount, m.IsUnique, areaLevel);
             var rewards = new List<MonolithReward>(offers.Count);
-            double best = 0; var bestName = "";
+            double best = 0; var bestName = ""; var bestTrade = false;
             foreach (var o in offers)
             {
                 var ex = o.Name.Length > 0 && _priceBook.TryByName(o.Name) is { } pr ? pr.Exalted * Math.Max(1, o.Count) : 0;
-                rewards.Add(new MonolithReward(o.Name.Length > 0 ? o.Name : o.Description, o.Count, ex, o.Size, o.Runes));
-                if (ex > best) { best = ex; bestName = o.Name; }
+                bool trade = false, pending = false;
+                // Level-20 Kalguran gems have no poe.ninja market → official trade API (lazy, throttled, cached).
+                if (ex <= 0 && o.IsGemLevel20 && o.Name.Length > 0 && cfg.TradeGemPrices)
+                {
+                    var tp = _tradeGems.TryGet(o.Name, out pending);
+                    if (tp is { Found: true } t) { ex = t.Exalted * Math.Max(1, o.Count); trade = true; }
+                }
+                rewards.Add(new MonolithReward(o.Name.Length > 0 ? o.Name : o.Description, o.Count, ex, o.Size, o.Runes, trade, pending));
+                if (ex > best) { best = ex; bestName = o.Name; bestTrade = trade; }
             }
             // Whole-structure value gate: below the floor, surface nothing (no icon/panel) — and, because
             // BuildNavTargets keys auto-pathing off a surviving marker, no auto-route either.
@@ -1124,7 +1158,7 @@ public sealed class RadarApp : IDisposable
             var anchor = m.IsUnique ? "Unique" : m.AnchorIdx >= 0 ? _monoCatalog.RuneName(m.AnchorIdx) : "?";
             markers.Add(new MonolithMarker(
                 e.Grid, m.HoleCount, m.IsUnique, m.Collected, anchor, best, bestName,
-                MonolithColor(best, cfg.HighlightMinEx), rewards));
+                MonolithColor(best, cfg.HighlightMinEx), rewards, bestTrade));
         }
         _monoRender = new MonolithRender(areaHash, markers);
     }
@@ -1547,6 +1581,7 @@ public sealed class RadarApp : IDisposable
         // Resolve + price unique ground drops (art basename → name + ex value) for the loot overlay.
         _priceBook.RefreshIfDue();
         _priceBook.Unit = Pricing.PriceBook.NormalizeUnit(_settings.HoverPrice.PriceUnit);   // display unit for every chip
+        _tradeGems.Enabled = _settings.Monoliths.TradeGemPrices;   // off → queue drains, nothing new is requested
         var itemLabels = BuildItemLabels();
 
         // Atlas F10 route — ReadNodes is cheap when the atlas is closed (it gates on the atlas

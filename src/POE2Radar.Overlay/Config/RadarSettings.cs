@@ -486,6 +486,18 @@ public sealed class MonolithSettings
     public bool PanelCollapsed { get; set; } = false;    // panel shrunk to its title bar (click the header to toggle)
     public bool ShowMapLabel { get; set; } = true;       // draw the value + top-reward label at the icon
     public float PanelMaxDistance { get; set; } = 0f;    // 0 = every monolith in the area; else only within N grid
+    // Price LEVEL-20 Kalguran gem rewards (no poe.ninja market) via the official trade API — a throttled,
+    // cached background lookup (TradeGemPricer), only for gems offered by monoliths in the current area.
+    public bool TradeGemPrices { get; set; } = true;
+}
+
+/// <summary>Essence crystals (rare monster imprisoned in an essence monolith): map label with the held essences +
+/// value, and a ring on the imprisoned rare.</summary>
+public sealed class EssenceSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool HighlightRare { get; set; } = true;      // ring the imprisoned rare next to the crystal
+    public double HighlightMinEx { get; set; } = 10.0;   // total value (Exalted) at/above which the marker turns green
 }
 
 /// <summary>
