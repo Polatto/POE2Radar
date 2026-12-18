@@ -531,6 +531,64 @@ public sealed partial class Poe2Live
         return new MonolithState(true, holes, idx, pos, false, collected);
     }
 
+    /// <summary>The essences held by an essence crystal + the imprisoned monster's metadata id.</summary>
+    public sealed record EssenceInfo(IReadOnlyList<(string Id, string Name)> Essences, string Monster);
+
+    private readonly Dictionary<nint, (nint comp, nint area)> _essComp = new();
+    private readonly Dictionary<nint, string> _essRowName = new();
+
+    /// <summary>Read an essence crystal's (entity metadata "…/MiscellaneousObjects/Monolith") held essences. Component
+    /// address cached per entity; the BaseItemTypes row names cached per row (static). Returns null when the
+    /// component is missing; an empty Essences list when the crystal was released (vector emptied).</summary>
+    public EssenceInfo? ReadEssenceMonolith(nint entity, nint areaInstance)
+    {
+        if (!_essComp.TryGetValue(entity, out var c) || c.area != areaInstance)
+        {
+            c = (ResolveComponent(entity, Poe2.EssenceMonolith.ComponentName), areaInstance);
+            _essComp[entity] = c;
+        }
+        if (c.comp == 0) return null;
+
+        var list = new List<(string, string)>();
+        if (_reader.TryReadStruct<StdVector>(c.comp + Poe2.EssenceMonolith.EssenceVec, out var v))
+        {
+            var n = ((long)v.Last - (long)v.First) / Poe2.EssenceMonolith.EntryStride;
+            if (v.First != 0 && n is > 0 and <= 32)
+                for (long i = 0; i < n; i++)
+                {
+                    var row = Ptr(v.First + (nint)(i * Poe2.EssenceMonolith.EntryStride));
+                    if (row == 0) continue;
+                    var bi = Ptr(row + Poe2.EssenceMonolith.EssenceBaseItem);
+                    if (bi == 0) continue;
+                    if (!_essRowName.TryGetValue(bi, out var packed))
+                    {
+                        string id = "", name = "";
+                        try
+                        {
+                            var ip = Ptr(bi + Poe2.EssenceMonolith.BaseItemId);
+                            var np = Ptr(bi + Poe2.EssenceMonolith.BaseItemName);
+                            if (ip != 0) id = _reader.ReadStringUtf16(ip, 160);
+                            if (np != 0) name = _reader.ReadStringUtf16(np, 96);
+                        }
+                        catch { }
+                        packed = id + "\n" + name;
+                        if (name.Length > 0) _essRowName[bi] = packed;   // don't cache failed reads
+                    }
+                    var parts = packed.Split('\n');
+                    if (parts[1].Length > 0) list.Add((parts[0], parts[1]));
+                }
+        }
+
+        var monster = "";
+        var mv = Ptr(c.comp + Poe2.EssenceMonolith.MonsterVariety);
+        if (mv != 0)
+        {
+            var mp = Ptr(mv);
+            if (mp != 0) try { monster = _reader.ReadStringUtf16(mp, 200); } catch { }
+        }
+        return new EssenceInfo(list, monster);
+    }
+
     private Rarity ReadRarity(nint entity)
     {
         // Rarity is fixed at spawn — read it once per entity and cache the value (not just the addr).

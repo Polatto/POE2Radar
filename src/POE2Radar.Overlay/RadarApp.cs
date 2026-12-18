@@ -150,6 +150,13 @@ public sealed class RadarApp : IDisposable
     }
     private volatile MonolithRender _monoRender = MonolithRender.Empty;
 
+    private sealed record EssenceRender(uint AreaHash, IReadOnlyList<EssenceMarker> Markers)
+    {
+        public static readonly EssenceRender Empty = new(0, Array.Empty<EssenceMarker>());
+    }
+    private volatile EssenceRender _essRender = EssenceRender.Empty;
+    private long _essNextMs;
+
     private readonly object _atlasLock = new();
     private readonly HashSet<nint> _atlasSel = new();   // selected node element addresses (from the dashboard)
     private DateTime _nextInspectAt = DateTime.MinValue; // F10 hotkey debounce (render thread)
@@ -530,6 +537,39 @@ public sealed class RadarApp : IDisposable
             if (n > 0) _displayRules.Replace(rules);
             _settings.MechanicLabelsV1 = true; _settings.Save();
             Console.WriteLine($"Display rules: added default labels to {n} non-monster rule(s).");
+        }
+        // One-time: 1.0 essence crystals are "Metadata/MiscellaneousObjects/Monolith" (no "Essence" in the path), so the
+        // stock Essence rule never fired. Add the path to the Match of any rule named "Essence" (additive, keeps customs).
+        if (!_settings.EssenceRuleV1)
+        {
+            const string essPath = "MiscellaneousObjects/Monolith";
+            var rules = _displayRules.All.ToList();
+            var n = 0;
+            foreach (var r in rules)
+                if (string.Equals(r.Name, "Essence", StringComparison.OrdinalIgnoreCase) && r.Match is { Count: > 0 }
+                    && !r.Match.Any(m => m.Contains("Monolith", StringComparison.OrdinalIgnoreCase)))
+                { r.Match = new List<string>(r.Match) { essPath }; n++; }
+            if (n > 0) _displayRules.Replace(rules);
+            _settings.EssenceRuleV1 = true; _settings.Save();
+            Console.WriteLine($"Display rules: added the essence-crystal path to {n} Essence rule(s).");
+        }
+        // One-time: 1.0 league (Conquerors of Wraeclast) supply chests — "Metadata/Chests/Conquerors/SuppliesChestCampaign"
+        // (✓ live 2026-12-17, Magic rarity, MinimapIcon POI). Own marker while UNOPENED; inserted first (rules are
+        // first-match) so the generic magic-chest style doesn't swallow it. Skipped if a rule already targets it.
+        if (!_settings.SuppliesRuleV1)
+        {
+            var rules = _displayRules.All.ToList();
+            if (!rules.Any(r => r.Match.Any(m => m.Contains("Conquerors/Supplies", StringComparison.OrdinalIgnoreCase))))
+            {
+                rules.Insert(0, new DisplayRule
+                {
+                    Name = "Supplies", Match = new() { "Chests/Conquerors/Supplies" }, Categories = new() { "Chest" },
+                    Chest = "Unopened", Shape = "Chest", Color = "#7CFF4F", Opacity = 1f, Size = 7f, Label = "Supplies",
+                });
+                _displayRules.Replace(rules);
+                Console.WriteLine("Display rules: added the Supplies chest rule.");
+            }
+            _settings.SuppliesRuleV1 = true; _settings.Save();
         }
         // One-time: broaden the ground-item categories from the old 4 to the full high-value set (now that
         // non-uniques actually price + draw). Only replaces the EXACT old default, so a custom set is kept.
@@ -1163,6 +1203,59 @@ public sealed class RadarApp : IDisposable
         _monoRender = new MonolithRender(areaHash, markers);
     }
 
+    /// <summary>Essence crystals: for each "MiscellaneousObjects/Monolith" entity, read its held essences, price them
+    /// (poe.ninja via PriceBook) and publish a compact label + the co-located imprisoned rare(s) (Monster/Rare within
+    /// ±2 grid). Throttled to ~3 Hz (rows are static; the vector only changes when the crystal is released).</summary>
+    private void UpdateEssences(nint areaInstance, uint areaHash)
+    {
+        var cfg = _settings.Essences;
+        if (!cfg.Enabled)
+        {
+            if (_essRender.Markers.Count > 0) _essRender = EssenceRender.Empty;
+            return;
+        }
+        var now = Environment.TickCount64;
+        if (now < _essNextMs && _essRender.AreaHash == areaHash) return;
+        _essNextMs = now + 350;
+
+        var markers = new List<EssenceMarker>();
+        foreach (var e in _entities)
+        {
+            if (!e.Metadata.EndsWith(POE2Radar.Core.Game.Poe2.EssenceMonolith.EntityMetadata, StringComparison.OrdinalIgnoreCase)) continue;
+            var info = _live.ReadEssenceMonolith(e.Address, areaInstance);
+            if (info == null || info.Essences.Count == 0) continue;   // released / unreadable → nothing
+
+            double total = 0; var names = new List<string>(info.Essences.Count);
+            foreach (var (_, name) in info.Essences)
+            {
+                var s = name.Replace("Essence of the ", "", StringComparison.OrdinalIgnoreCase)
+                            .Replace("Essence of ", "", StringComparison.OrdinalIgnoreCase);
+                names.Add(s);
+                if (_priceBook.IsLoaded && _priceBook.TryByName(name) is { } pr) total += pr.Exalted;
+            }
+            var label = "Essence: " + string.Join(", ", names)
+                      + (total > 0 ? $"  (≈{_priceBook.Format(total)})" : "");
+
+            var rares = new List<NumVec2>();
+            if (cfg.HighlightRare)
+                foreach (var m in _entities)
+                    if (m.Category == Poe2Live.EntityCategory.Monster && m.Rarity == Poe2Live.Rarity.Rare && m.IsAlive
+                        && Math.Abs(m.Grid.X - e.Grid.X) <= 2f && Math.Abs(m.Grid.Y - e.Grid.Y) <= 2f)
+                        rares.Add(m.Grid);
+
+            markers.Add(new EssenceMarker(e.Grid, label, total, EssenceColor(total, cfg.HighlightMinEx), rares, names));
+        }
+        _essRender = new EssenceRender(areaHash, markers);
+    }
+
+    private static uint EssenceColor(double ex, double threshold)
+    {
+        if (ex <= 0 || threshold <= 0) return 0xFF33E0FFu;        // cyan (stock Essence colour)
+        if (ex >= threshold) return 0xFF66E066u;                  // green
+        if (ex >= 0.6 * threshold) return 0xFFE6C84Du;            // amber
+        return 0xFF33E0FFu;
+    }
+
     /// <summary>Value tier for a monolith's best reward (packed 0xAARRGGBB): green at/above the threshold,
     /// yellow from 0.6×, neutral white below (or when nothing priced). Mirrors the ground-item tiers.</summary>
     private static uint MonolithColor(double bestEx, double threshold)
@@ -1452,6 +1545,7 @@ public sealed class RadarApp : IDisposable
             HoverPrice: _hoverFrame,
             // Runeshape monoliths: value-coloured map markers + nearby reward panel (world-space).
             Monoliths: monoliths,
+            Essences: worldFresh && _essRender.AreaHash == _areaHash ? _essRender.Markers : null,
             ShowMonolithPanel: _settings.Monoliths.ShowPanel,
             MonolithPanelCollapsed: _settings.Monoliths.PanelCollapsed,
             // Currency Exchange order-book depth panel (screen-space; only when the exchange panel is open).
@@ -1609,6 +1703,7 @@ public sealed class RadarApp : IDisposable
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
         UpdateMonoliths(areaInstance, areaLevel, areaHash);
+        UpdateEssences(areaInstance, areaHash);
 
 
         // Rebuild the unified navigation-target list (tiles + entity POIs) for this tick.

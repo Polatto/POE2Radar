@@ -201,6 +201,23 @@ public static class Poe2
         public const int RuneCount   = 34;   // ✓ Expedition2Runes rows 0..33
     }
 
+    /// <summary>"Monolith" component of the essence crystal entity (<c>Metadata/MiscellaneousObjects/Monolith</c>,
+    /// carries a MinimapIcon). The imprisoned rare is a SEPARATE monster entity at the same grid position.
+    /// All row pointers below are UNALIGNED (fine for RPM). ✓ validated live 2026-12-17 (game 1.0): 5 entries,
+    /// e.g. Essences row → BaseItemTypes row → id "Metadata/Items/Currency/CurrencyGreaterEssenceAttack",
+    /// name "Greater Essence of Battle"; monster "Metadata/Monsters/KaruiJadeSpearSpirit/KaruiJadeSpearSpiritFemale".</summary>
+    public static class EssenceMonolith
+    {
+        public const string ComponentName = "Monolith";
+        public const string EntityMetadata = "Metadata/MiscellaneousObjects/Monolith";
+        public const int EssenceVec     = 0xC8; // ✓ StdVector {begin,end} of 0x10-byte entries
+        public const int EntryStride    = 0x10; // ✓ entry +0x00 → Essences.dat row, +0x08 → dat file object
+        public const int MonsterVariety = 0xE0; // ✓ → MonsterVarieties row; row +0x00 → UTF-16 monster metadata id
+        public const int EssenceBaseItem = 0x00; // ✓ Essences row +0x00 → BaseItemTypes row
+        public const int BaseItemId     = 0x00; // ✓ BaseItemTypes row +0x00 → UTF-16 metadata id
+        public const int BaseItemName   = 0x20; // ✓ BaseItemTypes row +0x20 → UTF-16 display name
+    }
+
     /// <summary>ObjectMagicProperties component — monster/chest rarity.</summary>
     public static class ObjectMagicProperties
     {

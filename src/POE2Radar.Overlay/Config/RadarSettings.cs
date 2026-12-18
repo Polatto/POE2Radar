@@ -240,6 +240,13 @@ public sealed class RadarSettings
     // ── Runeshape-monolith reward overlay: value-coloured map icon + N badge + nearby reward panel. ──
     public MonolithSettings Monoliths { get; set; } = new();
 
+    // ── Essence crystals (imprisoned rare + held essences): map label + rare highlight. ──
+    public EssenceSettings Essences { get; set; } = new();
+    // One-time guard: adds the 1.0 essence-crystal path ("MiscellaneousObjects/Monolith") to the Essence rule's Match.
+    public bool EssenceRuleV1 { get; set; }
+    // One-time guard: inserts the 1.0 league "Supplies" chest rule (Metadata/Chests/Conquerors/SuppliesChest*, unopened) at the top.
+    public bool SuppliesRuleV1 { get; set; }
+
     // ── Currency Exchange (Kalguur market) order-book depth overlay: top-right panel with the best
     //    offered/wanted ratios + depth. Mirrors the GroundItems/Monoliths settings pattern. ──
     public CurrencyExchangeSettings CurrencyExchange { get; set; } = new();
@@ -602,7 +609,7 @@ public sealed class RadarStyles
         // merely carry "Strongbox" in their name (e.g. Chests/KedgeBayChests/KedgeBayChestStrongbox).
         // "StrongBoxes" hits the real boxes (BasicStrongboxLow lives under it) but not those.
         new() { Name = "Strongbox",  Match = new() { "StrongBoxes" }, Categories = new() { "Chest" }, Shape = "Chest", Color = "#FFB300", Opacity = 1f, Size = 6f },
-        new() { Name = "Essence",    Match = new() { "Essence" }, Categories = new() { "Object", "Other" }, Shape = "Flask",    Color = "#33E0FF", Opacity = 1f, Size = 7f },
+        new() { Name = "Essence",    Match = new() { "Essence", "MiscellaneousObjects/Monolith" }, Categories = new() { "Object", "Other" }, Shape = "Flask",    Color = "#33E0FF", Opacity = 1f, Size = 7f },
         // Match the real shrine namespace ONLY (Metadata/Shrines/Shrine_Trigger). A bare "Shrine" substring
         // false-positives on terrain cosmetics/spawners (GoblinShrineCosmetic, GoblinShrineSpawnerLeap) and
         // the ShrineFireDaemon effect carrier — none of which are the clickable shrine mechanic.

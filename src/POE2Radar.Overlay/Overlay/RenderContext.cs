@@ -244,6 +244,8 @@ public sealed record RenderContext(
     bool ShowMonolithPanel = true,
     // When true the monolith panel is shrunk to just its clickable title bar (toggled by clicking the header).
     bool MonolithPanelCollapsed = false,
+    // Essence crystals (imprisoned rare + held essences) to mark on the map. World-space (grid).
+    IReadOnlyList<EssenceMarker>? Essences = null,
     // ── Currency Exchange (Kalguur market) order-book depth panel (screen-space, top-right). Only populated
     //    when the exchange panel is open; Offered/Wanted are the aggregated ladders, Summary the one-line
     //    best-ratio/spread header. Mirrors the RuneLabels/Monoliths render-input pattern. ──

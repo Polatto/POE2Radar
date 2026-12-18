@@ -817,6 +817,25 @@ public sealed class OverlayRenderer : IDisposable
         }
     }
 
+    /// <summary>Essence crystals: a ring around the imprisoned rare(s), a value-coloured ring on the crystal and a
+    /// compact "Essence: A, B, C (≈X ex)" label to its right.</summary>
+    private void DrawEssences(ID2D1RenderTarget rt, RenderContext ctx, NumVec2 player, NumVec2 center, float scale)
+    {
+        if (ctx.Essences is not { Count: > 0 } ess) return;
+        foreach (var m in ess)
+        {
+            _bStyle!.Color = ColorFromU(m.Color);
+            foreach (var rg in m.RareGrids)
+            {
+                var rp = Project(new NumVec2(rg.X, rg.Y), player, center, scale);
+                rt.DrawEllipse(new Ellipse(rp, 8f, 8f), _bStyle, 2f);
+            }
+            var p = Project(new NumVec2(m.Grid.X, m.Grid.Y), player, center, scale);
+            rt.DrawEllipse(new Ellipse(p, 11f, 11f), _bStyle, 1.6f);
+            // No essence-list text: the user wants just the map marking (ring + rule icon). m.Label kept for API/debug.
+        }
+    }
+
     /// <summary>The nearby-monolith reward panel: a screen-space list (top-right) of the area's monoliths
     /// sorted by best value, each with its anchor + N + top priced rewards. Draws even with the big map
     /// closed (the values are read area-wide off the persistent devices).</summary>
@@ -1232,6 +1251,7 @@ public sealed class OverlayRenderer : IDisposable
 
         // Runeshape monoliths: value-coloured ring + N badge + value/reward label.
         DrawMonoliths(rt, ctx, player, center, scale);
+        DrawEssences(rt, ctx, player, center, scale);
 
         // Player blip on top (toggleable — some prefer no self-marker).
         if (ctx.ShowPlayerBlip)
