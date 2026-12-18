@@ -502,7 +502,18 @@ public sealed partial class Poe2Live
         var rowPtr = Ptr(station + Poe2.RuneStation.AnchorRef);
         if (rowPtr == 0) return new MonolithState(true, holes, -1, -1, true, collected); // anchor-less → "unique"
 
-        // anchor rune index = (rowPtr − tableBase)/RuneStride; tableBase is per-area (deref holder+0x28).
+        // Primary decode: the Expedition2Runes row's first field is its UTF-16 name ("Tidal") → catalog
+        // index by name. Immune to row-stride drift (1.0 changed it 0x68→0x7C silently).
+        var namePtr = Ptr(rowPtr);
+        if (namePtr != 0)
+        {
+            string name;
+            try { name = _reader.ReadStringUtf16(namePtr, 32); } catch { name = string.Empty; }
+            var byName = RuneMonolithCatalog.Instance.RuneIndex(name);
+            if (byName >= 0) return new MonolithState(true, holes, byName, pos, false, collected);
+        }
+
+        // Fallback: anchor rune index = (rowPtr − tableBase)/RuneStride; tableBase is per-area (deref holder+0x28).
         var holder = Ptr(station + Poe2.RuneStation.AnchorHolder);
         var p1 = Ptr(holder + 0x28);
         if (p1 == 0 || !_reader.TryReadStruct<long>(p1, out var tableBase) || tableBase == 0)

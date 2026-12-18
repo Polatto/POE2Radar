@@ -38,10 +38,28 @@ public sealed class RuneMonolithCatalog
     /// <summary>The display name of a rune by its Expedition2Runes row index (e.g. 12 → "Cyclonic").</summary>
     public string RuneName(int idx) => _runeNames.TryGetValue(idx, out var n) ? n : $"#{idx}";
 
+    /// <summary>Inverse of <see cref="RuneName"/> (case-insensitive); -1 when unknown/empty.</summary>
+    public int RuneIndex(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return -1;
+        foreach (var kv in _runeNames)
+            if (string.Equals(kv.Value, name.Trim(), StringComparison.OrdinalIgnoreCase)) return kv.Key;
+        return -1;
+    }
+
     /// <summary>One offered reward: its display name (for pricing via PriceBook.TryByName), reward stack
     /// count, recipe size, and the rune pattern (for tooltips). <paramref name="Name"/> is empty for the
-    /// rare reward-less "description" recipes (e.g. dungeon keys) — those carry <paramref name="Description"/>.</summary>
-    public readonly record struct Offer(string Name, int Count, int Size, string Runes, string Description);
+    /// rare reward-less "description" recipes (e.g. dungeon keys) — those carry <paramref name="Description"/>.
+    /// <paramref name="RewardId"/> is the reward item metadata path (e.g. "Metadata/Items/Gems/SkillGemBitterDead").
+    /// <see cref="IsGemLevel20"/> marks a CUT skill/support gem reward in a size&gt;=5 recipe — the game shows those
+    /// as "Skill Level 20: &lt;name&gt;" (size-3 gem recipes give a lower level). Uncut gems are excluded (poe.ninja
+    /// prices them).</summary>
+    public readonly record struct Offer(string Name, int Count, int Size, string Runes, string Description, string RewardId = "")
+    {
+        public bool IsGem => (RewardId ?? "").StartsWith("Metadata/Items/Gems/", StringComparison.OrdinalIgnoreCase)
+                             && RewardId!.IndexOf("Uncut", StringComparison.OrdinalIgnoreCase) < 0;
+        public bool IsGemLevel20 => IsGem && Size >= 5;
+    }
 
     /// <summary>The recipes a monolith offers. <paramref name="anchorIdx"/> &lt; 0 (and
     /// <paramref name="isUnique"/> true) selects the anchor-less "all size&lt;=N" branch.
@@ -78,7 +96,8 @@ public sealed class RuneMonolithCatalog
         Math.Max(1, rec.rewardCount),
         rec.size,
         rec.runes is null ? string.Empty : string.Join(" · ", rec.runes),
-        rec.description ?? string.Empty);
+        rec.description ?? string.Empty,
+        rec.reward?.id ?? string.Empty);
 
     private bool IsPartialAllowed(int idx, int pos, int size, int areaLevel)
     {
@@ -163,6 +182,7 @@ public sealed class RuneMonolithCatalog
 
     private sealed class Reward
     {
+        public string id { get; set; } = string.Empty;
         public string name { get; set; } = string.Empty;
     }
 }
