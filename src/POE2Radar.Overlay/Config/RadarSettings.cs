@@ -10,7 +10,8 @@ namespace POE2Radar.Overlay.Config;
 /// </summary>
 public sealed class RadarSettings
 {
-    // ── Feature flags (reserved for later phases; no behavior wired yet). ──
+    // ── Feature flags. Every on/off feature is listed in Config/FeatureToggles.cs (dashboard Hotkeys tab +
+    //    toggle hotkeys) — register any new bool there. (ShowPath / DrawAllLandmarkPaths: legacy, unwired.) ──
     public bool HideJunk { get; set; } = false;
     public bool ShowPath { get; set; } = false;
     public bool UseCuratedLandmarks { get; set; } = true;
@@ -35,6 +36,12 @@ public sealed class RadarSettings
     // (e.g. a mechanic rule) gets a rarity-coloured ring (double ring for uniques) so it stays distinct.
     // An explicit Hide rule still wins. On by default.
     public bool AlwaysMarkRareUnique { get; set; } = true;
+    // Remember hostile RARE / UNIQUE monsters seen this area: monsters only exist in the entity list inside
+    // the network bubble, so their markers used to vanish once you walked away. With this on, each alive
+    // rare/unique keeps a dimmed, outlined marker at its last-known position until it is seen dead, comes
+    // back in range and is gone, or you change area. Same display rules as the live marker (Hide wins;
+    // with no rule it needs AlwaysMarkRareUnique). On by default.
+    public bool RememberRareUnique { get; set; } = true;
 
     // ── Overlay render/present rate (Hz). The overlay redraws + UpdateLayeredWindow-blits at this
     //    rate; lower = less CPU/GPU tax on the game (the blit cost is proportional to resolution).
@@ -72,6 +79,19 @@ public sealed class RadarSettings
     // Draw the overlay even when PoE2 isn't the foreground window (e.g. while tweaking the dashboard).
     // Auto-flask stays foreground-gated regardless (safety). Default off (overlay hides when unfocused).
     public bool AlwaysShowOverlay { get; set; } = false;
+
+    // Master "Overlay visible" switch: false hides every overlay drawing (radar, atlas, price chips, panels) —
+    // only the on-screen toast still shows, so a toggle hotkey can confirm "Overlay visible: OFF". Default on.
+    public bool OverlayEnabled { get; set; } = true;
+
+    // Draw the A* guidance routes to the selected nav targets (on the map and on the ground). Default on —
+    // the prior behavior (routes were always drawn once a target was selected). Replaces the never-wired ShowPath.
+    public bool ShowNavPaths { get; set; } = true;
+
+    // User-bound toggle hotkeys: each flips one FeatureToggles feature (by id) while PoE2 is focused. Edited in
+    // the dashboard Hotkeys tab (POST /api/features). Empty by default; built-in F-keys can't be bound here.
+    // Replaced wholesale on edit (never mutated in place) so the render thread can iterate it lock-free.
+    public List<ToggleHotkey> ToggleHotkeys { get; set; } = new();
 
     // NOTE: the atlas canvas→screen projection has NO stored settings — it's derived live from the game
     // window height (UIscale = winH/1600 × live zoom) in RadarApp.AtlasProjection, so it's resolution-
@@ -282,6 +302,8 @@ public sealed class RadarSettings
 
             var json = File.ReadAllText(FilePath);
             var loaded = JsonSerializer.Deserialize<RadarSettings>(json, Json) ?? new RadarSettings();
+            loaded.ToggleHotkeys ??= new();
+            loaded.ToggleHotkeys.RemoveAll(h => h is null || FeatureToggles.TryGet(h.FeatureId) is null || h.Vk <= 0);
             // Existing configs are loaded verbatim (never re-seeded from defaults), so repair stale
             // patterns shipped by older builds in place, then persist the upgrade.
             if (loaded.Migrate())
@@ -538,6 +560,10 @@ public sealed class GroundItemSettings
     // the tag's text. UNIDENTIFIED uniques (name hidden by the game) always use the world-projected reveal.
     // When false, every priced drop uses the older world-projected chip (the pre-tag behavior).
     public bool AnchorValuesToTags { get; set; } = true;
+    // Value chips on the rune-crafting (runeforge) reward rows / the Ritual tribute-shop tiles. Both also need
+    // Enabled (the shared pricing switch). On by default (prior behavior).
+    public bool ShowRuneforge { get; set; } = true;
+    public bool ShowRitual { get; set; } = true;
     // Which item-value category GROUPS get a ground label (see RadarApp.CategoryGroup). Default: uniques +
     // the high-value stackables. Empty list ⇒ nothing shows.
     public List<string> Categories { get; set; } = new()

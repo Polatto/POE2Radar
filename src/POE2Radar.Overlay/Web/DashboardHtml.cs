@@ -158,6 +158,15 @@ internal static class DashboardHtml
   .chip:hover{border-color:var(--gold-deep); color:var(--ink)}
   .chip.on{background:var(--gold-deep); border-color:var(--gold); color:#1a140a; font-weight:600}
   .chips{display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 12px}
+  /* ── hotkeys tab ── */
+  .hkgroup{font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--gold); margin:16px 0 4px; border-bottom:1px solid var(--line-soft); padding-bottom:4px}
+  .hkrow{display:grid; grid-template-columns:minmax(180px,1fr) 56px 150px 28px minmax(0,1.2fr); gap:10px; align-items:center; padding:5px 0; border-bottom:1px solid var(--line-soft)}
+  .hkrow small{display:block; color:var(--ink-faint); font-size:11px}
+  .hkkey{font-family:ui-monospace,Consolas,monospace; font-size:12px; color:var(--ink); background:#0c0a07; border:1px solid var(--line); border-radius:2px; padding:5px 8px; cursor:pointer; text-align:left; min-height:28px}
+  .hkkey.cap{border-color:var(--gold); color:var(--gold-bright)}
+  .hkkey.none{color:var(--ink-faint)}
+  .hkwarn{font-size:11px; color:var(--blood-bright)}
+  @media (max-width:640px){ .hkrow{grid-template-columns:1fr 56px; } .hkrow .hkkey{grid-column:1} }
   input[type=search]{
     font-family:inherit; font-size:12px; color:var(--ink); background:#0c0a07;
     border:1px solid var(--line); border-radius:2px; padding:7px 12px; min-width:200px; flex:1;
@@ -404,6 +413,7 @@ internal static class DashboardHtml
         <button class="tab" data-tab="atlas">Atlas</button>
         <button class="tab" data-tab="value">Item Value</button>
         <button class="tab" data-tab="settings">Settings</button>
+        <button class="tab" data-tab="hotkeys">Hotkeys</button>
         <button class="tab" data-tab="diag">Diagnostics</button>
       </div>
 
@@ -497,6 +507,9 @@ internal static class DashboardHtml
 
             <!-- display options (#3 declutter / #5 content icons) — persisted via /api/settings -->
             <div class="controls" id="atlasOpts" style="gap:14px;margin:0 0 8px;flex-wrap:wrap;font-size:12px">
+              <label title="Draw the F10 route and the auto-routes on the atlas"><input type="checkbox" data-atset="atlasShowRoute"> Routes</label>
+              <label title="Auto-route from your current map to every tracked (Nav) map"><input type="checkbox" data-atset="atlasAutoRoute"> Auto-route</label>
+              <label title="Biome-coloured border around tracked map labels"><input type="checkbox" data-atset="atlasShowBiomeBorder"> Biome border</label>
               <label title="Hide maps you've already completed (declutter)"><input type="checkbox" data-atset="atlasHideCompleted"> Hide completed</label>
               <label title="Hide maps you can run right now"><input type="checkbox" data-atset="atlasHideAccessible"> Hide accessible</label>
               <label title="Draw in-game content art above tracked + fogged maps"><input type="checkbox" data-atset="atlasShowContentIcons"> Content icons</label>
@@ -572,22 +585,30 @@ internal static class DashboardHtml
         <div class="panel-grid">
           <div class="card">
             <h3>Radar Display</h3>
+            <div class="row"><div class="rl">Overlay visible<small>master switch &mdash; off hides every overlay drawing (radar, atlas, price chips, panels)</small></div>
+              <label class="sw"><input type="checkbox" data-set="overlayEnabled"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Show monsters<small>monster markers on the radar (display rules still pick their look)</small></div>
+              <label class="sw"><input type="checkbox" data-set="showMonsters"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Show terrain<small>walkable-terrain bitmap</small></div>
               <label class="sw"><input type="checkbox" data-set="showTerrain"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Show player blip<small>blue dot marking your own position</small></div>
               <label class="sw"><input type="checkbox" data-set="showPlayerBlip"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Always mark rares &amp; bosses<small>rare and unique (boss) monsters stay marked even if no rule draws them; uniques get a double ring, rares restyled by another rule a ring (a Hide rule still wins)</small></div>
               <label class="sw"><input type="checkbox" data-set="alwaysMarkRareUnique"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Remember rares &amp; bosses<small>keep a dimmed outline at the last-known spot of rare/unique monsters after they leave network range; cleared when seen dead, back in range and gone, or on area change</small></div>
+              <label class="sw"><input type="checkbox" data-set="rememberRareUnique"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Always show overlay<small>draw even when PoE2 isn&rsquo;t focused (e.g. while tweaking this dashboard); auto-flask stays focus-gated</small></div>
               <label class="sw"><input type="checkbox" data-set="alwaysShowOverlay"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Hide junk entities<small>suppress cosmetic / FX / daemon dots</small></div>
               <label class="sw"><input type="checkbox" data-set="hideJunk"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Navigation paths<small>draw A&#42; routes to selected landmarks</small></div>
-              <label class="sw"><input type="checkbox" data-set="showPath"><span class="track"></span><span class="knob"></span></label></div>
+              <label class="sw"><input type="checkbox" data-set="showNavPaths"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Curated landmark names<small>community labels (boss / reward / exits)</small></div>
               <label class="sw"><input type="checkbox" data-set="useCuratedLandmarks"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Map boss marker<small>mark the boss arena in endgame maps on load</small></div>
               <label class="sw"><input type="checkbox" data-set="mapBossLandmarks"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Landmarks without a rule<small>default landmark layer; landmarks with a Tile display rule still draw when off</small></div>
+              <label class="sw"><input type="checkbox" data-feat="styles.landmark.enabled"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Overlay FPS cap<small>lower = less load on the game; 60 is smooth for a radar (15&ndash;360)</small></div>
               <input class="numin" type="number" step="1" min="15" max="360" data-set="fpsCap"></div>
           </div>
@@ -668,10 +689,26 @@ internal static class DashboardHtml
               <input class="numin" type="number" step="100" min="0" data-set="lifeCooldownMs"></div>
             <div class="row"><div class="rl">Mana cooldown<small>min ms between mana taps</small></div>
               <input class="numin" type="number" step="100" min="0" data-set="manaCooldownMs"></div>
+            <div class="row"><div class="rl">Auto-flask armed<small>read-only here &mdash; armed only from the keyboard in-game (F8, or a key bound in the Hotkeys tab)</small></div>
+              <label class="sw" style="opacity:.55"><input type="checkbox" id="flaskArmed" disabled><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl hint-row">F8 toggles auto-flask in-game. Status: <span id="flaskState">&mdash;</span></div></div>
           </div>
         </div>
         <div style="margin-top:18px; height:14px"><span class="saved" id="savedMsg">&#10003; saved to config</span></div>
+      </section>
+
+      <section class="view" data-view="hotkeys" hidden>
+        <div class="panel-grid">
+          <div class="card" style="grid-column:1/-1">
+            <h3>Feature Toggles <span class="tag">&middot; every on/off feature &mdash; switch it here or bind a key</span></h3>
+            <div class="row"><div class="rl hint-row">Click a key box, then press the key combo (Ctrl / Alt / Shift + key) &mdash; <b>Esc</b> cancels, <b>&times;</b> clears.
+              In-game, the key flips the feature while PoE2 is focused and a short notice confirms it (&ldquo;Fog labels: OFF&rdquo;).
+              Built-in keys can&rsquo;t be reused: <span id="hkBuiltins" class="amono"></span></div></div>
+            <div class="row"><div class="rl hint-row" id="hkMsg" style="color:var(--blood-bright)"></div></div>
+            <div id="hkList"></div>
+          </div>
+        </div>
+        <div style="margin-top:18px; height:14px"><span class="saved" id="savedMsg3">&#10003; saved to config</span></div>
       </section>
 
       <section class="view" data-view="diag" hidden>
@@ -712,6 +749,12 @@ internal static class DashboardHtml
             <h3>Ground Loot</h3>
             <div class="row"><div class="rl">Show ground loot value<small>draw a value label over dropped items on the map</small></div>
               <label class="sw"><input type="checkbox" data-gi="enabled"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Anchor to loot tags<small>put the value chip on the game&rsquo;s own loot label (off = world-projected chip)</small></div>
+              <label class="sw"><input type="checkbox" data-gi="anchorValuesToTags"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Runeforge reward values<small>value chips on the rune-crafting reward rows</small></div>
+              <label class="sw"><input type="checkbox" data-gi="showRuneforge"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Ritual tribute values<small>value chips on the Ritual tribute-shop tiles</small></div>
+              <label class="sw"><input type="checkbox" data-gi="showRitual"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl hint-row">Show a label for these categories:</div></div>
             <div class="chips" id="giCats">
               <span class="chip" data-gicat="Uniques">Uniques</span>
@@ -768,6 +811,10 @@ internal static class DashboardHtml
               <label class="sw"><input type="checkbox" data-mono="hideCollected"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Show reward panel<small>the in-overlay nearby-monolith reward list</small></div>
               <label class="sw"><input type="checkbox" data-mono="showPanel"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Panel collapsed<small>shrink the reward panel to its title bar (same as clicking its header)</small></div>
+              <label class="sw"><input type="checkbox" data-mono="panelCollapsed"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Lv20 gem prices via trade<small>price level-20 Kalguran gem rewards (no poe.ninja market) from the official trade API &mdash; throttled (&le;1 search/15 s), cached 60 min</small></div>
+              <label class="sw"><input type="checkbox" data-mono="tradeGemPrices"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Show map label<small>draw value + top reward at the icon</small></div>
               <label class="sw"><input type="checkbox" data-mono="showMapLabel"><span class="track"></span><span class="knob"></span></label></div>
           </div>
@@ -777,6 +824,8 @@ internal static class DashboardHtml
             <h3>Currency Exchange <span class="tag">&middot; Kalguur market</span></h3>
             <div class="row"><div class="rl">Enabled<small>show the order-book depth panel when the exchange is open</small></div>
               <label class="sw"><input type="checkbox" data-ce="enabled"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Panel collapsed<small>shrink the depth panel to a small expand tab (same as clicking it)</small></div>
+              <label class="sw"><input type="checkbox" data-ce="collapsed"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Max rows<small>ladder rows to show per side</small></div>
               <input class="numin" type="number" step="1" min="1" max="64" data-ce="maxRows"></div>
             <div class="row"><div class="rl hint-row">When the in-game Currency Exchange is open, a top-right panel lists the best offered/wanted ratios + depth (the best row of each side is highlighted).</div></div>
@@ -806,6 +855,7 @@ $$('.tab').forEach(t=>t.onclick=()=>{
   if(activeTab==='filters') loadFilters();
   if(activeTab==='landmarks') loadLandmarks();
   if(activeTab==='diag') loadDiag();
+  if(activeTab==='hotkeys') loadFeatures(true);
   if(activeTab==='atlas'){ if(!atlasData) loadAtlas(); else renderAtlas(); pollHideouts(); }
 });
 
@@ -821,6 +871,7 @@ async function tick(){
     renderState();
     if(activeTab==='value') pollPrices();   // keep the league/status live (prices load a few s after launch)
     if(activeTab==='diag') loadDiag();
+    if(activeTab==='hotkeys' && !hkCapture) loadFeatures(true);   // live on/off state (in-game hotkeys flip it)
   }catch(e){ setConn(false); }
 }
 
@@ -842,6 +893,7 @@ async function loadSettings(){
     ce = s.currencyExchange || {};
     renderHpBars(); renderTerrain(); renderGround(); renderHover(); renderMono(); renderExchange();
   }catch(e){}
+  loadFeatures(false);   // data-feat switches (registry-backed, e.g. nested flags with no settings key)
 }
 
 /* ── ground-item pricing (nested object: POST the whole {groundItems}) ── */
@@ -856,19 +908,25 @@ function renderGround(){
   const cats=new Set((gi.categories||[]).map(c=>(c||'').toLowerCase()));
   $$('#giCats .chip').forEach(c=>c.classList.toggle('on', cats.has(c.dataset.gicat.toLowerCase())));
 }
+// Nested settings objects are POSTed whole, and toggle hotkeys (Hotkeys tab / in-game) can flip their
+// booleans behind this page's back — so re-read the live object first and change only the edited field,
+// never reverting a hotkey toggle with a stale copy. Returns the object that was saved.
+async function patchNested(name,k,v){
+  let o=null;
+  try{ const s=await getJSON('/api/settings'); if(s&&s[name]) o=s[name]; }catch(e){}
+  o=o||{}; o[k]=v; await saveSetting(name,o); return o;
+}
 function saveGround(){ if(gi) saveSetting('groundItems', gi); }
 function wireGround(){
   $$('[data-gi]').forEach(el=>{
     const k=el.dataset.gi;
-    if(el.type==='checkbox') el.onchange=()=>{ gi=gi||{}; gi[k]=el.checked; saveGround(); };
-    else if(el.type==='text') el.onchange=()=>{ gi=gi||{}; gi[k]=el.value.trim(); saveGround(); };
-    else el.onchange=()=>{ const v=parseFloat(el.value); if(!isNaN(v)){ gi=gi||{}; gi[k]=v; saveGround(); } };
+    if(el.type==='checkbox') el.onchange=async()=>{ gi=await patchNested('groundItems',k,el.checked); };
+    else if(el.type==='text') el.onchange=async()=>{ gi=await patchNested('groundItems',k,el.value.trim()); };
+    else el.onchange=async()=>{ const v=parseFloat(el.value); if(!isNaN(v)) gi=await patchNested('groundItems',k,v); };
   });
-  $$('#giCats .chip').forEach(c=>c.onclick=()=>{
+  $$('#giCats .chip').forEach(c=>c.onclick=async()=>{
     c.classList.toggle('on');
-    gi=gi||{};
-    gi.categories=$$('#giCats .chip.on').map(x=>x.dataset.gicat);
-    saveGround();
+    gi=await patchNested('groundItems','categories',$$('#giCats .chip.on').map(x=>x.dataset.gicat));
   });
 }
 /* ── hover price chip (nested object: POST the whole {hoverPrice}) ── */
@@ -926,8 +984,8 @@ function saveMono(){ if(mono) saveSetting('monoliths', mono); }
 function wireMono(){
   $$('[data-mono]').forEach(el=>{
     const k=el.dataset.mono;
-    if(el.type==='checkbox') el.onchange=()=>{ mono=mono||{}; mono[k]=el.checked; saveMono(); };
-    else el.onchange=()=>{ const v=parseFloat(el.value); if(!isNaN(v)){ mono=mono||{}; mono[k]=v; saveMono(); } };
+    if(el.type==='checkbox') el.onchange=async()=>{ mono=await patchNested('monoliths',k,el.checked); };
+    else el.onchange=async()=>{ const v=parseFloat(el.value); if(!isNaN(v)) mono=await patchNested('monoliths',k,v); };
   });
 }
 /* ── currency exchange depth panel (nested object: POST the whole {currencyExchange}) ── */
@@ -944,8 +1002,8 @@ function saveExchange(){ if(ce) saveSetting('currencyExchange', ce); }
 function wireExchange(){
   $$('[data-ce]').forEach(el=>{
     const k=el.dataset.ce;
-    if(el.type==='checkbox') el.onchange=()=>{ ce=ce||{}; ce[k]=el.checked; saveExchange(); };
-    else el.onchange=()=>{ const v=parseFloat(el.value); if(!isNaN(v)){ ce=ce||{}; ce[k]=v; saveExchange(); } };
+    if(el.type==='checkbox') el.onchange=async()=>{ ce=await patchNested('currencyExchange',k,el.checked); };
+    else el.onchange=async()=>{ const v=parseFloat(el.value); if(!isNaN(v)) ce=await patchNested('currencyExchange',k,v); };
   });
 }
 async function saveSetting(key,val){
@@ -1736,6 +1794,7 @@ function renderState(){
   $('#kMap').textContent=s.mapVisible?'yes':'no';
   $('#kFlask').textContent=(s.autoFlask?'on':'off')+(s.flask?' · '+s.flask:'');
   const fs=$('#flaskState'); if(fs) fs.textContent=(s.autoFlask?'ON':'OFF')+(s.flask?' · '+s.flask:'');
+  const fa=$('#flaskArmed'); if(fa) fa.checked=!!s.autoFlask;
   $('#cEnt').textContent=s.entityCount||0;
   $('#cPoi').textContent=s.poiCount||0;
   $('#cMon').textContent=(s.counts&&s.counts.Monster)||0;
@@ -1794,6 +1853,120 @@ function wireDiag(){
   $('#diagExportBtn').onclick=()=>{ diagMsg('building zip…'); window.location.href='/api/diag/export'; setTimeout(loadDiag,1500); };
 }
 
+/* ── hotkeys tab: every FeatureToggles feature (GET/POST /api/features) with a live switch + a bindable
+      toggle key. Key capture maps the browser KeyboardEvent to a Windows virtual-key code. ── */
+let hkData=null, hkSig='', hkCapture=null;   // hkCapture = feature id currently waiting for a key
+const CODE_VK={Space:0x20,Enter:0x0D,NumpadEnter:0x0D,Tab:0x09,Backspace:0x08,Insert:0x2D,Delete:0x2E,Home:0x24,End:0x23,
+  PageUp:0x21,PageDown:0x22,ArrowLeft:0x25,ArrowUp:0x26,ArrowRight:0x27,ArrowDown:0x28,Backquote:0xC0,Minus:0xBD,Equal:0xBB,
+  BracketLeft:0xDB,BracketRight:0xDD,Backslash:0xDC,Semicolon:0xBA,Quote:0xDE,Comma:0xBC,Period:0xBE,Slash:0xBF,
+  NumpadMultiply:0x6A,NumpadAdd:0x6B,NumpadSubtract:0x6D,NumpadDecimal:0x6E,NumpadDivide:0x6F,Pause:0x13,ScrollLock:0x91};
+function codeToVk(e){
+  const c=e.code||'';
+  let m;
+  if((m=/^Key([A-Z])$/.exec(c))) return m[1].charCodeAt(0);
+  if((m=/^Digit([0-9])$/.exec(c))) return 0x30+(+m[1]);
+  if((m=/^Numpad([0-9])$/.exec(c))) return 0x60+(+m[1]);
+  if((m=/^F([0-9]{1,2})$/.exec(c))) { const n=+m[1]; if(n>=1&&n<=24) return 0x6F+n; }
+  if(CODE_VK[c]) return CODE_VK[c];
+  return e.keyCode||0;   // legacy keyCode == VK for most remaining keys
+}
+const VK_NAME={0x08:'Backspace',0x09:'Tab',0x0D:'Enter',0x13:'Pause',0x20:'Space',0x21:'PageUp',0x22:'PageDown',0x23:'End',0x24:'Home',
+  0x25:'Left',0x26:'Up',0x27:'Right',0x28:'Down',0x2D:'Insert',0x2E:'Delete',0x91:'ScrollLock',0xC0:'`',0xBD:'-',0xBB:'=',0xDB:'[',0xDD:']',
+  0xDC:'\\',0xBA:';',0xDE:"'",0xBC:',',0xBE:'.',0xBF:'/',0x6A:'Num*',0x6B:'Num+',0x6D:'Num-',0x6E:'Num.',0x6F:'Num/'};
+function vkName(vk){
+  if(vk>=0x70&&vk<=0x87) return 'F'+(vk-0x6F);
+  if((vk>=0x30&&vk<=0x39)||(vk>=0x41&&vk<=0x5A)) return String.fromCharCode(vk);
+  if(vk>=0x60&&vk<=0x69) return 'Num'+(vk-0x60);
+  return VK_NAME[vk]||('VK 0x'+vk.toString(16).toUpperCase());
+}
+const comboName=b=>b?((b.ctrl?'Ctrl+':'')+(b.alt?'Alt+':'')+(b.shift?'Shift+':'')+vkName(b.vk)):'';
+const comboKey=b=>b.vk+'|'+(b.ctrl?1:0)+(b.alt?1:0)+(b.shift?1:0);
+function hkWarnings(){
+  const w={}; if(!hkData) return w;
+  const byCombo={};
+  hkData.features.forEach(f=>{ if(f.binding){ const k=comboKey(f.binding); (byCombo[k]=byCombo[k]||[]).push(f); } });
+  const builtin=new Map((hkData.builtins||[]).map(b=>[b.vk,b.label]));
+  const flask=new Set(hkData.flaskKeys||[]);
+  hkData.features.forEach(f=>{
+    const b=f.binding; if(!b) return;
+    const msgs=[];
+    const dup=byCombo[comboKey(b)].filter(o=>o.id!==f.id);
+    if(dup.length) msgs.push('same key as '+dup.map(o=>o.name).join(', '));
+    if(builtin.has(b.vk)) msgs.push('collides with built-in '+builtin.get(b.vk));
+    if(flask.has(b.vk)&&!b.ctrl&&!b.alt&&!b.shift) msgs.push('same key as a flask key');
+    if(msgs.length) w[f.id]=msgs.join(' · ');
+  });
+  return w;
+}
+async function loadFeatures(render){
+  try{ hkData=await getJSON('/api/features'); }catch(e){ return; }
+  syncFeatSwitches();
+  if(render) renderFeatures();
+}
+function syncFeatSwitches(){
+  if(!hkData) return;
+  const m=new Map(hkData.features.map(f=>[f.id,f]));
+  $$('[data-feat]').forEach(el=>{ const f=m.get(el.dataset.feat); if(f) el.checked=!!f.enabled; });
+}
+async function postFeature(body){
+  const msg=$('#hkMsg'); if(msg) msg.textContent='';
+  try{
+    const r=await fetch('/api/features',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json();
+    if(j.features) hkData=j.features;
+    if(!j.ok && msg) msg.textContent=j.error||'not saved';
+    else $$('.saved').forEach(m=>{ m.classList.add('show'); clearTimeout(m._t); m._t=setTimeout(()=>m.classList.remove('show'),1100); });
+  }catch(e){ if(msg) msg.textContent='request failed'; }
+  syncFeatSwitches(); renderFeatures();
+}
+function renderFeatures(){
+  const box=$('#hkList'); if(!box||!hkData) return;
+  const bi=$('#hkBuiltins'); if(bi) bi.textContent=(hkData.builtins||[]).map(b=>b.label).join('  ·  ');
+  const warns=hkWarnings();
+  const sig=hkData.features.map(f=>f.id).join(',');
+  if(sig!==hkSig){
+    hkSig=sig;
+    const groups=[];
+    hkData.features.forEach(f=>{ let g=groups.find(x=>x.name===f.group); if(!g){ g={name:f.group,items:[]}; groups.push(g); } g.items.push(f); });
+    box.innerHTML=groups.map(g=>'<div class="hkgroup">'+esc(g.name)+'</div>'+g.items.map(f=>
+      '<div class="hkrow" data-id="'+esc(f.id)+'">'
+      +'<div>'+esc(f.name)+'<small>'+esc(f.description||f.id)+'</small></div>'
+      +'<label class="sw"'+(f.writable?'':' style="opacity:.55" title="keyboard only (F8 or the bound key)"')+'><input type="checkbox" class="hk-en"'+(f.writable?'':' disabled')+'><span class="track"></span><span class="knob"></span></label>'
+      +'<button class="hkkey" type="button"></button>'
+      +'<button class="delbtn hk-clr" type="button" title="clear key">&times;</button>'
+      +'<span class="hkwarn"></span></div>').join('')).join('');
+    $$('#hkList .hkrow').forEach(row=>{
+      const id=row.dataset.id;
+      row.querySelector('.hk-en').onchange=e=>postFeature({id,enabled:e.target.checked});
+      row.querySelector('.hkkey').onclick=()=>{ hkCapture=(hkCapture===id?null:id); renderFeatures(); };
+      row.querySelector('.hk-clr').onclick=()=>{ if(hkCapture===id) hkCapture=null; postFeature({id,binding:null}); };
+    });
+  }
+  const m=new Map(hkData.features.map(f=>[f.id,f]));
+  $$('#hkList .hkrow').forEach(row=>{
+    const f=m.get(row.dataset.id); if(!f) return;
+    row.querySelector('.hk-en').checked=!!f.enabled;
+    const k=row.querySelector('.hkkey');
+    const cap=hkCapture===f.id;
+    k.classList.toggle('cap',cap); k.classList.toggle('none',!cap&&!f.binding);
+    k.textContent=cap?'press a key…':(f.binding?comboName(f.binding):'— none —');
+    row.querySelector('.hk-clr').style.visibility=f.binding?'visible':'hidden';
+    row.querySelector('.hkwarn').textContent=warns[f.id]||'';
+  });
+}
+document.addEventListener('keydown',e=>{
+  if(!hkCapture||activeTab!=='hotkeys') return;
+  e.preventDefault(); e.stopPropagation();
+  if(e.code==='Escape'){ hkCapture=null; renderFeatures(); return; }
+  if(['ShiftLeft','ShiftRight','ControlLeft','ControlRight','AltLeft','AltRight','MetaLeft','MetaRight','OSLeft','OSRight'].includes(e.code)) return; // wait for the main key
+  const vk=codeToVk(e); if(!vk) return;
+  const id=hkCapture; hkCapture=null;
+  postFeature({id,binding:{vk,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey}});
+},true);
+function wireFeatSwitches(){
+  $$('[data-feat]').forEach(el=>el.onchange=()=>postFeature({id:el.dataset.feat,enabled:el.checked}));
+}
+
 async function checkVersion(){
   try{
     const v=await getJSON('/api/version');
@@ -1805,7 +1978,7 @@ async function checkVersion(){
   }catch(e){}
 }
 
-wireSettings(); wireHpBars(); wireTerrain(); wireGround(); wireHover(); wireMono(); wireExchange(); wireDiag();
+wireSettings(); wireHpBars(); wireTerrain(); wireGround(); wireHover(); wireMono(); wireExchange(); wireDiag(); wireFeatSwitches();
 loadIcons().then(()=>{ loadSettings(); loadFilters(); }); // Rules is the default tab
 tick(); setInterval(tick, 1000);
 checkVersion();

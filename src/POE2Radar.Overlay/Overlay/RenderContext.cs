@@ -191,6 +191,9 @@ public sealed record RenderContext(
     // Always mark alive hostile rare/unique monsters (fallback icon when no rule draws them + rarity ring).
     // Mirrors RadarSettings.AlwaysMarkRareUnique.
     bool MarkRareUnique = true,
+    // Remembered hostile rares/uniques that left the network bubble (RememberRareUnique): last-known dots,
+    // drawn as a dimmed outline under the live entity markers. Null/empty when off.
+    IReadOnlyList<Poe2Live.EntityDot>? RememberedRares = null,
     // ── Atlas overlay (takes precedence over the minimap/radar when the Atlas screen is open). ──
     bool AtlasOpen = false,                       // the Atlas screen is open → draw atlas highlights + route, suppress radar
     IReadOnlyList<AtlasMark>? AtlasNodes = null,   // tracked/arrowed nodes to highlight (canvas-space coords)
@@ -258,5 +261,9 @@ public sealed record RenderContext(
     float ExchangePanelX = 0f,         // exchange-window screen rect top-left (pin anchor; 0 = default corner)
     float ExchangePanelY = 0f,
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
+    // Master "Overlay visible" switch OFF (RadarSettings.OverlayEnabled): draw nothing but the toast.
+    bool OverlayHidden = false,
+    // Draw the A* guidance routes to the selected nav targets (RadarSettings.ShowNavPaths).
+    bool ShowNavPaths = true,
     // Brief on-screen notice (e.g. "Price unit: Divine" after the unit hotkey); null = none.
     string? Toast = null);

@@ -222,12 +222,13 @@ public sealed class RadarApp : IDisposable
         IReadOnlyList<ItemLabelSpec> ItemLabels,
         IReadOnlyList<SelectedPath> SelectedPaths,
         IReadOnlyList<LegendEntry> Legend,
-        IReadOnlyList<string> SelectedSnapshot)
+        IReadOnlyList<string> SelectedSnapshot,
+        IReadOnlyList<Poe2Live.EntityDot> RememberedRares)
     {
         public static readonly WorldSnapshot Empty = new(
             false, 0, 0, "", 0, Array.Empty<Poe2Live.EntityDot>(), Array.Empty<Poe2Live.Landmark>(), null,
             Array.Empty<HpBarSpec>(), Array.Empty<ItemLabelSpec>(), Array.Empty<SelectedPath>(),
-            Array.Empty<LegendEntry>(), Array.Empty<string>());
+            Array.Empty<LegendEntry>(), Array.Empty<string>(), Array.Empty<Poe2Live.EntityDot>());
     }
     private volatile WorldSnapshot _world = WorldSnapshot.Empty;
     private NumVec2 _worldPlayer;          // the world tick's current player grid (for off-thread replans)
@@ -250,6 +251,8 @@ public sealed class RadarApp : IDisposable
     private DateTime _nextPathKeyAt = DateTime.MinValue;
     private DateTime _nextBrowserAt = DateTime.MinValue;
     private DateTime _nextUnitKeyAt = DateTime.MinValue;   // price-unit cycle hotkey debounce (render thread)
+    private readonly HashSet<string> _toggleKeysHeld = new(); // user toggle hotkeys currently held (edge detect, render thread)
+    private DateTime _nextFeatureToggleAt = DateTime.MinValue; // min gap between user toggle-hotkey flips
     private string? _toastText;                            // brief on-screen notice (render thread), e.g. "Prices: Divine"
     private DateTime _toastUntilUtc = DateTime.MinValue;
     private float _hpPct = 100f, _manaPct = 100f, _esPct = 100f;
@@ -630,6 +633,11 @@ public sealed class RadarApp : IDisposable
                           + "F8=auto-flask  F9=quit  F11=cycle price unit  F12=open dashboard");
         Console.WriteLine("         F10 (Atlas open) = inspect hovered tile (dumps map name + code + content"
                           + " to console for web-UI filters) and set route START->END (3rd press resets)");
+        if (_settings.ToggleHotkeys.Count > 0)
+            Console.WriteLine("Toggle hotkeys: " + string.Join("  ", _settings.ToggleHotkeys.Select(h =>
+                $"{FeatureToggles.ComboName(h)}={FeatureToggles.TryGet(h.FeatureId)?.Name ?? h.FeatureId}")));
+        if (FeatureToggles.Unregistered() is { Count: > 0 } unreg)
+            Console.WriteLine("[features] bool settings not in FeatureToggles (register them): " + string.Join(", ", unreg));
         // Best-effort version check against GitHub (non-blocking; never fails startup).
         _ = Task.Run(async () =>
         {
@@ -810,7 +818,7 @@ public sealed class RadarApp : IDisposable
     private void UpdateRuneforge(nint inGameState)
     {
         var cfg = _settings.GroundItems;   // shares the ground-item pricing toggle + league
-        if (!cfg.Enabled || !_priceBook.IsLoaded)
+        if (!cfg.Enabled || !cfg.ShowRuneforge || !_priceBook.IsLoaded)
         {
             if (!ReferenceEquals(_runeRender, RuneRender.Closed)) _runeRender = RuneRender.Closed;
             return;
@@ -996,7 +1004,7 @@ public sealed class RadarApp : IDisposable
     private void UpdateRitualRewards(nint inGameState)
     {
         var cfg = _settings.GroundItems;   // shares the ground-item pricing toggle + league + thresholds
-        if (!cfg.Enabled || !_priceBook.IsLoaded)
+        if (!cfg.Enabled || !cfg.ShowRitual || !_priceBook.IsLoaded)
         {
             if (!ReferenceEquals(_ritualRender, RitualRender.Closed)) _ritualRender = RitualRender.Closed;
             return;
@@ -1446,6 +1454,7 @@ public sealed class RadarApp : IDisposable
         var entities = worldFresh ? snap.Entities : Array.Empty<Poe2Live.EntityDot>();
         var landmarks = worldFresh ? snap.Landmarks : Array.Empty<Poe2Live.Landmark>();
         var terrain = worldFresh ? snap.Terrain : null;
+        var rememberedRares = worldFresh ? snap.RememberedRares : Array.Empty<Poe2Live.EntityDot>();
         var selectedPaths = worldFresh ? snap.SelectedPaths : Array.Empty<SelectedPath>();
         var legend = worldFresh ? snap.Legend : (IReadOnlyList<LegendEntry>)Array.Empty<LegendEntry>();
         var hpTargets = worldFresh ? (IReadOnlyList<HpBarTarget>)_hpFrame : Array.Empty<HpBarTarget>();
@@ -1508,6 +1517,7 @@ public sealed class RadarApp : IDisposable
             Resolve: _resolveEntity,
             ResolveTile: _resolveTileDraw,
             MarkRareUnique: _settings.AlwaysMarkRareUnique,
+            RememberedRares: rememberedRares,
             AtlasOpen: ar.Open,
             AtlasNodes: _atlasMarkFrame,   // marks with per-frame-fresh relPos (smooth pan), not the baked world-walk positions
             // Projection: derived live from the window height (UIscale = winH/1600) × live zoom. relPos is
@@ -1559,14 +1569,19 @@ public sealed class RadarApp : IDisposable
             ExchangePanelX: ex.Open ? ex.PanelX : 0f,
             ExchangePanelY: ex.Open ? ex.PanelY : 0f,
             ExchangeCollapsed: ex.Open && ex.Collapsed,
+            OverlayHidden: !_settings.OverlayEnabled,
+            ShowNavPaths: _settings.ShowNavPaths,
             Toast: DateTime.UtcNow < _toastUntilUtc ? _toastText : null);
         // The overlay is only visible while PoE2 is foreground (Render draws nothing otherwise). Skip
         // the whole draw + UpdateLayeredWindow blit when unfocused — but render once on the focus-loss
         // transition so the last visible frame is cleared rather than left frozen on screen.
-        if (ctx.Active || _overlayHadContent)
+        // With the master "Overlay visible" switch off, only a pending toast is drawn — so skip the blit
+        // entirely once the frame is clear (no per-frame cost while hidden).
+        var hasContent = ctx.Active && (!ctx.OverlayHidden || ctx.Toast != null);
+        if (hasContent || _overlayHadContent)
         {
             _renderer.Render(ctx);
-            _overlayHadContent = ctx.Active;
+            _overlayHadContent = hasContent;
         }
 
         // Make the overlay grab clicks only while the cursor is over a clickable legend row;
@@ -1623,6 +1638,7 @@ public sealed class RadarApp : IDisposable
         // Accumulate any newly-seen monster mod ids into the persistent catalog (debounced write)
         // so the dashboard rule editor can offer them and they survive restarts / new content.
         _modCatalog.Observe(_entities);
+        UpdateRareMemory(player);
         // If the user edited the custom landmark patterns, drop the cached per-area scan so it
         // rebuilds with the new patterns this tick (otherwise it only refreshes on zone change).
         if (_landmarkPatterns.Generation != _landmarkGen)
@@ -1737,7 +1753,8 @@ public sealed class RadarApp : IDisposable
 
         // Publish the whole immutable world snapshot atomically for the render thread.
         _world = new WorldSnapshot(true, areaHash, areaLevel, areaCode, _charLevel,
-            _entities, _landmarks, _terrain, hpSpecs, itemLabels, _selectedPaths, _legend, _selectedSnapshot);
+            _entities, _landmarks, _terrain, hpSpecs, itemLabels, _selectedPaths, _legend, _selectedSnapshot,
+            _rememberedRares);
     }
 
     /// <summary>
@@ -2022,13 +2039,7 @@ public sealed class RadarApp : IDisposable
     {
         // F8 master kill-switch for auto-flask (debounced).
         if (_inputEnabled && Down(0x77) && DateTime.UtcNow >= _nextToggleAt)
-        {
-            _autoFlask = !_autoFlask;
-            _nextToggleAt = DateTime.UtcNow.AddMilliseconds(300);
-            _settings.AutoFlaskEnabled = _autoFlask;   // persist so the choice survives a restart
-            _settings.Save();
-            Console.WriteLine($"\nAuto-flask: {(_autoFlask ? "ON" : "OFF")}");
-        }
+            ToggleAutoFlask();
         // F9 quits the overlay (besides the tray-icon Exit).
         if (Down(0x78)) { Console.WriteLine("\nF9 — exiting."); RequestShutdown(); }
 
@@ -2081,6 +2092,61 @@ public sealed class RadarApp : IDisposable
         {
             _nextInspectAt = DateTime.UtcNow.AddMilliseconds(250);
             AtlasRoutePick();
+        }
+
+        HandleToggleHotkeys();
+    }
+
+    /// <summary>F8 (or a bound toggle hotkey): flip the auto-flask master switch, persist it, toast it.</summary>
+    private void ToggleAutoFlask()
+    {
+        _autoFlask = !_autoFlask;
+        _nextToggleAt = DateTime.UtcNow.AddMilliseconds(300);
+        _settings.AutoFlaskEnabled = _autoFlask;   // persist so the choice survives a restart
+        _settings.Save();
+        ShowToast($"Auto-flask: {(_autoFlask ? "ON" : "OFF")}");
+    }
+
+    private void ShowToast(string text)
+    {
+        _toastText = text;
+        _toastUntilUtc = DateTime.UtcNow.AddMilliseconds(1600);
+        Console.WriteLine("\n" + text);
+    }
+
+    /// <summary>User-bound feature toggle hotkeys (<see cref="RadarSettings.ToggleHotkeys"/>, edited in the
+    /// dashboard Hotkeys tab). Edge-triggered on the key going down with EXACTLY the bound Ctrl/Alt/Shift state,
+    /// only while PoE2 is the foreground window. Flips the <see cref="FeatureToggles"/> feature, persists, and
+    /// toasts "&lt;Feature&gt;: ON/OFF". Side effects (landmark invalidation, atlas re-solve, …) follow from the
+    /// overlay's per-tick settings diffing, same as a dashboard edit. Built-in F-keys are rejected by the API.</summary>
+    private void HandleToggleHotkeys()
+    {
+        var binds = _settings.ToggleHotkeys;   // replaced wholesale by the API, never mutated → safe to iterate
+        if (binds is null || binds.Count == 0) { _toggleKeysHeld.Clear(); return; }
+        if (_gameHwnd == 0 || GetForegroundWindow() != _gameHwnd) { _toggleKeysHeld.Clear(); return; }
+
+        bool ctrl = Down(0x11), alt = Down(0x12), shift = Down(0x10);
+        foreach (var h in binds)
+        {
+            if (h is null || h.Vk <= 0) continue;
+            var key = $"{h.FeatureId}|{h.Vk}|{h.Ctrl}|{h.Alt}|{h.Shift}";
+            var pressed = Down(h.Vk) && ctrl == h.Ctrl && alt == h.Alt && shift == h.Shift;
+            if (!pressed) { _toggleKeysHeld.Remove(key); continue; }
+            if (!_toggleKeysHeld.Add(key)) continue;            // still held from a previous frame
+            if (DateTime.UtcNow < _nextFeatureToggleAt) continue;
+            _nextFeatureToggleAt = DateTime.UtcNow.AddMilliseconds(200);
+
+            if (FeatureToggles.TryGet(h.FeatureId) is not { } f) continue;
+            if (f.Id == FeatureToggles.AutoFlaskId)
+            {
+                if (_inputEnabled) ToggleAutoFlask();
+                else ShowToast("Auto-flask: unavailable (research mode)");
+                continue;
+            }
+            var on = !f.Get(_settings);
+            f.Set(_settings, on);
+            _settings.Save();
+            ShowToast($"{f.Name}: {(on ? "ON" : "OFF")}");
         }
     }
 
@@ -2230,6 +2296,19 @@ public sealed class RadarApp : IDisposable
             var id = "e:" + e.Id;
             if (!seen.Add(id)) continue;
             targets.Add(new NavTarget(id, EntityLabel(e.Metadata), e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
+        }
+
+        // (c) Remembered rares/uniques (out of network range, RememberRareUnique): same id scheme and the same
+        // eligibility as (b) (unique, or a rule with Auto-path), so a boss seen once stays pickable/routable to
+        // its last-known spot; TryResolveTargetGrid falls back to the remembered position.
+        foreach (var e in _rememberedRares.OrderBy(r => NumVec2.DistanceSquared(r.Grid, player)))
+        {
+            if (!EntityShownByRules(e)) continue;
+            var nav = _displayRules.Resolve(e)?.Navigable ?? false;
+            if (e.Rarity != Poe2Live.Rarity.Unique && !nav) continue;
+            var id = "e:" + e.Id;
+            if (!seen.Add(id)) continue;
+            targets.Add(new NavTarget(id, EntityLabel(e.Metadata) + " (last seen)", e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
         }
 
         return targets;
@@ -2514,6 +2593,7 @@ public sealed class RadarApp : IDisposable
             if (!uint.TryParse(id[2..], out var entityId)) return false;
             foreach (var e in _entities)
                 if (e.Id == entityId) { grid = e.Grid; return true; }
+            if (_rareMemory.TryGetValue(entityId, out var remembered)) { grid = remembered.Grid; return true; }
             return false;
         }
 

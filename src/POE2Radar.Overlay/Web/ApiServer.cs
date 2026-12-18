@@ -24,6 +24,9 @@ namespace POE2Radar.Overlay.Web;
 ///   GET  /api/settings            — current radar/visual settings (+ read-only flask mirror)
 ///   POST /api/settings            — write whitelisted radar/visual settings only (flags + calibration);
 ///                                   loopback-Host-gated; never exposes flask/automation writes
+///   GET  /api/features            — every FeatureToggles feature: id/name/group/enabled/binding + built-in keys
+///   POST /api/features            — {id, enabled?, binding?: {vk,ctrl,alt,shift}|null}; loopback-gated;
+///                                   auto-flask is read-only, built-in hotkeys can't be bound
 ///   GET  /api/nav                 — current navigation-target selection (ids + color slots)
 ///   POST /api/nav                 — toggle/clear a navigation target (draw-only; never sends input to
 ///                                   the game); loopback-Host-gated like POST /api/settings
@@ -294,6 +297,30 @@ public sealed class ApiServer : IDisposable
                 break;
             }
 
+            case "/api/features":
+            {
+                if (ctx.Request.HttpMethod == "GET")
+                {
+                    Write(ctx, 200, JsonSerializer.Serialize(ReadFeatures(), Json));
+                }
+                else if (ctx.Request.HttpMethod == "POST")
+                {
+                    if (!IsLoopbackHost(ctx.Request))
+                    {
+                        Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json));
+                        break;
+                    }
+                    var err = ApplyFeature(ReadBody(ctx));
+                    if (err != null) Write(ctx, 400, JsonSerializer.Serialize(new { ok = false, error = err, features = ReadFeatures() }, Json));
+                    else Write(ctx, 200, JsonSerializer.Serialize(new { ok = true, features = ReadFeatures() }, Json));
+                }
+                else
+                {
+                    Write(ctx, 405, JsonSerializer.Serialize(new { error = "method not allowed" }, Json));
+                }
+                break;
+            }
+
             case "/api/nav":
             {
                 if (ctx.Request.HttpMethod == "GET")
@@ -516,6 +543,11 @@ public sealed class ApiServer : IDisposable
         hideJunk = _settings.HideJunk,
         showPath = _settings.ShowPath,
         alwaysShowOverlay = _settings.AlwaysShowOverlay,
+        overlayEnabled = _settings.OverlayEnabled,
+        showNavPaths = _settings.ShowNavPaths,
+        atlasShowRoute = _settings.AtlasShowRoute,
+        atlasAutoRoute = _settings.AtlasAutoRoute,
+        atlasShowBiomeBorder = _settings.AtlasShowBiomeBorder,
         useCuratedLandmarks = _settings.UseCuratedLandmarks,
         mapBossLandmarks = _settings.MapBossLandmarks,
         landmarkClusterGap = _settings.LandmarkClusterGap,
@@ -523,6 +555,7 @@ public sealed class ApiServer : IDisposable
         showTerrain = _settings.ShowTerrain,
         showPlayerBlip = _settings.ShowPlayerBlip,
         alwaysMarkRareUnique = _settings.AlwaysMarkRareUnique,
+        rememberRareUnique = _settings.RememberRareUnique,
         fpsCap = _settings.FpsCap,
         hpBarNormal = _settings.HpBarNormal,
         hpBarMagic = _settings.HpBarMagic,
@@ -566,6 +599,69 @@ public sealed class ApiServer : IDisposable
         atlasGroups = _settings.AtlasGroups,
     };
 
+    /// <summary>GET /api/features payload: every <see cref="FeatureToggles"/> feature with its live state and
+    /// bound toggle hotkey (if any), plus the built-in hotkeys a binding may not reuse.</summary>
+    private object ReadFeatures()
+    {
+        var binds = _settings.ToggleHotkeys ?? new List<ToggleHotkey>();
+        return new
+        {
+            features = FeatureToggles.All.Select(f =>
+            {
+                var b = binds.FirstOrDefault(h => string.Equals(h.FeatureId, f.Id, StringComparison.OrdinalIgnoreCase));
+                return new
+                {
+                    id = f.Id, name = f.Name, group = f.Group, description = f.Description,
+                    enabled = f.Get(_settings), writable = f.ApiWritable,
+                    binding = b is null ? null : new { vk = b.Vk, ctrl = b.Ctrl, alt = b.Alt, shift = b.Shift, label = FeatureToggles.ComboName(b) },
+                };
+            }),
+            builtins = FeatureToggles.BuiltInHotkeys(_settings).Select(x => new { vk = x.Vk, label = x.Label }),
+            flaskKeys = new[] { _settings.LifeKey, _settings.ManaKey },
+        };
+    }
+
+    /// <summary>POST /api/features: <c>{ id, enabled?: bool, binding?: {vk,ctrl,alt,shift} | null }</c>.
+    /// Sets the feature on/off (refused for non-API-writable features, i.e. auto-flask) and/or binds/clears its
+    /// toggle hotkey (refused when the key is a built-in hotkey or a bare modifier). Persists via the normal
+    /// settings save; the overlay live-applies side effects from its per-tick settings diff. Null = OK, else error.</summary>
+    private string? ApplyFeature(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return "empty body";
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) return "expected an object";
+        var id = root.TryGetProperty("id", out var idv) && idv.ValueKind == JsonValueKind.String ? idv.GetString() : null;
+        if (FeatureToggles.TryGet(id) is not { } f) return "unknown feature id";
+
+        var changed = false;
+        if (root.TryGetProperty("enabled", out var en))
+        {
+            if (!TryBool(en, out var on)) return "enabled must be true/false";
+            if (!f.ApiWritable) return $"{f.Name} can only be toggled from the keyboard (F8 or its bound hotkey)";
+            f.Set(_settings, on);
+            changed = true;
+        }
+        if (root.TryGetProperty("binding", out var bv))
+        {
+            // Copy-on-write: the render thread iterates the current list lock-free.
+            var list = (_settings.ToggleHotkeys ?? new List<ToggleHotkey>())
+                .Where(h => !string.Equals(h.FeatureId, f.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (bv.ValueKind == JsonValueKind.Object)
+            {
+                if (!bv.TryGetProperty("vk", out var vkv) || !TryInt(vkv, out var vk)) return "binding.vk missing";
+                if (FeatureToggles.ValidateBinding(_settings, vk) is { } why) return why;
+                static bool Flag(JsonElement o, string k) => o.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.True;
+                list.Add(new ToggleHotkey { FeatureId = f.Id, Vk = vk, Ctrl = Flag(bv, "ctrl"), Alt = Flag(bv, "alt"), Shift = Flag(bv, "shift") });
+            }
+            else if (bv.ValueKind != JsonValueKind.Null) return "binding must be an object or null";
+            _settings.ToggleHotkeys = list;
+            changed = true;
+        }
+        if (changed) _settings.Save();
+        return null;
+    }
+
     /// <summary>Apply only whitelisted radar/visual keys from a posted JSON object; persists on change.</summary>
     private string[] ApplySettings(string body)
     {
@@ -593,6 +689,7 @@ public sealed class ApiServer : IDisposable
                 case "showTerrain" when TryBool(p.Value, out var b): _settings.ShowTerrain = b; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;
+                case "rememberRareUnique" when TryBool(p.Value, out var b): _settings.RememberRareUnique = b; applied.Add(p.Name); break;
                 case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
                 case "hpBarNormal" when TryBool(p.Value, out var b): _settings.HpBarNormal = b; applied.Add(p.Name); break;
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;
@@ -671,6 +768,10 @@ public sealed class ApiServer : IDisposable
                 case "atlasGroups" when p.Value.ValueKind == JsonValueKind.Array:
                     if (TryParseAtlasGroups(p.Value, out var grps)) { _settings.AtlasGroups = grps; _settings.AtlasGroupsSeeded = true; applied.Add(p.Name); }
                     break;
+                // Any other top-level FeatureToggles bool (overlayEnabled, showNavPaths, atlasShowRoute, …) — the
+                // registry is the whitelist; non-API-writable features (auto-flask) are refused.
+                case var k when FeatureToggles.TryGet(k) is { ApiWritable: true } ft && !k.Contains('.') && TryBool(p.Value, out var fb):
+                    ft.Set(_settings, fb); applied.Add(p.Name); break;
                 // Anything else (apiPort, unknown keys) is ignored by design.
             }
         }

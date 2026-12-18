@@ -103,7 +103,8 @@ public sealed class OverlayRenderer : IDisposable
         {
             // Draw nothing unless PoE2 is the foreground window — so the overlay never shows
             // over other apps when you alt-tab. (The cleared frame above hides prior content.)
-            if (ctx.Active && ctx.InGame && ctx.AtlasOpen)
+            var draw = ctx.Active && !ctx.OverlayHidden;   // master "Overlay visible" switch (toast still shows)
+            if (draw && ctx.InGame && ctx.AtlasOpen)
             {
                 // The Atlas screen is open: draw the highlight rings + off-screen arrows and the F10 route,
                 // never the world radar/minimap (meaningless over the atlas).
@@ -112,7 +113,7 @@ public sealed class OverlayRenderer : IDisposable
                 DrawAtlas(rt, ctx);                        // tracked-map rings + off-screen arrows
                 _legendRowRects.Clear();
             }
-            else if (ctx.Active && ctx.InGame)
+            else if (draw && ctx.InGame)
             {
                 DrawNameplates(rt, ctx);                   // world-space HP bars over hostile mobs
                 DrawItemLabels(rt, ctx);                   // priced unique drops over their loot icons
@@ -132,7 +133,7 @@ public sealed class OverlayRenderer : IDisposable
 
             // Rune-crafting reward prices: screen-space labels drawn on top of whatever's below (radar
             // or atlas), gated only on the panel being open (RuneLabels populated). No-op otherwise.
-            if (ctx.Active && ctx.InGame)
+            if (draw && ctx.InGame)
             {
                 DrawRuneforge(rt, ctx);
                 DrawRitualRewards(rt, ctx);            // value chips on the ritual tribute-shop tiles (screen-space)
@@ -1018,7 +1019,7 @@ public sealed class OverlayRenderer : IDisposable
     /// </summary>
     private void DrawPathsWorld(ID2D1RenderTarget rt, RenderContext ctx)
     {
-        if (ctx.CameraMatrix is not { } m || ctx.SelectedPaths.Count == 0) return;
+        if (!ctx.ShowNavPaths || ctx.CameraMatrix is not { } m || ctx.SelectedPaths.Count == 0) return;
         float W = ctx.WindowWidth, H = ctx.WindowHeight;
 
         // Ground plane height = the LIVE player feet Z (read this frame, not from the world-rate entity
@@ -1172,13 +1173,47 @@ public sealed class OverlayRenderer : IDisposable
             }
         }
 
+        // Remembered rares/uniques (out of network range): drawn FIRST (under live markers) as a dimmed fill +
+        // outline in the same shape/colour the live marker would use. Same rule decision as live (Hide wins;
+        // no rule -> needs MarkRareUnique and uses the Monster Rare/Unique style); uniques keep a thin ring.
+        if (ctx.ShowMonsters && ctx.RememberedRares is { Count: > 0 } remembered)
+        {
+            foreach (var e in remembered)
+            {
+                if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata)) continue;
+                var rule = ctx.Resolve?.Invoke(e);
+                if (rule is { Hide: true }) continue;
+                if (rule is null && !ctx.MarkRareUnique) continue;
+                var isUnique = e.Rarity == Poe2Live.Rarity.Unique;
+                var st = isUnique ? ctx.Styles.MonsterUnique : ctx.Styles.MonsterRare;
+                var shape = rule?.Shape ?? st.Shape;
+                var color = rule?.Color ?? st.Color;
+                var size = rule?.Size ?? st.Size;
+                var p = Project(new NumVec2(e.Grid.X, e.Grid.Y), player, center, scale);
+                _bStyle!.Color = ParseColor(color, 0.25f);
+                DrawIcon(rt, shape, p, size, _bStyle, filled: true);
+                _bStyle.Color = ParseColor(color, 0.85f);
+                DrawIcon(rt, shape, p, size, _bStyle, filled: false);
+                if (isUnique)
+                {
+                    _bStyle.Color = ParseColor(st.Color, 0.6f);
+                    rt.DrawEllipse(new Ellipse(p, size + 3.5f, size + 3.5f), _bStyle, 1.2f);
+                }
+                if (rule is { Label.Length: > 0 })
+                {
+                    _bStyle.Color = ParseColor(rule.Color, 0.55f);
+                    rt.DrawText(rule.Label, _tf!, new Rect(p.X + 7, p.Y - 7, p.X + 240, p.Y + 9), _bStyle, DrawTextOptions.Clip);
+                }
+            }
+        }
+
         // Entity dots, decided by the UNIFIED display ruleset (single source of truth). Resolve picks
         // the first enabled rule that matches the entity (top-down, explicit precedence); null or a
         // Hide rule → not drawn; otherwise draw the rule's shape/color/size + optional label. (Junk is
         // still a pre-filter in Phase 1; the API serves every entity regardless for troubleshooting.)
         foreach (var e in ctx.Entities)
         {
-            if (e.Category == Poe2Live.EntityCategory.Monster && !e.IsAlive) continue;
+            if (e.Category == Poe2Live.EntityCategory.Monster && (!e.IsAlive || !ctx.ShowMonsters)) continue;
             if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata)) continue;
 
             var rule = ctx.Resolve?.Invoke(e);
@@ -1265,6 +1300,7 @@ public sealed class OverlayRenderer : IDisposable
     /// </summary>
     private void DrawPaths(ID2D1RenderTarget rt, RenderContext ctx, NumVec2 player, NumVec2 center, float scale)
     {
+        if (!ctx.ShowNavPaths) return;
         foreach (var path in ctx.SelectedPaths)
         {
             if (path.Points.Count < 1) continue;
