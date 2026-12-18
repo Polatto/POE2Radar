@@ -189,6 +189,17 @@ public sealed class RadarApp : IDisposable
     private readonly List<ItemLabel> _itemFrame = new();   // render-thread scratch (rebuilt per frame)
     private IReadOnlyList<Poe2Live.Landmark> _landmarks = Array.Empty<Poe2Live.Landmark>(); // world only
     private Poe2Live.TerrainData? _terrain;                 // world only
+    private long _terrainCheckAt;                           // world only: next walkable-grid change poll (Stopwatch ticks)
+    private int _bossRescans;                               // world only: per-area "Map Boss" landmark re-scan budget
+    // Per-area memory of hostile rare/unique monsters (RememberRareUnique): entity id -> last-seen dot. World only.
+    private readonly Dictionary<uint, Poe2Live.EntityDot> _rareMemory = new();
+    private readonly HashSet<uint> _rarePresent = new();    // world-thread scratch
+    // The remembered rares NOT in this tick's entity list (published in the snapshot; world only).
+    private IReadOnlyList<Poe2Live.EntityDot> _rememberedRares = Array.Empty<Poe2Live.EntityDot>();
+    // A remembered rare whose last-known spot is this close (grid cells, ~650 world units, well inside the
+    // network bubble) while it is ABSENT from the entity list is gone (died/despawned/moved) -> forgotten.
+    private const float RareForgetRadius = 60f;
+    private const int RareMemoryCap = 400;
     private int _charLevel;                                 // world only (published in the snapshot)
     private nint _lastAreaInstance;                         // world only: terrain-cache invalidation + atlas anchor
 
@@ -1447,7 +1458,14 @@ public sealed class RadarApp : IDisposable
     private void WorldTick(nint inGameState, nint areaInstance, nint localPlayer)
     {
         // AreaInstance is a fresh object per area — use its address to invalidate per-area caches.
-        if (areaInstance != _lastAreaInstance) { _terrain = null; _lastAreaInstance = areaInstance; }
+        if (areaInstance != _lastAreaInstance)
+        {
+            _terrain = null; _lastAreaInstance = areaInstance;
+            // First grid-change / boss re-scan poll 2 s in (by then _landmarks belongs to THIS area).
+            _bossRescans = 0;
+            _terrainCheckAt = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 2;
+            _rareMemory.Clear();
+        }
         var areaHash = _live.AreaHash(areaInstance);
         var areaLevel = _live.AreaLevel(areaInstance);
         var areaCode = _live.AreaCode(areaInstance);
@@ -1461,6 +1479,7 @@ public sealed class RadarApp : IDisposable
         _ = _live.PlayerVitals(localPlayer);
         _charLevel = _live.PlayerLevel(localPlayer);   // changes ~never; 30 Hz is plenty
         _terrain ??= _live.Terrain(areaInstance);
+        RefreshTerrainIfChanged(areaInstance, areaCode);
         _entities = _live.Entities(areaInstance, localPlayer);
         // Drop the local player's own entity — it lives in the AwakeEntities map like any
         // other Player, but the dedicated center blip already represents "you" (gated by
@@ -2411,6 +2430,81 @@ public sealed class RadarApp : IDisposable
 
         // (d) Cheap rebuild of the draw list from each tracker's current (cursor-advanced) points.
         RebuildSelectedPaths(selected);
+    }
+
+    /// <summary>
+    /// Every ~2 s (world thread): (1) poll a cheap hash of the packed walkable grid and, when it differs from
+    /// the grid we baked, re-read it — the terrain is NOT static in every area (the Breachstone "Twisted
+    /// Domain" grows its arena as the breach expands; doors/bridges open; a grid read during load can be
+    /// partially streamed), and the old read-once-per-area cache left the radar map incomplete. A new
+    /// <see cref="Poe2Live.TerrainData"/> instance makes the renderer re-bake and new replans use it; the
+    /// tile landmarks are re-scanned too (tiles can be swapped with the grid). (2) In boss-landmark areas
+    /// without a "Map Boss" yet, re-scan the tiles a bounded number of times (late tile streaming).
+    /// </summary>
+    private void RefreshTerrainIfChanged(nint areaInstance, string areaCode)
+    {
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (now < _terrainCheckAt) return;
+        _terrainCheckAt = now + System.Diagnostics.Stopwatch.Frequency * 2;
+
+        if (_terrain is { } cur)
+        {
+            var sig = _live.TerrainSignature(areaInstance);
+            if (sig != 0 && sig != cur.Signature && _live.Terrain(areaInstance) is { } fresh && fresh.Signature != cur.Signature)
+            {
+                _terrain = fresh;
+                _live.InvalidateLandmarks();
+                Console.WriteLine($"[terrain] walkable grid changed in {areaCode}: {cur.Width}x{cur.Height} -> {fresh.Width}x{fresh.Height}, re-baked");
+            }
+        }
+
+        if (_settings.MapBossLandmarks && _bossRescans < 15 && Poe2Live.IsBossLandmarkArea(areaCode)
+            && !_landmarks.Any(l => l.CuratedName == "Map Boss"))
+        {
+            _bossRescans++;
+            _live.InvalidateLandmarks();
+        }
+    }
+
+    /// <summary>
+    /// Per-area memory of hostile RARE / UNIQUE monsters (RememberRareUnique, world thread). Monsters only
+    /// exist in the entity list inside the network bubble, so without this their markers vanish when you walk
+    /// away. Each tick: every present alive hostile rare/unique is (re)stored with its latest dot; one seen dead
+    /// is forgotten; one ABSENT while you stand within <see cref="RareForgetRadius"/> of its last-known spot is
+    /// forgotten (it died/despawned/moved; if it moved it is re-added the moment it is seen again). The absent
+    /// remainder is published as <see cref="_rememberedRares"/> for the renderer (dimmed outline) and the nav
+    /// targets. Cleared on area change (in <see cref="WorldTick"/>) and when the setting is off.
+    /// </summary>
+    private void UpdateRareMemory(NumVec2 player)
+    {
+        if (!_settings.RememberRareUnique)
+        {
+            if (_rareMemory.Count > 0) _rareMemory.Clear();
+            _rememberedRares = Array.Empty<Poe2Live.EntityDot>();
+            return;
+        }
+        _rarePresent.Clear();
+        foreach (var e in _entities)
+        {
+            _rarePresent.Add(e.Id);
+            if (e.Category != Poe2Live.EntityCategory.Monster
+                || (e.Rarity != Poe2Live.Rarity.Rare && e.Rarity != Poe2Live.Rarity.Unique)) continue;
+            if (!e.IsAlive || e.IsFriendly) { _rareMemory.Remove(e.Id); continue; }
+            if (_rareMemory.Count < RareMemoryCap || _rareMemory.ContainsKey(e.Id)) _rareMemory[e.Id] = e;
+        }
+        if (_rareMemory.Count == 0) { _rememberedRares = Array.Empty<Poe2Live.EntityDot>(); return; }
+
+        var r2 = RareForgetRadius * RareForgetRadius;
+        List<uint>? forget = null;
+        var absent = new List<Poe2Live.EntityDot>();
+        foreach (var (id, dot) in _rareMemory)
+        {
+            if (_rarePresent.Contains(id)) continue;
+            if (NumVec2.DistanceSquared(dot.Grid, player) < r2) { (forget ??= new()).Add(id); continue; }
+            absent.Add(dot);
+        }
+        if (forget is not null) foreach (var id in forget) _rareMemory.Remove(id);
+        _rememberedRares = absent;
     }
 
     /// <summary>Snapshot the immutable terrain + player/goal and hand a replan request to the worker

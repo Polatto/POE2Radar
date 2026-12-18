@@ -7,10 +7,11 @@ using Vortice.Mathematics;
 namespace POE2Radar.Overlay;
 
 /// <summary>
-/// Direct2D bitmap of the walkable terrain mask, built once per area. One pixel per grid
-/// cell — alpha = walkability. Cache key is (width, height, areaHash) — two maps can
-/// share dimensions, so dimension-only keying would silently keep the previous map's
-/// terrain after a transition.
+/// Direct2D bitmap of the walkable terrain mask. One pixel per grid cell — alpha = walkability.
+/// Cache key is (width, height, areaHash, walkable-array instance) — two maps can share dimensions,
+/// so dimension-only keying would silently keep the previous map's terrain after a transition; and
+/// the world thread hands over a NEW array when the in-area grid changes (Breach expanding, doors,
+/// late-streamed grid), so the instance check re-bakes then without hashing per frame.
 /// </summary>
 public sealed class TerrainBitmap : IDisposable
 {
@@ -24,6 +25,7 @@ public sealed class TerrainBitmap : IDisposable
     private int _builtForHeight;
     private uint _builtForAreaHash;
     private TerrainStyle _builtForStyle;
+    private byte[]? _builtForData;   // the walkable array instance baked — a re-read grid (new array) re-bakes
 
     public TerrainBitmap(ID2D1RenderTarget renderTarget)
     {
@@ -48,7 +50,8 @@ public sealed class TerrainBitmap : IDisposable
         }
         if (inTransition || width <= 0 || height <= 0) return;
         if (_bitmap is not null && width == _builtForWidth && height == _builtForHeight
-            && areaHash == _builtForAreaHash && style.Equals(_builtForStyle)) return;
+            && areaHash == _builtForAreaHash && style.Equals(_builtForStyle)
+            && ReferenceEquals(walkable, _builtForData)) return;
         BuildFrom(walkable, width, height, areaHash, style);
     }
 
@@ -127,6 +130,7 @@ public sealed class TerrainBitmap : IDisposable
         _builtForHeight    = h;
         _builtForAreaHash  = areaHash;
         _builtForStyle     = style;
+        _builtForData      = walkable;
     }
 
     public void Dispose()

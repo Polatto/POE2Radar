@@ -98,7 +98,13 @@ public sealed partial class Poe2Live
         public string Key => $"{Path}@{(int)Center.X},{(int)Center.Y}";
     }
 
-    public sealed record TerrainData(byte[] Walkable, int Width, int Height);
+    /// <summary>The unpacked walkable grid. <see cref="Signature"/> is a hash of the packed bytes it was read
+    /// from (same function as <see cref="TerrainSignature"/>) so a caller can cheaply detect the grid
+    /// changing after load and re-read it.</summary>
+    public sealed record TerrainData(byte[] Walkable, int Width, int Height)
+    {
+        public ulong Signature { get; init; }
+    }
 
     /// <summary>Resolve the in-game chain. Returns false during loading / character select.</summary>
     public bool TryResolve(out nint inGameState, out nint areaInstance, out nint localPlayer)
@@ -825,15 +831,16 @@ public sealed partial class Poe2Live
         // TgtFilePtr so we read each distinct tile type's StdWString once (dozens), not per tile.
         var pathCache = new Dictionary<nint, string?>();
         var cellsByPath = new Dictionary<string, List<(int tx, int ty)>>();
-        var bossActive = MapBossLandmarks
-                         && areaCode.StartsWith("Map", StringComparison.OrdinalIgnoreCase)
-                         && !areaCode.Contains("Hideout", StringComparison.OrdinalIgnoreCase)
-                         && !areaCode.Contains("_Claimable", StringComparison.OrdinalIgnoreCase);
-        // Map-boss candidate tiles (not already kept): 1 = "boss", 2 = "arena"; cached per TgtFile.
+        var isMapCode = areaCode.StartsWith("Map", StringComparison.OrdinalIgnoreCase);
+        var bossActive = MapBossLandmarks && IsBossLandmarkArea(areaCode);
+        // Map-boss candidate tiles (not already kept): 1 = "boss" under /Maps/, 2 = "arena" under /Maps/,
+        // 3 = "boss" anywhere else (Breachstone "Twisted Domain", Delirium/Abyss/Ritual pinnacle arenas…
+        // whose tiles live under league folders, not /Maps/). Cached per TgtFile.
         var bossPaths = new Dictionary<nint, string>();
         var bossKind = new Dictionary<nint, int>();
         var bossCells = new Dictionary<string, List<(int tx, int ty)>>();
         var arenaCells = new Dictionary<string, List<(int tx, int ty)>>();
+        var otherBossCells = new Dictionary<string, List<(int tx, int ty)>>();
 
         for (long i = 0; i < count; i++)
         {
@@ -851,10 +858,13 @@ public sealed partial class Poe2Live
                            || CustomLandmarkMatch?.Invoke(p) != null;
                 path = keep ? p : null;
                 pathCache[tgtFile] = path;
-                if (bossActive && path is null && p.Contains("/Maps/", StringComparison.OrdinalIgnoreCase))
+                if (bossActive && path is null && !string.IsNullOrEmpty(p))
                 {
-                    var kind = p.Contains("boss", StringComparison.OrdinalIgnoreCase) ? 1
-                        : p.Contains("arena", StringComparison.OrdinalIgnoreCase) ? 2 : 0;
+                    var underMaps = p.Contains("/Maps/", StringComparison.OrdinalIgnoreCase);
+                    var hasBoss = p.Contains("boss", StringComparison.OrdinalIgnoreCase);
+                    var kind = underMaps
+                        ? (hasBoss ? 1 : p.Contains("arena", StringComparison.OrdinalIgnoreCase) ? 2 : 0)
+                        : hasBoss ? 3 : 0;
                     if (kind != 0) { bossKind[tgtFile] = kind; bossPaths[tgtFile] = p; }
                 }
             }
@@ -862,7 +872,7 @@ public sealed partial class Poe2Live
             {
                 if (bossKind.TryGetValue(tgtFile, out var k))
                 {
-                    var d = k == 1 ? bossCells : arenaCells;
+                    var d = k == 1 ? bossCells : k == 3 ? otherBossCells : arenaCells;
                     var bp = bossPaths[tgtFile];
                     (d.TryGetValue(bp, out var bc) ? bc : d[bp] = new()).Add(((int)(i % tilesX), (int)(i / tilesX)));
                 }
@@ -889,8 +899,12 @@ public sealed partial class Poe2Live
             }
         }
 
-        // Exactly ONE "Map Boss" landmark: largest cluster across all candidate paths (boss, else arena).
-        var cand = bossCells.Count > 0 ? bossCells : arenaCells;
+        // Exactly ONE "Map Boss" landmark: largest cluster across all candidate paths. Priority: "boss"
+        // under /Maps/ first; then regular Map* areas fall back to a /Maps/ "arena", then "boss" anywhere;
+        // non-Map endgame areas (tiles under league folders) prefer any "boss" tile over a /Maps/ arena.
+        var cand = bossCells.Count > 0 ? bossCells
+                 : isMapCode ? (arenaCells.Count > 0 ? arenaCells : otherBossCells)
+                 : (otherBossCells.Count > 0 ? otherBossCells : arenaCells);
         if (bossActive && cand.Count > 0)
         {
             string? bestPath = null; List<(int tx, int ty)>? best = null;
@@ -907,6 +921,25 @@ public sealed partial class Poe2Live
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// Whether the built-in "Map Boss" landmark applies to <paramref name="areaCode"/>: every endgame
+    /// <c>Map*</c> area (as before), plus the other ENDGAME instances opened from the atlas — the
+    /// Breachstone "Twisted Domain" (<c>BreachDomain_*</c>), Delirium/Abyss/Ritual/Expedition/Trial pinnacle
+    /// and sub-areas — identified via the embedded WorldAreas table as act 10 and not a town. Hideouts,
+    /// claimable map hideouts, the Atlas itself and anything not in the table stay excluded; campaign zones
+    /// are act 1–6, so they never get a boss guess.
+    /// </summary>
+    public static bool IsBossLandmarkArea(string areaCode)
+    {
+        if (string.IsNullOrEmpty(areaCode)) return false;
+        if (areaCode.Contains("Hideout", StringComparison.OrdinalIgnoreCase)
+            || areaCode.Contains("_Claimable", StringComparison.OrdinalIgnoreCase)
+            || areaCode.StartsWith("TN_", StringComparison.OrdinalIgnoreCase)) return false;
+        if (areaCode.StartsWith("Map", StringComparison.OrdinalIgnoreCase)
+            || areaCode.StartsWith("BreachDomain", StringComparison.OrdinalIgnoreCase)) return true;
+        return ZoneGuide.Shared.Area(areaCode) is { Act: 10, Town: false, Level: > 0 };
     }
 
     /// <summary>
@@ -982,7 +1015,41 @@ public sealed partial class Poe2Live
                 walk[y * width + x] = (byte)(nibble != 0 ? 1 : 0);
             }
         }
-        return new TerrainData(walk, width, rows);
+        return new TerrainData(walk, width, rows) { Signature = HashTerrain(raw, raw.Length, bytesPerRow) };
+    }
+
+    private byte[] _sigBuf = Array.Empty<byte>();
+
+    /// <summary>
+    /// Cheap change-detector for the walkable grid: reads the PACKED bytes (no unpack/allocation after the
+    /// first call — the buffer is reused) and hashes them with the same function <see cref="Terrain"/> stamps
+    /// into <see cref="TerrainData.Signature"/>. Returns 0 when the grid can't be read (zone loading). The grid
+    /// is NOT static for every area: a Breach expanding (the Breachstone "Twisted Domain" opens its arena as
+    /// the breach grows), scripted doors/bridges and partially-streamed grids at load all rewrite it after the
+    /// first read, so the overlay polls this and re-bakes when it changes.
+    /// </summary>
+    public ulong TerrainSignature(nint areaInstance)
+    {
+        var terrain = areaInstance + Poe2.AreaInstance.TerrainMetadata;
+        var first = Ptr(terrain + Poe2.Terrain.GridWalkableData);
+        if (!_reader.TryReadStruct<nint>(terrain + Poe2.Terrain.GridWalkableData + 8, out var last) || last == 0) return 0;
+        if (!_reader.TryReadStruct<int>(terrain + Poe2.Terrain.BytesPerRow, out var bytesPerRow) || bytesPerRow <= 0 || bytesPerRow > 65536) return 0;
+        var totalBytes = (long)last - (long)first;
+        if (first == 0 || totalBytes <= 0 || totalBytes > 64 * 1024 * 1024) return 0;
+        if (_sigBuf.Length < totalBytes) _sigBuf = new byte[totalBytes];
+        var span = _sigBuf.AsSpan(0, (int)totalBytes);
+        if (_reader.TryReadBytes(first, span) != span.Length) return 0;
+        return HashTerrain(_sigBuf, (int)totalBytes, bytesPerRow);
+    }
+
+    /// <summary>FNV-style 64-bit mix over the packed grid (8 bytes at a time) + its length/stride; never 0.</summary>
+    private static ulong HashTerrain(byte[] data, int length, int bytesPerRow)
+    {
+        ulong h = 1469598103934665603UL ^ (ulong)length ^ ((ulong)bytesPerRow << 40);
+        var words = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(data.AsSpan(0, length));
+        foreach (var w in words) h = (h ^ w) * 1099511628211UL;
+        for (var i = words.Length * 8; i < length; i++) h = (h ^ data[i]) * 1099511628211UL;
+        return h == 0 ? 1 : h;
     }
 
     private readonly List<nint> _mapEls = new();
