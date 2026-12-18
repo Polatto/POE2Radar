@@ -32,6 +32,21 @@ if (HasFlag(args, "--saga-diff"))
     return POE2Radar.Research.SagaSnap.Diff(args[si + 1], args[si + 2], sagaDir);
 }
 
+// File-only mode: --temple-diff <A> <B> [--out dir] (Vaal Temple snapshot diff, see TempleProbe.cs).
+var templeDir = TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "temple-snaps");
+if (HasFlag(args, "--temple-diff"))
+{
+    var ti = Array.IndexOf(args, "--temple-diff");
+    if (ti + 2 >= args.Length) { Console.Error.WriteLine("usage: --temple-diff <A> <B> [--out dir]"); return 1; }
+    return POE2Radar.Research.TempleProbe.Diff(args[ti + 1], args[ti + 2], templeDir);
+}
+
+// Network-only mode: --trade-gem "<name>" [--league "<league>"] [--price-cache <path>] — ONE level-20 gem
+// lookup through the overlay's TradeGemPricer (official trade API: 1 search + 1 fetch). League + Ex/Div +
+// Ex/Chaos come from a PriceBook price_cache.json (default: ./config/price_cache.json); --league overrides.
+if (TryGetStrArg(args, "--trade-gem") is { } tradeGem)
+    return RunTradeGem(tradeGem, TryGetStrArg(args, "--league"), TryGetStrArg(args, "--price-cache"));
+
 // --pid <N> forces attach to a specific process (needed when PoE1 + PoE2 run side by side, since both
 // match the candidate names and AttachToPoE would otherwise grab whichever it finds first).
 var pidArg = TryGetIntArg(args, "--pid");
@@ -201,6 +216,19 @@ if (HasFlag(args, "--tooltip-capture"))
 
 if (HasFlag(args, "--ritual-shop"))
     return RunRitualShop(process, reader);
+
+if (TryGetHexArg(args, "--temple-decode") is { } tdAddr)
+    return POE2Radar.Research.TempleProbe.DecodeObj(reader, tdAddr, TryGetIntArg(args, "--dump-len") ?? 0x800);
+if (HasFlag(args, "--temple-icons"))
+    return POE2Radar.Research.TempleProbe.Icons(process, reader);
+if (HasFlag(args, "--temple-cells"))
+    return POE2Radar.Research.TempleProbe.Cells(process, reader);
+if (HasFlag(args, "--temple-snap"))
+    return POE2Radar.Research.TempleProbe.Snapshot(process, reader, TryGetStrArg(args, "--tag") ?? DateTime.Now.ToString("HHmmss"),
+        templeDir, (int)(TryGetHexArg(args, "--sds-span") ?? 0x4000));
+
+if (HasFlag(args, "--temple"))
+    return POE2Radar.Research.TempleProbe.Run(process, reader, TryGetIntArg(args, "--span") ?? 0x800);
 
 if (TryGetHexArg(args, "--eldump") is { } elAddr)
     return RunElDump(reader, elAddr, TryGetIntArg(args, "--span") ?? 0x600);
@@ -521,7 +549,7 @@ if (HasFlag(args, "--atlas-islands"))
     {
         N = n,
         RowId = n.EndgameRowId,
-        AreaId = Str(SafePtr(reader, SafePtr(reader, n.Element + Poe2.AtlasNode.MapNodeId))),
+        AreaId = Str(SafePtr(reader, SafePtr(reader, n.Element + Poe2.AtlasNode.WorldArea))),
         S3411 = Has3411(n.Element),
     }).ToList();
     foreach (var g in rowsI.GroupBy(r => (r.N.IsExpeditionIsland, Pre: r.RowId.Split('_')[0])).OrderBy(g => g.Key.IsExpeditionIsland).ThenBy(g => g.Key.Pre))
@@ -534,9 +562,259 @@ if (HasFlag(args, "--atlas-islands"))
     return 0;
 }
 
+// --atlas-tags [--find <text>]: every distinct content tag on the live atlas (count), then every node whose
+// tags/rumour/map name contain <text> (default "Great Beast"). Atlas must be open.
+if (HasFlag(args, "--atlas-tags"))
+{
+    var (_, igsT, _, _) = ResolveChain(process, reader);
+    if (igsT == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    var atlasT = new POE2Radar.Core.Game.Poe2Atlas(reader);
+    var nodesT = atlasT.ReadNodes(igsT);
+    for (var w = 0; nodesT.Count == 0 && w < 30; w++) { Thread.Sleep(100); nodesT = atlasT.ReadNodes(igsT); }
+    for (var w = 0; !atlasT.AllTagsResolved && w < 200; w++) { Thread.Sleep(50); nodesT = atlasT.ReadNodes(igsT); }
+    if (nodesT.Count == 0) { Console.Error.WriteLine("no atlas nodes (is the Atlas open?)"); return 1; }
+    var findT = TryGetStrArg(args, "--find") ?? "Great Beast";
+    Console.WriteLine("-- distinct tags:");
+    foreach (var g in nodesT.SelectMany(n => n.Tags).GroupBy(t => t).OrderByDescending(g => g.Count()))
+        Console.WriteLine($"  {g.Count(),5}  {g.Key}");
+    Console.WriteLine($"-- nodes matching \"{findT}\":");
+    foreach (var n in nodesT.Where(n => n.Tags.Any(t => t.Contains(findT, StringComparison.OrdinalIgnoreCase))
+                                     || n.Rumour.Contains(findT, StringComparison.OrdinalIgnoreCase)
+                                     || n.MapName.Contains(findT, StringComparison.OrdinalIgnoreCase)))
+        Console.WriteLine($"  {n.MapName,-24} code={n.MapCode,-26} grid=({n.GridX},{n.GridY}) vis={(n.Visible ? 1 : 0)} acc={(n.Accessible ? 1 : 0)} done={(n.Completed ? 1 : 0)} content={n.Content} status=0x{n.Status:X2} tags=[{string.Join(", ", n.Tags)}] rumour=\"{n.Rumour}\"");
+    Console.WriteLine($"nodes={nodesT.Count} withTags={nodesT.Count(n => n.Tags.Count > 0)} allTags={atlasT.AllTagsResolved}");
+    return 0;
+}
+
 // --player-hideouts: verify the public PLAYER hideout reads through the CORE path (Poe2Atlas.ReadNodes →
 // AtlasNodeLive.HideoutOwner/HideoutRewardId/HideoutReward, el+0x3B0 / el+0x3D0). Atlas must be open. Also
 // sweeps each distinct reward row for every UTF-16 string pointer (re-verifies the +0x1E display field).
+// --atlas-node-strings [--find <map>] [--ref <tag>]: every string reachable from a node element/children/rows.
+if (HasFlag(args, "--atlas-node-strings"))
+{
+    var (_, igsS, _, _) = ResolveChain(process, reader);
+    if (igsS == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasNodeStrings.Run(reader, igsS, TryGetStrArg(args, "--find") ?? "Canyon", TryGetStrArg(args, "--ref"));
+}
+
+// --atlas-sweep [--secs N]: live accumulation of notable atlas nodes while the user pans through the fog.
+if (HasFlag(args, "--atlas-sweep"))
+{
+    var (_, igsSw, _, _) = ResolveChain(process, reader);
+    if (igsSw == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasHideoutHunt.Sweep(reader, igsSw, TryGetIntArg(args, "--secs") ?? 1800);
+}
+
+if (TryGetHexArg(args, "--atlas-model-dump") is { } amd)
+    return POE2Radar.Research.AtlasModelHunt.Dump(reader, amd, TryGetIntArg(args, "--len") ?? 0x400);
+
+if (HasFlag(args, "--atlas-model-blob"))
+{
+    var (_, igsAB, _, _) = ResolveChain(process, reader);
+    if (igsAB == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasModelHunt.Blob(reader, process, igsAB);
+}
+if (HasFlag(args, "--atlas-model-bytes"))
+{
+    var (_, igsAY, _, _) = ResolveChain(process, reader);
+    if (igsAY == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasModelHunt.Bytes(reader, process, igsAY, TryGetIntArg(args, "--secs") ?? 300);
+}
+if (TryGetStrArg(args, "--atlas-model-refs") is { } amrList)
+{
+    var (_, igsAR, _, _) = ResolveChain(process, reader);
+    if (igsAR == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasModelHunt.Refs(reader, process, igsAR, amrList, TryGetIntArg(args, "--secs") ?? 300);
+}
+if (HasFlag(args, "--atlas-model-chain"))
+    return POE2Radar.Research.AtlasModelHunt.Chain(reader, process, TryGetIntArg(args, "--secs") ?? 300);
+
+// --atlas-model [--secs N] [--maxgb G]: hunt for a backing atlas data model beyond the streamed UI window.
+if (HasFlag(args, "--atlas-model"))
+{
+    var (_, igsAM, _, _) = ResolveChain(process, reader);
+    if (igsAM == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasModelHunt.Run(reader, process, igsAM, TryGetIntArg(args, "--secs") ?? 240,
+        double.TryParse(TryGetStrArg(args, "--maxgb"), System.Globalization.CultureInfo.InvariantCulture, out var mgb) ? mgb : 12);
+}
+
+if (HasFlag(args, "--atlas-canvases"))
+{
+    var (_, igsCV, _, _) = ResolveChain(process, reader);
+    if (igsCV == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasCanvases.Run(reader, igsCV);
+}
+
+// --atlas-snap --out f.json / --atlas-snapdiff before.json after.json: before/after node snapshot (tower reveal test).
+if (HasFlag(args, "--atlas-snapdiff"))
+{
+    var i = Array.IndexOf(args, "--atlas-snapdiff");
+    return POE2Radar.Research.AtlasSnap.Diff(args[i + 1], args[i + 2]);
+}
+if (HasFlag(args, "--atlas-snap"))
+{
+    var (_, igsSn, _, _) = ResolveChain(process, reader);
+    if (igsSn == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasSnap.Take(reader, igsSn, TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "atlas-snap.json"));
+}
+
+// --essences: list every essence crystal (…/MiscellaneousObjects/Monolith) in the area with its held essences + imprisoned monster.
+if (HasFlag(args, "--essences"))
+{
+    var (_, _, aiS, _) = ResolveChain(process, reader);
+    if (aiS == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    var cnt = 0;
+    foreach (var e in WalkEntities(reader, aiS))
+    {
+        if (!e.meta.EndsWith(Poe2.EssenceMonolith.EntityMetadata, StringComparison.OrdinalIgnoreCase)) continue;
+        cnt++;
+        var g = EntityGrid(reader, e.ent);
+        var comp = ResolveComponentAddr(reader, e.ent, Poe2.EssenceMonolith.ComponentName);
+        Console.WriteLine($"Monolith id={e.id} ent=0x{e.ent:X} @({g.X:F0},{g.Y:F0}) comp=0x{comp:X}");
+        if (comp == 0) continue;
+        if (reader.TryReadStruct<POE2Radar.Core.Game.StdVector>(comp + Poe2.EssenceMonolith.EssenceVec, out var vec))
+        {
+            var n = ((long)vec.Last - (long)vec.First) / Poe2.EssenceMonolith.EntryStride;
+            Console.WriteLine($"  essences: {n}");
+            for (long i = 0; i < n && n <= 32; i++)
+            {
+                var row = SafePtr(reader, vec.First + (nint)(i * Poe2.EssenceMonolith.EntryStride));
+                var bi = row == 0 ? 0 : SafePtr(reader, row + Poe2.EssenceMonolith.EssenceBaseItem);
+                var ip = bi == 0 ? 0 : SafePtr(reader, bi + Poe2.EssenceMonolith.BaseItemId);
+                var np = bi == 0 ? 0 : SafePtr(reader, bi + Poe2.EssenceMonolith.BaseItemName);
+                Console.WriteLine($"    [{i}] {(np != 0 ? reader.ReadStringUtf16(np, 96) : "?")}  ({(ip != 0 ? reader.ReadStringUtf16(ip, 160) : "?")})");
+            }
+        }
+        var mv = SafePtr(reader, comp + Poe2.EssenceMonolith.MonsterVariety);
+        var mp = mv == 0 ? 0 : SafePtr(reader, mv);
+        Console.WriteLine($"  monster: {(mp != 0 ? reader.ReadStringUtf16(mp, 200) : "?")}");
+    }
+    Console.WriteLine($"{cnt} essence crystal(s).");
+    return 0;
+}
+
+// --ents [--grep text]: census of every entity metadata path in the current area (+ nearest instances for --grep matches).
+if (HasFlag(args, "--ents"))
+{
+    var (_, _, aiE, lpE) = ResolveChain(process, reader);
+    if (aiE == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    var grepE = TryGetStrArg(args, "--grep");
+    var pgE = EntityGrid(reader, lpE);
+    var allE = WalkEntities(reader, aiE).ToList();
+    Console.WriteLine($"{allE.Count} entities; player ({pgE.X:F0},{pgE.Y:F0})");
+    if (TryGetIntArg(args, "--near") is { } nearR)
+    {
+        foreach (var e in allE)
+        {
+            var p = EntityGrid(reader, e.ent); if (p == default) continue;
+            var d = Math.Sqrt((p.X - pgE.X) * (p.X - pgE.X) + (p.Y - pgE.Y) * (p.Y - pgE.Y)); if (d > nearR) continue;
+            var omp = ResolveComponentAddr(reader, e.ent, "ObjectMagicProperties");
+            var rar = omp != 0 && reader.TryReadStruct<int>(omp + Poe2.ObjectMagicProperties.Rarity, out var rr) ? rr : -1;
+            Console.WriteLine($"  d={d,4:F0} @({p.X:F0},{p.Y:F0}) id={e.id} ent=0x{e.ent:X} rar={rar} omp=0x{omp:X} {e.meta}");
+        }
+        return 0;
+    }
+    foreach (var g in allE.GroupBy(e => e.meta).Where(g => grepE == null || g.Key.Contains(grepE, StringComparison.OrdinalIgnoreCase)).OrderBy(g => g.Key))
+    {
+        var near = g.Select(e => { var p = EntityGrid(reader, e.ent); return (e.id, e.ent, d: p == default ? 99999 : Math.Sqrt((p.X - pgE.X) * (p.X - pgE.X) + (p.Y - pgE.Y) * (p.Y - pgE.Y)), p); }).OrderBy(t => t.d).First();
+        var icon = ResolveComponentAddr(reader, near.ent, "MinimapIcon") != 0 ? " [POI]" : "";
+        Console.WriteLine($"  {g.Count(),4}  {g.Key}{icon}   nearest id={near.id} dist={near.d:F0} @({near.p.X:F0},{near.p.Y:F0})");
+    }
+    return 0;
+}
+
+// --omp-mods <hexEntity>: scan an entity's ObjectMagicProperties for mod vectors (stride 0x38..0x48, +0x28 → Mods row → UTF-16 id).
+if (TryGetHexArg(args, "--omp-mods") is { } entOm)
+{
+    var ompM = ResolveComponentAddr(reader, (nint)entOm, "ObjectMagicProperties");
+    Console.WriteLine($"entity 0x{entOm:X} omp 0x{ompM:X}");
+    if (ompM == 0) return 1;
+    nint Pm(nint a) => reader.TryReadStruct<nint>(a, out var v) ? v : 0;
+    string Sm(nint a) { try { var s = reader.ReadStringUtf16(a, 64); return s.Length >= 3 && s.All(c => c >= 0x20 && c < 0x7f) ? s : ""; } catch { return ""; } }
+    for (var off = 0; off < 0x300; off += 8)
+    {
+        var b = Pm(ompM + off); var e = Pm(ompM + off + 8);
+        if (b == 0 || e <= b || e - b > 0x40 * 40) continue;
+        foreach (var stride in new[] { 0x38, 0x40, 0x48, 0x50 })
+        {
+            if ((e - b) % stride != 0) continue;
+            var ids = new List<string>();
+            for (nint it = b; it < e; it += stride)
+                foreach (var ro in new[] { 0x00, 0x08, 0x20, 0x28, 0x30 })
+                { var id = Sm(Pm(Pm(it + ro))); if (id.Length > 0) { ids.Add($"[+0x{ro:X}]{id}"); break; } }
+            if (ids.Count > 0) Console.WriteLine($"  omp+0x{off:X} stride 0x{stride:X} n={(e - b) / stride}: {string.Join(" | ", ids)}");
+        }
+    }
+    return 0;
+}
+
+// --strscan <hexAddr> [--len N]: generic string hunt in a struct — direct/1-hop/2-hop UTF-16 + vectors of row ptrs.
+if (TryGetHexArg(args, "--strscan") is { } ssA)
+{
+    var len = TryGetIntArg(args, "--len") ?? 0x100;
+    nint P(nint a) => a > 0x10000 && reader.TryReadStruct<nint>(a, out var v) ? v : 0;
+    string S(nint a) { if (a <= 0x10000) return ""; try { var s = reader.ReadStringUtf16(a, 80); return s.Length >= 3 && s.All(c => c >= 0x20 && c < 0x7f) ? s : ""; } catch { return ""; } }
+    string Chase(nint p) { foreach (var o in new[] { 0, 8, 0x10 }) { var s = S(p + o); if (s != "") return $"+{o:X}:'{s}'"; var s2 = S(P(p + o)); if (s2 != "") return $"*+{o:X}:'{s2}'"; var s3 = S(P(P(p + o))); if (s3 != "") return $"**+{o:X}:'{s3}'"; } return ""; }
+    for (var off = 0; off < len; off += 8)
+    {
+        reader.TryReadStruct<long>((nint)ssA + off, out var q);
+        var p = (nint)q; var line = $"  +0x{off:X3}: {q:X16}";
+        var c = Chase(p); if (c != "") line += "  → " + c;
+        var e = P((nint)ssA + off + 8);
+        if (p > 0x10000 && e > p && e - p <= 0x800 && (e - p) % 8 == 0)
+        {
+            var items = new List<string>();
+            foreach (var st in new[] { 8, 0x10, 0x18 })
+            {
+                if ((e - p) % st != 0) continue;
+                var tmp = new List<string>();
+                for (nint it = p; it < e; it += st) { var s = Chase(P(it)); if (s == "") s = Chase(it); if (s != "") tmp.Add(s); }
+                if (tmp.Count > items.Count) items = tmp.Select(x => $"(st{st:X}){x}").ToList();
+            }
+            if (items.Count > 0) line += $"  VEC n≈{items.Count}: {string.Join(" | ", items.Take(12))}";
+        }
+        Console.WriteLine(line);
+    }
+    return 0;
+}
+
+// --fog-census: do never-revealed (fog) atlas nodes already carry content tags? (Player-hideout discovery question)
+if (HasFlag(args, "--fog-census"))
+{
+    var (_, igsFc, _, _) = ResolveChain(process, reader);
+    if (igsFc == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    var atlasFc = new POE2Radar.Core.Game.Poe2Atlas(reader);
+    var nfc = atlasFc.ReadNodes(igsFc);
+    for (var w = 0; (nfc.Count == 0 || !atlasFc.AllTagsResolved) && w < 200; w++) { Thread.Sleep(50); nfc = atlasFc.ReadNodes(igsFc); }
+    var unrev = nfc.Where(n => !n.Revealed).ToList(); var rev = nfc.Where(n => n.Revealed).ToList();
+    Console.WriteLine($"nodes={nfc.Count} revealed={rev.Count} neverRevealed(fog)={unrev.Count} allTags={atlasFc.AllTagsResolved}");
+    void Census(string label, List<POE2Radar.Core.Game.Poe2Atlas.AtlasNodeLive> set)
+    {
+        Console.WriteLine($"== {label}: withTags={set.Count(n => n.Tags.Count > 0)}  withMapName={set.Count(n => n.MapName.Length > 0)}");
+        foreach (var g in set.SelectMany(n => n.Tags).GroupBy(t => t).OrderByDescending(g => g.Count()).Take(25))
+            Console.WriteLine($"     {g.Count(),5}  {g.Key}");
+    }
+    Census("REVEALED", rev); Census("FOG (never revealed)", unrev);
+    foreach (var n in nfc.Where(n => n.IsPlayerHideout || n.Tags.Contains("Hideout")))
+        Console.WriteLine($"  hideout-ish ({n.GridX},{n.GridY}) revealed={n.Revealed} revealId={n.RevealId} {n.MapName} [{string.Join(",", n.Tags)}] owner={n.HideoutOwner}");
+    return 0;
+}
+
+// --atlas-hideout-hunt: locate PLAYER hideouts without the "Player Hideout" tag (tag census + Hideout codes + owner strings).
+if (HasFlag(args, "--atlas-hideout-hunt"))
+{
+    var (_, igsHH, _, _) = ResolveChain(process, reader);
+    if (igsHH == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasHideoutHunt.Run(reader, igsHH);
+}
+
+if (HasFlag(args, "--atlas-fork-fields"))
+{
+    var (_, igsF, _, _) = ResolveChain(process, reader);
+    if (igsF == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.AtlasForkFields.Run(reader, igsF);
+}
+
 if (HasFlag(args, "--atlas-detect-debug"))
 {
     var (_, igsD, _, _) = ResolveChain(process, reader);
@@ -4078,6 +4356,8 @@ static int RunMonolith(ProcessHandle process, MemoryReader reader)
             : m.AnchorIdx >= 0 ? $"anchor={catalog.RuneName(m.AnchorIdx)} (idx {m.AnchorIdx}) @ hole {m.AnchorPos + 1}"
             : "anchor decode FAILED";
         Console.WriteLine($"   ✓ N={m.HoleCount} holes   {kind}   collected={m.Collected}");
+        if (HasFlag(Environment.GetCommandLineArgs(), "--raw")) DumpRuneStationRaw(reader, device);
+        if (HasFlag(Environment.GetCommandLineArgs(), "--raw")) continue;
 
         var offers = catalog.Offers(m.AnchorIdx, m.AnchorPos, m.HoleCount, m.IsUnique, areaLevel);
         Console.WriteLine($"   offers {offers.Count} recipe(s):");
@@ -4085,6 +4365,47 @@ static int RunMonolith(ProcessHandle process, MemoryReader reader)
             Console.WriteLine($"     size{o.Size} x{o.Count,-2} {(string.IsNullOrEmpty(o.Name) ? "(" + o.Description + ")" : o.Name),-34} [{o.Runes}]");
     }
     return 0;
+}
+
+// ── Monolith raw: dump the RuneStation + anchor-row chain (diagnose anchor decode after 1.0) ──────
+static void DumpRuneStationRaw(MemoryReader reader, nint device)
+{
+    nint P(nint a) => reader.TryReadStruct<nint>(a, out var v) ? v : 0;
+    var sm = ResolveComponentAddr(reader, device, "StateMachine");
+    var first = P(sm + 0x20); var last = P(sm + 0x28);
+    nint station = 0;
+    for (nint a = first; a != 0 && a < last; a += 8)
+    {
+        var sub = P(P(a)); if (sub == 0) continue;
+        var c = sub - POE2Radar.Core.Game.Poe2.RuneStation.ListenerSub;
+        if (P(c + 0x10) == device) { station = c; break; }
+    }
+    Console.WriteLine($"   station=0x{station:X}");
+    if (station == 0) return;
+    for (int o = 0; o < 0xB0; o += 8)
+    {
+        reader.TryReadStruct<long>(station + o, out var q);
+        Console.WriteLine($"     +0x{o:X2}: {q:X16}   ({(int)q}, {(int)(q >> 32)})");
+    }
+    var row = P(station + 0x28); var holder = P(station + 0x30);
+    Console.WriteLine($"   rowPtr=0x{row:X}  holder=0x{holder:X}");
+    for (int o = 0; o < 0x60; o += 8)
+    {
+        var v = P(holder + o);
+        Console.WriteLine($"     holder+0x{o:X2}: 0x{v:X}   *=0x{P(v):X}   rowPtr-*={(long)row - (long)P(v)}");
+    }
+    Console.WriteLine("   row bytes:");
+    for (int o = 0; o < 0x80; o += 8)
+    {
+        var v = P(row + o);
+        string s = "";
+        if (v > 0x10000)
+        {
+            string t; try { t = reader.ReadStringUtf16(v, 32); } catch { t = ""; }
+            if (t.Length >= 3 && t.All(ch => ch >= 0x20 && ch < 0x7f)) s = "  \"" + t + "\"";
+        }
+        Console.WriteLine($"     row+0x{o:X2}: 0x{v:X}{s}");
+    }
 }
 
 // ── Rune-dump: identify the in-world event object near the player ─────────────────────────────────
@@ -8897,6 +9218,41 @@ static int RunAobScan(ProcessHandle process, MemoryReader reader)
 }
 
 static bool HasFlag(string[] args, string flag) => Array.IndexOf(args, flag) >= 0;
+
+static int RunTradeGem(string gem, string? leagueArg, string? cachePath)
+{
+    string league = leagueArg ?? "";
+    double exPerDiv = 0, exPerChaos = 0;
+    var path = cachePath ?? Path.Combine(Environment.CurrentDirectory, "config", "price_cache.json");
+    try
+    {
+        if (File.Exists(path))
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            var root = doc.RootElement;
+            if (league.Length == 0 && root.TryGetProperty("League", out var l)) league = l.GetString() ?? "";
+            if (root.TryGetProperty("ExPerDivine", out var d)) exPerDiv = d.GetDouble();
+            if (root.TryGetProperty("ExPerChaos", out var c)) exPerChaos = c.GetDouble();
+            Console.WriteLine($"price cache: {path}");
+        }
+        else Console.WriteLine($"no price cache at {path} — divine/chaos listings will be skipped");
+    }
+    catch (Exception ex) { Console.Error.WriteLine($"price cache read failed: {ex.Message}"); }
+    if (league.Length == 0) { Console.Error.WriteLine("no league: pass --league \"<name>\" or --price-cache <path>"); return 1; }
+    Console.WriteLine($"league '{league}'  ex/div {exPerDiv:0.##}  ex/chaos {exPerChaos:0.###}");
+
+    // Throwaway cache path: the probe must not seed the overlay's cache with a stale/other-league result.
+    var pricer = new POE2Radar.Overlay.Pricing.TradeGemPricer(
+        Path.Combine(Path.GetTempPath(), "poe2radar-trade-gem-probe.json"),
+        () => league, () => exPerDiv, () => exPerChaos, "research");
+    var r = pricer.LookupAsync(league, gem).GetAwaiter().GetResult();
+    Console.WriteLine($"status: {pricer.Status}");
+    if (r is not { } p) { Console.WriteLine("lookup failed (transient / rate-limited)"); return 2; }
+    Console.WriteLine(p.Found
+        ? $"{p.Name} (lv20): median {p.Exalted:0.##} ex over {p.Listings} cheapest listing(s); {p.Total} listed"
+        : $"{p.Name} (lv20): no priced listings ({p.Total} listed)");
+    return 0;
+}
 
 static string? TryGetStrArg(string[] args, string flag)
 {

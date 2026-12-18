@@ -13,6 +13,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\POE2Radar.Core\POE2Radar.Core.csproj" />
+    <!-- trade-gem probe: reuse the overlay's trade lookup verbatim (standalone class, no overlay deps). -->
+    <Compile Include="..\POE2Radar.Overlay\Pricing\TradeGemPricer.cs" Link="Linked\TradeGemPricer.cs" />
   </ItemGroup>
 
 </Project>

@@ -52,6 +52,18 @@ internal static class GridFit
         Console.WriteLine($"x = {fx[0]:0.000}*gx + {fx[1]:0.000}*gy + {fx[2]:0.0};  y = {fy[0]:0.000}*gx + {fy[1]:0.000}*gy + {fy[2]:0.0}");
         var res = stable.Select(i => (new Vector2((float)(fx[0] * nb[i].GridX + fx[1] * nb[i].GridY + fx[2]), (float)(fy[0] * nb[i].GridX + fy[1] * nb[i].GridY + fy[2])) - last[i]).Length()).OrderBy(r => r).ToList();
         Console.WriteLine($"stable residual px(canvas): median {res[res.Count / 2]:0.0}  p90 {res[(int)(res.Count * 0.9)]:0.0}  max {res[^1]:0.0}");
+        // Player hideouts (or any node with a highlight-worthy tag): live relPos vs the grid fit's prediction.
+        for (var i = 0; i < N; i++)
+        {
+            if (!nb[i].IsPlayerHideout) continue;
+            var pred = new Vector2((float)(fx[0] * nb[i].GridX + fx[1] * nb[i].GridY + fx[2]), (float)(fy[0] * nb[i].GridX + fy[1] * nb[i].GridY + fy[2]));
+            var seq = new List<string>();
+            for (var s = 0; s < 12; s++) { if (reader.TryReadStruct<Vector2>(nb[i].Element + Poe2.UiElement.RelativePos, out var v)) seq.Add($"{v.X:0},{v.Y:0}"); Thread.Sleep(20); }
+            Console.WriteLine($"  HIDEOUT ({nb[i].GridX},{nb[i].GridY}) el=0x{nb[i].Element:X} vis={nb[i].Visible} relPos last={last[i].X:0},{last[i].Y:0} range {(mx[i] - mn[i]).Length():0.0}  fitPred={pred.X:0},{pred.Y:0}  err {(pred - last[i]).Length():0}");
+            Console.WriteLine($"     seq: {string.Join(" ", seq)}");
+        }
+        // Where is the view? mean relPos of the trimmed (on-screen-ish) stable set + its bbox.
+        Console.WriteLine($"  stable-set relPos bbox x[{stable.Min(i => last[i].X):0}..{stable.Max(i => last[i].X):0}] y[{stable.Min(i => last[i].Y):0}..{stable.Max(i => last[i].Y):0}]");
         var noisy = Enumerable.Range(0, N).Except(stable).Take(8);
         foreach (var i in noisy) Console.WriteLine($"  noisy ({nb[i].GridX},{nb[i].GridY}) range {(mx[i] - mn[i]).Length():0.0} fitErr {(new Vector2((float)(fx[0] * nb[i].GridX + fx[1] * nb[i].GridY + fx[2]), (float)(fy[0] * nb[i].GridX + fy[1] * nb[i].GridY + fy[2])) - last[i]).Length():0.0}");
         return 0;
