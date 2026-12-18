@@ -80,6 +80,10 @@ clearly gated — a personal QoL tool, not a headless bot.
 - `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).
+- `Config/FeatureToggles.cs` — **registry of every on/off feature** (id = settings JSON path, name, group,
+  getter/setter): drives the dashboard Hotkeys tab, `GET/POST /api/features` and the user toggle hotkeys
+  (`RadarSettings.ToggleHotkeys`, polled in `RadarApp.HandleToggleHotkeys`). **Register every new bool
+  setting there** (or add it to `NotFeatures` if it's a one-shot/debug flag); unregistered ones are logged at startup.
 - `Input/SendInputNative.cs` — scancode `SendInput` for auto-flask.
 - `Diagnostics/RadarLog.cs` — tees Console.Out/Error into `logs\radar-<session>.log` (timestamp + thread
   tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes/snapshots/zip export behind

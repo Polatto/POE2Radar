@@ -18,7 +18,10 @@ the `upstream` remote. Releases linked below are this fork's own builds (startin
 include the changes listed here; the in-app update check also points at this fork. Everything added
 stays read-only: nothing in this fork writes to game memory.
 
-- Built-in **Map Boss** marker: endgame maps mark their boss arena tile as soon as the map loads (toggle in the dashboard).
+- Built-in **Map Boss** marker: endgame maps mark their boss arena tile as soon as the map loads (toggle in the dashboard). It also covers the other endgame areas opened from the atlas, such as the Breachstone *Twisted Domain* and the Delirium, Abyss and Ritual pinnacle arenas, and it re-scans for a while if the tiles were not loaded yet.
+- **Remember rares & bosses**: rare and unique monsters keep a dimmed outline marker at their last-known spot after they leave network range. A marker is cleared when the monster is seen dead, when you come back and it is gone, or when you change area. Remembered uniques can still be picked as nav targets. Dashboard switch *Remember rares & bosses*, setting `RememberRareUnique` (on by default).
+- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F6–F12) can't be reused; duplicate or flask-key combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing. Auto-flask stays keyboard-only (F8 or its bound key), never armed from the dashboard.
+- **Terrain refresh**: the radar map now re-reads the walkable grid when it changes after load (a Breach expanding, doors opening, a grid still streaming in). Before, it was read once per area, so the map could stay incomplete.
 
 Fixes and additions so far:
 
