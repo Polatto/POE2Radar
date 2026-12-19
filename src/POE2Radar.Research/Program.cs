@@ -193,6 +193,15 @@ if (HasFlag(args, "--find-map"))
 if (HasFlag(args, "--watch-expedition"))
     return RunWatchExpedition(process, reader);
 
+if (HasFlag(args, "--expedition-probe"))
+{
+    POE2Radar.Research.ExpeditionProbe.Hooks.WalkEntities = WalkEntities;
+    POE2Radar.Research.ExpeditionProbe.Hooks.ResolveComponent = ResolveComponentAddr;
+    POE2Radar.Research.ExpeditionProbe.Hooks.Components = ComponentNamesAndAddrs;
+    POE2Radar.Research.ExpeditionProbe.Hooks.EntityGrid = EntityGrid;
+    return POE2Radar.Research.ExpeditionProbe.Run(process, reader, TryGetIntArg(args, "--depth") ?? 2, HasFlag(args, "--brief"));
+}
+
 if (HasFlag(args, "--ritual"))
     return RunRitual(process, reader, HasFlag(args, "--watch"));
 

@@ -579,6 +579,7 @@ public sealed class ApiServer : IDisposable
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
+        expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
         currencyExchange = _settings.CurrencyExchange, // currency-exchange order-book depth panel (enabled / max rows)
         // Atlas declutter / content-icon / route-chevron options + colour groups (#3/#4/#5/#7).
         atlasHideCompleted = _settings.AtlasHideCompleted,
@@ -761,6 +762,9 @@ public sealed class ApiServer : IDisposable
                 case "monoliths" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseMonoliths(p.Value, out var mono)) { _settings.Monoliths = mono; applied.Add(p.Name); }
                     break;
+                case "expeditionPlanner" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParseExpeditionPlanner(p.Value, out var ep)) { _settings.ExpeditionPlanner = ep; applied.Add(p.Name); }
+                    break;
                 case "currencyExchange" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseCurrencyExchange(p.Value, out var ce)) { _settings.CurrencyExchange = ce; applied.Add(p.Name); }
                     break;
@@ -902,6 +906,25 @@ public sealed class ApiServer : IDisposable
             parsed.InteriorOpacity = Math.Clamp(parsed.InteriorOpacity, 0f, 1f);
             parsed.EdgeOpacity = Math.Clamp(parsed.EdgeOpacity, 0f, 1f);
             t = parsed;
+            return true;
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static bool TryParseExpeditionPlanner(JsonElement el, out ExpeditionPlannerSettings s)
+    {
+        s = new ExpeditionPlannerSettings();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<ExpeditionPlannerSettings>(el.GetRawText(), Json);
+            if (parsed == null) return false;
+            parsed.BaseRange = Math.Clamp(parsed.BaseRange, 20f, 1000f);
+            parsed.BaseRadius = Math.Clamp(parsed.BaseRadius, 5f, 300f);
+            parsed.ExtraRangePct = Math.Clamp(parsed.ExtraRangePct, -90f, 500f);
+            parsed.ExtraRadiusPct = Math.Clamp(parsed.ExtraRadiusPct, -90f, 500f);
+            parsed.DefaultExplosives = Math.Clamp(parsed.DefaultExplosives, 0, 100);
+            parsed.TierWeight = Math.Clamp(parsed.TierWeight, 0f, 5f);
+            s = parsed;
             return true;
         }
         catch (JsonException) { return false; }

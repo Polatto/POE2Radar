@@ -73,6 +73,12 @@ public static class FeatureToggles
         new("monoliths.panelCollapsed", "Monolith panel collapsed", "Expeditions", s => s.Monoliths.PanelCollapsed, (s, v) => s.Monoliths.PanelCollapsed = v),
         new("monoliths.showMapLabel", "Monolith map labels", "Expeditions", s => s.Monoliths.ShowMapLabel, (s, v) => s.Monoliths.ShowMapLabel = v),
         new("monoliths.tradeGemPrices", "Lv20 gem prices (trade)", "Expeditions", s => s.Monoliths.TradeGemPrices, (s, v) => s.Monoliths.TradeGemPrices = v, "Official trade API, throttled + cached 60 min"),
+        new("expeditionPlanner.enabled", "Expedition planner", "Expeditions", s => s.ExpeditionPlanner.Enabled, (s, v) => s.ExpeditionPlanner.Enabled = v,
+            "Grand Expedition explosive-chain plan on the map (remnant order by rune tier + marker coverage)"),
+        new("expeditionPlanner.showPanel", "Expedition planner panel", "Expeditions", s => s.ExpeditionPlanner.ShowPanel, (s, v) => s.ExpeditionPlanner.ShowPanel = v),
+        new("expeditionPlanner.showMarkers", "Expedition planner marker dots", "Expeditions", s => s.ExpeditionPlanner.ShowMarkers, (s, v) => s.ExpeditionPlanner.ShowMarkers = v),
+        new("expeditionPlanner.autoMapMods", "Expedition planner: read map mods", "Expeditions", s => s.ExpeditionPlanner.AutoMapMods, (s, v) => s.ExpeditionPlanner.AutoMapMods = v,
+            "Parse '% increased Explosive Placement Range / Radius' from the map-mod UI"),
         new("atlasShowRumours", "Island rumours", "Expeditions", s => s.AtlasShowRumours, (s, v) => s.AtlasShowRumours = v),
         new("atlasShowBoatLinks", "Boat → islands", "Expeditions", s => s.AtlasShowBoatLinks, (s, v) => s.AtlasShowBoatLinks = v),
 

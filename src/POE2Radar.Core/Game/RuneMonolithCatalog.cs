@@ -91,6 +91,27 @@ public sealed class RuneMonolithCatalog
         return result;
     }
 
+    /// <summary>Look up a recipe by its Expedition2Recipes id (e.g. "4SlotRuneofReach1", read live off
+    /// RuneStation+0x60). Returns the reward as an <see cref="Offer"/> plus the rune indices in slot order.</summary>
+    public bool TryRecipe(string id, out Offer offer, out IReadOnlyList<int> runeIdx)
+    {
+        offer = default; runeIdx = Array.Empty<int>();
+        if (string.IsNullOrEmpty(id)) return false;
+        _byId ??= BuildIdIndex();
+        if (!_byId.TryGetValue(id, out var rec)) return false;
+        offer = ToOffer(rec);
+        runeIdx = (IReadOnlyList<int>?)rec.runeIdx ?? Array.Empty<int>();
+        return true;
+    }
+
+    private Dictionary<string, Recipe>? _byId;
+    private Dictionary<string, Recipe> BuildIdIndex()
+    {
+        var d = new Dictionary<string, Recipe>(StringComparer.Ordinal);
+        foreach (var r in _recipes) if (!string.IsNullOrEmpty(r.id)) d[r.id!] = r;
+        return d;
+    }
+
     private static Offer ToOffer(Recipe rec) => new(
         rec.reward?.name ?? string.Empty,
         Math.Max(1, rec.rewardCount),
@@ -170,6 +191,7 @@ public sealed class RuneMonolithCatalog
 
     private sealed class Recipe
     {
+        public string? id { get; set; }
         public int size { get; set; }
         public List<int>? runeIdx { get; set; }
         public List<string>? runes { get; set; }

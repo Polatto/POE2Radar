@@ -199,6 +199,20 @@ public static class Poe2
         public const int ListenerSub = 0xA0; // ✓ listener node ptr = station + 0xA0 (2026-06-25 patch shifted +0x08, was 0x98; re-validated live: N=4 Tidal @ hole 3)
         public const int RuneStride  = 0x7C; // ✓ Expedition2Runes row stride (anchorIdx = (rowPtr-base)/stride). 1.0 (2026-12-17): 0x68→0x7C (re-validated live: deltas 992/1736/3348/868 = Arcane 8 / Tidal 14 / Ward 27 / Adaptive 7). Row +0x00 = UTF-16 rune name (used as the primary decode; stride is the fallback)
         public const int RuneCount   = 34;   // ✓ Expedition2Runes rows 0..33
+        // 1.0 Grand Expedition fields (✓ live 2026-12-19, Research --expedition-probe, 9 remnants + 2 Liquid Verisium rerolls):
+        public const int Propagate   = 0x40; // ✓ StdVector<int32> {first,last} — 0-based hole indices whose runes propagate down the chain (1-2 entries)
+        public const int FixedFlag   = 0x5C; // ✓ byte — 1 = rerolled by Liquid Verisium (reward locked, not choosable)
+        public const int RecipeRef   = 0x60; // ✓ UNALIGNED ptr → Expedition2Recipes row of the current/selected (or rerolled) recipe
+    }
+
+    /// <summary>Expedition2Recipes.dat row (reached via <see cref="RuneStation.RecipeRef"/>). Packed dat row → fields are
+    /// unaligned. ✓ live 2026-12-19: "4SlotRuneofReach1" [Earth·Electrocuting·Cold·Gasp], "3SlotBlacksmithsWhetstone6".</summary>
+    public static class Expedition2Recipe
+    {
+        public const int Id          = 0x00; // ✓ → UTF-16 recipe id (matches expedition2_recipes.json "id")
+        public const int RuneList    = 0x08; // ✓ dat list {u64 count, ptr} of 16-byte FKs (row ptr, file ptr) → Expedition2Runes rows, slot order
+        public const int RuneKeyStride = 0x10;
+        public const int RewardCount = 0x3C; // ✓ int reward stack count (live row bytes 2026-12-19: +0x20 size, +0x28 = 100, +0x2C/+0x34 reward FK, +0x3C count = 6 for "...Whetstone6"; the +0x44 noted earlier reads 0)
     }
 
     /// <summary>"Monolith" component of the essence crystal entity (<c>Metadata/MiscellaneousObjects/Monolith</c>,
@@ -503,6 +517,7 @@ public static class Poe2
         public const int Text           = 0x358; // ✓ Steam 1.0: std::wstring verified on quest, HUD and ground-loot elements
         public const int SizeW          = 0x270; // ✓ float unscaled width  (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x288).
         public const int SizeH          = 0x274; // ✓ float unscaled height (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x28C).
+        public const int Name           = 0x98;  // ✓ 1.0: inline std::wstring element name ("HUDRight", "expedition_hud_display") — Research --ui-strings-dump 2026-12-19
         // Full visibility is hierarchical: an element is shown iff its own bit 0x0B AND every
         // ancestor's bit are set. Walk Parent (+0xB8) up to the root.
         // Screen geometry (GH2 UiElementBaseFuncs): v1 = winW/2560, v2 = winH/1600 (BaseResolution

@@ -1211,6 +1211,204 @@ public sealed class RadarApp : IDisposable
         _monoRender = new MonolithRender(areaHash, markers);
     }
 
+    // ── Grand Expedition route planner (world thread) ──────────────────────────────────────────────────
+    private sealed record ExpPlanRender(uint AreaHash, ExpeditionPlanView? View)
+    {
+        public static readonly ExpPlanRender Empty = new(0, null);
+    }
+    private volatile ExpPlanRender _expPlanRender = ExpPlanRender.Empty;
+    private uint _expArea;
+    // Markers/relics/explosives stream in and out with the network bubble → cache every one seen in this area (by
+    // entity id); one is dropped only when the player is close enough that it SHOULD be streamed in but isn't
+    // (= unearthed / detonated). The whole cache is dropped on an area change.
+    private readonly Dictionary<uint, (NumVec2 Pos, float Weight)> _expTargets = new();
+    private readonly Dictionary<uint, NumVec2> _expExplosives = new();
+    private NumVec2? _expDetonator;
+    private nint _expHudEl;
+    private long _expHudNextMs, _expNextMs;
+    private int _expModScans;
+    private bool _expModsSeen;
+    private float _expModRangePct, _expModRadiusPct;
+    private int _expSig;
+    private const float ExpStreamCheckDist = 60f;   // grid; well inside the entity network bubble
+
+    private static readonly System.Text.RegularExpressions.Regex ExpModRx = new(
+        @"(\d+)%\s+(increased|reduced)\s+.*Explosive\s+(Placement Range|Radius)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Grand Expedition planner: gathers the detonator, placed explosives (chain order = entity-id order), remnants
+    /// (Expedition2Encounter → <see cref="Poe2Live.ReadMonolith"/>: recipe, propagated runes, fixed flag), cached
+    /// markers/relics and the explosives-left HUD counter, then runs <see cref="ExpeditionPlanner"/> — only when the
+    /// inputs' signature changed (≤2 Hz check). Publishes an immutable <see cref="ExpeditionPlanView"/>.</summary>
+    private void UpdateExpeditionPlanner(nint inGameState, uint areaHash, NumVec2 player)
+    {
+        var cfg = _settings.ExpeditionPlanner;
+        if (areaHash != _expArea)
+        {
+            _expArea = areaHash;
+            _expTargets.Clear(); _expExplosives.Clear(); _expDetonator = null;
+            _expHudEl = 0; _expHudNextMs = 0; _expModScans = 0; _expModsSeen = false;
+            _expModRangePct = 0f; _expModRadiusPct = 0f; _expSig = 0;
+            if (_expPlanRender.View != null) _expPlanRender = ExpPlanRender.Empty;
+        }
+        if (!cfg.Enabled)
+        {
+            if (_expPlanRender.View != null) { _expPlanRender = ExpPlanRender.Empty; _expSig = 0; }
+            return;
+        }
+        var now = Environment.TickCount64;
+        if (now < _expNextMs) return;
+        _expNextMs = now + 500;
+
+        // 1) entities → caches
+        var seen = new HashSet<uint>();
+        var remnantEnts = new List<Poe2Live.EntityDot>();
+        foreach (var e in _entities)
+        {
+            var m = e.Metadata;
+            if (m.IndexOf("Expedition", StringComparison.Ordinal) < 0) continue;
+            if (m.Contains("Expedition/ExpeditionDetonator", StringComparison.Ordinal)) _expDetonator = e.Grid;
+            else if (m.Contains("Expedition/ExpeditionExplosive", StringComparison.Ordinal))
+            {
+                if (m.Contains("Fuse", StringComparison.Ordinal)) continue;
+                _expExplosives[e.Id] = e.Grid; seen.Add(e.Id);
+            }
+            else if (m.Contains("Expedition/ExpeditionMarker", StringComparison.Ordinal)) { _expTargets[e.Id] = (e.Grid, 1f); seen.Add(e.Id); }
+            else if (m.Contains("Expedition/ExpeditionRelic", StringComparison.Ordinal)) { _expTargets[e.Id] = (e.Grid, 2f); seen.Add(e.Id); }
+            else if (m.Contains("Expedition2/Expedition2Encounter", StringComparison.Ordinal)) remnantEnts.Add(e);
+        }
+        if (_expDetonator is not { } det)
+        {
+            if (_expPlanRender.View != null) _expPlanRender = ExpPlanRender.Empty;
+            return;   // not a Grand Expedition area (or detonator never streamed in yet)
+        }
+        List<uint>? gone = null;
+        foreach (var (id, t) in _expTargets)
+            if (!seen.Contains(id) && NumVec2.Distance(t.Pos, player) < ExpStreamCheckDist) (gone ??= new()).Add(id);
+        foreach (var (id, p) in _expExplosives)
+            if (!seen.Contains(id) && NumVec2.Distance(p, player) < ExpStreamCheckDist) (gone ??= new()).Add(id);
+        if (gone != null) foreach (var id in gone) { _expTargets.Remove(id); _expExplosives.Remove(id); }
+
+        // 2) HUD explosives counter (+ map-mod texts) — the UI search is throttled; the counter read is cheap.
+        var wantMods = cfg.AutoMapMods && !_expModsSeen && _expModScans < 4;
+        if ((_expHudEl == 0 || wantMods) && now >= _expHudNextMs)
+        {
+            _expHudNextMs = now + 3000;
+            var scan = _live.ScanExpeditionUi(inGameState, wantMods);
+            if (scan.HudElement != 0) _expHudEl = scan.HudElement;
+            if (wantMods)
+            {
+                _expModScans++;
+                foreach (var raw in scan.ExplosiveTexts)
+                {
+                    var t = System.Text.RegularExpressions.Regex.Replace(raw, @"\[[^\]|]*\|([^\]]*)\]", "$1");   // "[A|B]" → "B"
+                    var mm = ExpModRx.Match(t);
+                    if (!mm.Success || !float.TryParse(mm.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pct)) continue;
+                    if (mm.Groups[2].Value.Equals("reduced", StringComparison.OrdinalIgnoreCase)) pct = -pct;
+                    if (mm.Groups[3].Value.StartsWith("Placement", StringComparison.OrdinalIgnoreCase)) _expModRangePct += pct; else _expModRadiusPct += pct;
+                    _expModsSeen = true;
+                }
+            }
+        }
+        var hudLeft = _live.ReadExpeditionExplosivesLeft(_expHudEl);
+        if (hudLeft < 0) _expHudEl = 0;
+
+        var placedOrdered = _expExplosives.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToList();
+        // TODO: confirm the base count per map (15 seen) — the fallback only applies when the HUD counter isn't readable.
+        var budget = hudLeft >= 0 ? hudLeft : Math.Max(0, cfg.DefaultExplosives - placedOrdered.Count);
+        var modR = cfg.AutoMapMods ? _expModRangePct : 0f;
+        var modA = cfg.AutoMapMods ? _expModRadiusPct : 0f;
+        var range = cfg.BaseRange * MathF.Max(0.1f, 1f + (modR + cfg.ExtraRangePct) / 100f);
+        var radius = cfg.BaseRadius * MathF.Max(0.1f, 1f + (modA + cfg.ExtraRadiusPct) / 100f);
+
+        // 3) remnants
+        var cat = _monoCatalog;
+        var rems = new List<(Poe2Live.EntityDot E, Poe2Live.MonolithState M, string Reward, IReadOnlyList<int> Prop, double Ex)>();
+        foreach (var e in remnantEnts)
+        {
+            var m = _live.ReadMonolith(e.Address);
+            if (!m.Resolved || m.Collected) continue;
+            var reward = "";
+            double ex = 0;
+            if (cat.TryRecipe(m.RecipeId, out var offer, out _))
+            {
+                var name = offer.Name.Length > 0 ? offer.Name : offer.Description;
+                var cnt = m.RecipeRewardCount > 0 ? m.RecipeRewardCount : offer.Count;
+                reward = cnt > 1 ? $"{cnt}x {name}" : name;
+                if (offer.Name.Length > 0 && _priceBook.IsLoaded && _priceBook.TryByName(offer.Name) is { } pr) ex = pr.Exalted * Math.Max(1, cnt);
+            }
+            else if (m.RecipeId.Length > 0) reward = m.RecipeId;
+            rems.Add((e, m, reward, m.PropagatedRunes(), ex));
+        }
+
+        // 4) recompute only when the inputs changed
+        var sig = new HashCode();
+        sig.Add(det); sig.Add(budget); sig.Add(range); sig.Add(radius); sig.Add(cfg.TierWeight);
+        sig.Add(cfg.ShowMarkers); sig.Add(cfg.ShowPanel);
+        foreach (var kv in _expExplosives.OrderBy(kv => kv.Key)) { sig.Add(kv.Key); sig.Add(kv.Value); }
+        sig.Add(_expTargets.Count); foreach (var id in _expTargets.Keys) sig.Add(id);
+        foreach (var r in rems) { sig.Add(r.E.Id); sig.Add(r.M.RecipeId); sig.Add(r.M.Fixed); sig.Add((int)r.Ex); foreach (var p in r.Prop) sig.Add(p); }
+        var sigV = sig.ToHashCode();
+        if (sigV == _expSig && _expPlanRender.AreaHash == areaHash && _expPlanRender.View != null) return;
+        _expSig = sigV;
+
+        string RuneNm(int i) => i >= 0 ? cat.RuneName(i) : "?";
+        var inputRems = rems.Select(r =>
+        {
+            var tiers = r.Prop.Select(i => i >= 0 ? ExpeditionPlanner.RuneTier(cat.RuneName(i)) : 0).ToList();
+            return new ExpeditionPlanner.Remnant(r.E.Id, r.E.Grid, r.Prop, tiers, r.Ex + 2.0 * (tiers.Count > 0 ? tiers.Max() : 0));
+        }).ToList();
+        var targets = _expTargets.OrderBy(kv => kv.Key).Select(kv => new ExpeditionPlanner.Target(kv.Key, kv.Value.Pos, kv.Value.Weight)).ToList();
+        var plan = ExpeditionPlanner.Compute(new ExpeditionPlanner.Input(det, placedOrdered, inputRems, targets, budget, range, radius, cfg.TierWeight));
+
+        // 5) view
+        var dupIds = plan.DuplicateProps.Select(d => d.Id).ToHashSet();
+        var doneIds = plan.AlreadyCovered.ToHashSet();
+        var droppedIds = plan.Dropped.ToHashSet();
+        var orderIdx = new Dictionary<uint, int>();
+        for (var i = 0; i < plan.Order.Count; i++) orderIdx[plan.Order[i]] = i + 1;
+        var remViews = new List<ExpeditionRemnantView>();
+        var viewById = new Dictionary<uint, ExpeditionRemnantView>();
+        foreach (var r in rems)
+        {
+            var prop = string.Join(" + ", r.Prop.Select(i => $"{RuneNm(i)} {ExpeditionPlanner.TierLabel(i >= 0 ? ExpeditionPlanner.RuneTier(cat.RuneName(i)) : 0)}"));
+            var tier = r.Prop.Count > 0 ? r.Prop.Max(i => i >= 0 ? ExpeditionPlanner.RuneTier(cat.RuneName(i)) : 0) : 0;
+            remViews.Add(new ExpeditionRemnantView(r.E.Grid, r.Reward + (r.Ex > 0 ? $" ({_priceBook.Format(r.Ex)})" : ""), prop, tier,
+                r.M.Fixed, dupIds.Contains(r.E.Id), orderIdx.GetValueOrDefault(r.E.Id), droppedIds.Contains(r.E.Id), doneIds.Contains(r.E.Id)));
+            viewById[r.E.Id] = remViews[^1];
+        }
+        var steps = plan.Steps.Select(s => new ExpeditionStepView(s.Number, s.Pos, s.Targets, s.Remnants.Count > 0)).ToList();
+        var openTargets = new List<NumVec2>();
+        foreach (var t in targets)
+        {
+            var covered = false;
+            foreach (var p in placedOrdered) if (NumVec2.Distance(p, t.Pos) <= radius) { covered = true; break; }
+            if (!covered) openTargets.Add(t.Pos);
+        }
+
+        var lines = new List<string>
+        {
+            $"Expedition plan: {plan.Used}/{budget} explosives, +{plan.TargetsCovered} markers ({targets.Count} seen)",
+            $"range {range:F0} · radius {radius:F0}" + (_expModsSeen && cfg.AutoMapMods ? " (map mods)" : "")
+                + (hudLeft < 0 ? $" · HUD n/a, assuming {budget}" : ""),
+        };
+        string Line(uint id, string head)
+        {
+            var v = viewById[id];
+            return $"{head} {(v.Reward.Length > 0 ? v.Reward : "?")} | {(v.Prop.Length > 0 ? v.Prop : "-")}"
+                   + (v.Fixed ? " [fixed]" : "") + (v.Duplicate ? " !dup" : "");
+        }
+        foreach (var id in plan.AlreadyCovered) lines.Add(Line(id, "done"));
+        for (var i = 0; i < plan.Order.Count; i++) lines.Add(Line(plan.Order[i], $"{i + 1}."));
+        foreach (var id in plan.Dropped) lines.Add(Line(id, "skip"));
+        if (plan.Dropped.Count > 0) lines.Add($"{plan.Dropped.Count} remnant(s) out of budget");
+        if (plan.DuplicateProps.Count > 0)
+            lines.Add("dup propagation: " + string.Join(", ", plan.DuplicateProps.Select(d => RuneNm(d.Rune)).Distinct()));
+
+        _expPlanRender = new ExpPlanRender(areaHash, new ExpeditionPlanView(det, plan.Start, placedOrdered, steps, remViews,
+            cfg.ShowMarkers ? openTargets : Array.Empty<NumVec2>(), radius, lines, cfg.ShowMarkers, cfg.ShowPanel));
+    }
+
     /// <summary>Essence crystals: for each "MiscellaneousObjects/Monolith" entity, read its held essences, price them
     /// (poe.ninja via PriceBook) and publish a compact label + the co-located imprisoned rare(s) (Monster/Rare within
     /// ±2 grid). Throttled to ~3 Hz (rows are static; the vector only changes when the crystal is released).</summary>
@@ -1556,6 +1754,7 @@ public sealed class RadarApp : IDisposable
             // Runeshape monoliths: value-coloured map markers + nearby reward panel (world-space).
             Monoliths: monoliths,
             Essences: worldFresh && _essRender.AreaHash == _areaHash ? _essRender.Markers : null,
+            ExpeditionPlan: worldFresh && _expPlanRender is { View: { } epv } epr && epr.AreaHash == _areaHash ? epv : null,
             ShowMonolithPanel: _settings.Monoliths.ShowPanel,
             MonolithPanelCollapsed: _settings.Monoliths.PanelCollapsed,
             // Currency Exchange order-book depth panel (screen-space; only when the exchange panel is open).
@@ -1720,6 +1919,9 @@ public sealed class RadarApp : IDisposable
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
         UpdateMonoliths(areaInstance, areaLevel, areaHash);
         UpdateEssences(areaInstance, areaHash);
+        // Grand Expedition route planner — only does work in an area with an ExpeditionDetonator; recomputes the
+        // plan only when its inputs change. Publishes its own _expPlanRender bundle.
+        UpdateExpeditionPlanner(inGameState, areaHash, player);
 
 
         // Rebuild the unified navigation-target list (tiles + entity POIs) for this tick.

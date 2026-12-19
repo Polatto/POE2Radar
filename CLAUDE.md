@@ -164,6 +164,11 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   ptr to a reward .dat row (stride 0x4B): row `+0x00` → UTF-16 id ("CurrencyModValuesx1"), `+0x1E` →
   UTF-16 display ("Divine Orb"). Read only for "Player Hideout" nodes (`Poe2Atlas.ReadPlayerHideout`);
   reward rows cached by row ptr. Hideout mechanic modifier not decoded yet.
+- Grand Expedition (✓ live 2026-12-19, Research `--expedition-probe [--brief]`): RuneStation `+0x40` StdVector<int32>
+  propagate hole indices, `+0x5C` byte fixed (Liquid Verisium reroll), `+0x60` unaligned ptr → Expedition2Recipes row
+  (`+0x00` UTF-16 id, `+0x08` {u64 count, ptr} of 16-byte rune FKs, `+0x3C` reward count) — all in `Poe2Live.ReadMonolith`.
+  Explosives-left = text under the UI element NAMED `expedition_hud_display` (UiElement `+0x98` = name wstring).
+  Planner = `Game/ExpeditionPlanner.cs` (pure logic) + `RadarApp.UpdateExpeditionPlanner` (feature `expeditionPlanner.enabled`).
 - **Still TBD:** camera world→screen matrix (for world-space nameplates). (Area Name is solved — see
   AreaInfo `+0x08` above.)
 

@@ -262,6 +262,9 @@ public sealed class RadarSettings
 
     // ── Essence crystals (imprisoned rare + held essences): map label + rare highlight. ──
     public EssenceSettings Essences { get; set; } = new();
+
+    // ── Grand Expedition route planner (explosive chain + rune propagation order). ──
+    public ExpeditionPlannerSettings ExpeditionPlanner { get; set; } = new();
     // One-time guard: adds the 1.0 essence-crystal path ("MiscellaneousObjects/Monolith") to the Essence rule's Match.
     public bool EssenceRuleV1 { get; set; }
     // One-time guard: inserts the 1.0 league "Supplies" chest rule (Metadata/Chests/Conquerors/SuppliesChest*, unopened) at the top.
@@ -518,6 +521,24 @@ public sealed class MonolithSettings
     // Price LEVEL-20 Kalguran gem rewards (no poe.ninja market) via the official trade API — a throttled,
     // cached background lookup (TradeGemPricer), only for gems offered by monoliths in the current area.
     public bool TradeGemPrices { get; set; } = true;
+}
+
+/// <summary>Grand Expedition route planner (v1): plans where to put the remaining explosives so the chain activates the
+/// remnants in a good rune-propagation order and unearths as many markers as possible. Distances are GRID units.
+/// Base range/radius were measured live (1.0): ≈107 between consecutive explosives, ≈33 blast radius (unmodified).
+/// Effective range = <see cref="BaseRange"/> × (1 + (map-mod % + <see cref="ExtraRangePct"/>)/100); same for the radius.</summary>
+public sealed class ExpeditionPlannerSettings
+{
+    public bool Enabled { get; set; } = true;            // only does work in an area with an ExpeditionDetonator
+    public bool ShowPanel { get; set; } = true;          // screen-space order/totals panel
+    public bool ShowMarkers { get; set; } = true;        // subtle dots for the cached (not yet covered) markers
+    public bool AutoMapMods { get; set; } = true;        // parse "% increased Explosive Placement Range / Radius" from the map-mod UI
+    public float BaseRange { get; set; } = 107f;
+    public float BaseRadius { get; set; } = 33f;
+    public float ExtraRangePct { get; set; } = 0f;       // added on top of the parsed map mods (logbook/atlas sources)
+    public float ExtraRadiusPct { get; set; } = 0f;
+    public int DefaultExplosives { get; set; } = 15;     // fallback budget when the HUD counter can't be read
+    public float TierWeight { get; set; } = 0.15f;       // explosives-equivalent penalty per (tier × chain position)
 }
 
 /// <summary>Essence crystals (rare monster imprisoned in an essence monolith): map label with the held essences +

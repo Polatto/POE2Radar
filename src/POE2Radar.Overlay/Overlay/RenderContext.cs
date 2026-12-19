@@ -119,6 +119,24 @@ public sealed record MonolithMarker(
 public sealed record EssenceMarker(
     NumVec2 Grid, string Label, double TotalEx, uint Color, IReadOnlyList<NumVec2> RareGrids, IReadOnlyList<string> Essences);
 
+/// <summary>A Grand Expedition remnant as drawn by the planner: reward label ("6x Blacksmith's Whetstone"), propagated
+/// rune(s) + tier ("Opulent SS"), <see cref="Fixed"/> = rerolled by Liquid Verisium (reward locked), <see cref="Duplicate"/>
+/// = propagates a rune an earlier remnant in the chain already propagates, <see cref="Order"/> = 1-based activation order
+/// in the plan (0 = not in plan), <see cref="Dropped"/> = left out for budget, <see cref="Done"/> = inside a placed explosion.</summary>
+public sealed record ExpeditionRemnantView(
+    NumVec2 Grid, string Reward, string Prop, int Tier, bool Fixed, bool Duplicate, int Order, bool Dropped, bool Done);
+
+/// <summary>One planned explosive: 1-based number, grid position, newly covered targets, whether it activates a remnant.</summary>
+public readonly record struct ExpeditionStepView(int Number, NumVec2 Grid, int Targets, bool HitsRemnant);
+
+/// <summary>The planner bundle for the renderer (world-space, grid). <see cref="Start"/> is the chain origin (last placed
+/// explosive, or the detonator); <see cref="Placed"/> the placed explosives in chain order; <see cref="Targets"/> the cached
+/// still-uncovered markers/relics (drawn subtly when <see cref="ShowMarkers"/>); <see cref="PanelLines"/> the text panel.</summary>
+public sealed record ExpeditionPlanView(
+    NumVec2 Detonator, NumVec2 Start, IReadOnlyList<NumVec2> Placed, IReadOnlyList<ExpeditionStepView> Steps,
+    IReadOnlyList<ExpeditionRemnantView> Remnants, IReadOnlyList<NumVec2> Targets, float Radius,
+    IReadOnlyList<string> PanelLines, bool ShowMarkers, bool ShowPanel);
+
 /// <summary>What the PoE2 renderer needs each frame. Built fresh by <see cref="RadarApp"/>.</summary>
 public sealed record RenderContext(
     bool InGame,
@@ -249,6 +267,8 @@ public sealed record RenderContext(
     bool MonolithPanelCollapsed = false,
     // Essence crystals (imprisoned rare + held essences) to mark on the map. World-space (grid).
     IReadOnlyList<EssenceMarker>? Essences = null,
+    // Grand Expedition route plan (planned explosives, radius circles, remnant labels + order panel). Null → none.
+    ExpeditionPlanView? ExpeditionPlan = null,
     // ── Currency Exchange (Kalguur market) order-book depth panel (screen-space, top-right). Only populated
     //    when the exchange panel is open; Offered/Wanted are the aggregated ladders, Summary the one-line
     //    best-ratio/spread header. Mirrors the RuneLabels/Monoliths render-input pattern. ──

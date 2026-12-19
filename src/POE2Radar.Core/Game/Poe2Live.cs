@@ -472,13 +472,109 @@ public sealed partial class Poe2Live
     /// device isn't a monolith). Feeds <see cref="RuneMonolithCatalog.Offers"/> to compute the rewards the
     /// monolith will offer WITHOUT opening its panel. Persists out of the network bubble → readable
     /// area-wide. <paramref name="Collected"/> = the MinimapIcon completed flag (reward already claimed).</summary>
+    /// <para>1.0 Grand Expedition extras (all optional, defaulted when the station's recipe can't be read):
+    /// <paramref name="Propagate"/> = 0-based hole indices whose runes propagate down the detonation chain
+    /// (RuneStation +0x40); <paramref name="Fixed"/> = rerolled by Liquid Verisium, reward locked (+0x5C);
+    /// <paramref name="RecipeId"/> / <paramref name="RecipeRunes"/> / <paramref name="RecipeRewardCount"/> = the
+    /// current/selected Expedition2Recipes row (+0x60) — its id, rune indices in slot order (decoded from the row's
+    /// rune FK list, -1 = unknown rune) and reward count. Memory reflects a reroll's result BEFORE the game UI does
+    /// (and the anchor at +0x28 can change with it).</para>
     public readonly record struct MonolithState(
-        bool Resolved, int HoleCount, int AnchorIdx, int AnchorPos, bool IsUnique, bool Collected);
+        bool Resolved, int HoleCount, int AnchorIdx, int AnchorPos, bool IsUnique, bool Collected,
+        IReadOnlyList<int>? Propagate = null, bool Fixed = false, string RecipeId = "",
+        IReadOnlyList<int>? RecipeRunes = null, int RecipeRewardCount = 0)
+    {
+        /// <summary>The rune indices that propagate: the recipe's rune at each Propagate hole (falls back to the
+        /// anchor rune when the propagating hole is the anchor and the recipe is unknown). -1 entries = unknown.</summary>
+        public IReadOnlyList<int> PropagatedRunes()
+        {
+            if (Propagate is not { Count: > 0 } pr) return Array.Empty<int>();
+            var res = new List<int>(pr.Count);
+            foreach (var h in pr)
+            {
+                if (RecipeRunes is { } rr && h >= 0 && h < rr.Count && rr[h] >= 0) res.Add(rr[h]);
+                else if (h == AnchorPos && AnchorIdx >= 0) res.Add(AnchorIdx);
+                else res.Add(-1);
+            }
+            return res;
+        }
+    }
 
     /// <summary>Resolve a monolith device's hole count + anchor rune. Stateless per call (no caching — the
     /// station ptr is stable per area but cheap to re-walk, and the caller throttles at world rate).</summary>
     public MonolithState ReadMonolith(nint device)
     {
+        var st = ReadMonolithCore(device, out var station);
+        if (!st.Resolved || station == 0) return st;
+        st = st with
+        {
+            Propagate = ReadIntVec(station + Poe2.RuneStation.Propagate, 16),
+            Fixed = _reader.TryReadStruct<byte>(station + Poe2.RuneStation.FixedFlag, out var fx) && fx == 1,
+        };
+        if (ReadRecipe(Ptr(station + Poe2.RuneStation.RecipeRef)) is { } rec)
+            st = st with { RecipeId = rec.Id, RecipeRunes = rec.Runes, RecipeRewardCount = rec.Count };
+        return st;
+    }
+
+    private sealed record RecipeRow(string Id, IReadOnlyList<int> Runes, int Count);
+    private readonly Dictionary<nint, RecipeRow> _recipeRows = new();   // Expedition2Recipes row ptr → decoded (static dat data)
+    private readonly Dictionary<nint, int> _runeRowIdx = new();         // Expedition2Runes row ptr → catalog rune index
+
+    /// <summary>Decode an Expedition2Recipes row: +0x00 → UTF-16 id, +0x08 dat list {u64 count, ptr} of 16-byte rune
+    /// FKs (row +0x00 → UTF-16 rune name), +0x44 reward count. Cached by row ptr (dat rows are static; the cache is
+    /// re-validated by the id string so a reallocated table can't serve a stale row).</summary>
+    private RecipeRow? ReadRecipe(nint row)
+    {
+        if (row == 0) return null;
+        var idPtr = Ptr(row + Poe2.Expedition2Recipe.Id);
+        if (idPtr == 0) return null;
+        string id;
+        try { id = _reader.ReadStringUtf16(idPtr, 64); } catch { return null; }
+        if (id.Length < 3) return null;
+        if (_recipeRows.TryGetValue(row, out var cached) && cached.Id == id) return cached;
+
+        _reader.TryReadStruct<long>(row + Poe2.Expedition2Recipe.RuneList, out var cnt);
+        var lp = Ptr(row + Poe2.Expedition2Recipe.RuneList + 8);
+        var runes = new List<int>();
+        if (lp != 0 && cnt is > 0 and <= 16)
+            for (var i = 0; i < cnt; i++)
+            {
+                var rr = Ptr(lp + i * Poe2.Expedition2Recipe.RuneKeyStride);
+                if (rr == 0) { runes.Add(-1); continue; }
+                if (!_runeRowIdx.TryGetValue(rr, out var ri))
+                {
+                    var np = Ptr(rr);
+                    string nm;
+                    try { nm = np == 0 ? "" : _reader.ReadStringUtf16(np, 32); } catch { nm = ""; }
+                    ri = RuneMonolithCatalog.Instance.RuneIndex(nm);
+                    if (ri >= 0) _runeRowIdx[rr] = ri;
+                }
+                runes.Add(ri);
+            }
+        _reader.TryReadStruct<int>(row + Poe2.Expedition2Recipe.RewardCount, out var count);
+        // Fall back to the offline catalog's rune list when the live FK decode failed.
+        if ((runes.Count == 0 || runes.Contains(-1)) && RuneMonolithCatalog.Instance.TryRecipe(id, out _, out var catRunes) && catRunes.Count > 0)
+            runes = catRunes.ToList();
+        var rec = new RecipeRow(id, runes, count is > 0 and < 10000 ? count : 0);
+        if (_recipeRows.Count > 4096) _recipeRows.Clear();
+        _recipeRows[row] = rec;
+        return rec;
+    }
+
+    private List<int> ReadIntVec(nint a, int maxCount)
+    {
+        var res = new List<int>();
+        var f = Ptr(a); var l = Ptr(a + 8);
+        var span = (long)l - f;
+        if (f == 0 || span <= 0 || span % 4 != 0 || span / 4 > maxCount) return res;
+        for (long i = 0; i < span / 4; i++)
+            if (_reader.TryReadStruct<int>(f + (nint)(i * 4), out var v)) res.Add(v);
+        return res;
+    }
+
+    private MonolithState ReadMonolithCore(nint device, out nint station)
+    {
+        station = 0;
         var (_, collected) = ReadIcon(device);
         var fail = new MonolithState(false, 0, -1, -1, false, collected);
 
@@ -489,7 +585,6 @@ public sealed partial class Poe2Live
         var n = ((long)last - first) / 8;
         if (n is <= 0 or > 256) return fail;
 
-        nint station = 0;
         for (long i = 0; i < n; i++)
         {
             var node = Ptr(first + (nint)(i * 8));
@@ -1739,6 +1834,68 @@ public sealed partial class Poe2Live
             return Ptr(compList.First + (nint)(index * 8));
         }
         return 0;
+    }
+
+    // ── Grand Expedition HUD ────────────────────────────────────────────────────────────────────────
+    public const string ExpeditionHudName = "expedition_hud_display";
+
+    /// <summary>Result of <see cref="ScanExpeditionUi"/>: the HUD "expedition_hud_display" element (0 = not found) and
+    /// every visible UI text mentioning "Explosive" (the map-mod lines, e.g. "44% increased [ContainsExpedition|Expedition]
+    /// Explosive Placement Range").</summary>
+    public readonly record struct ExpeditionUiScan(nint HudElement, IReadOnlyList<string> ExplosiveTexts);
+
+    /// <summary>One visible-pruned BFS over the UI tree (same shape as <see cref="ReadRitualRewards"/>) that finds the
+    /// explosive-counter HUD element BY NAME (UiElement +0x98 — child indices drift) and collects the map-mod texts that
+    /// mention explosives. Moderately expensive (thousands of nodes) → the caller throttles it and caches the element;
+    /// read the count each tick with <see cref="ReadExpeditionExplosivesLeft"/>.</summary>
+    public ExpeditionUiScan ScanExpeditionUi(nint inGameState, bool wantTexts)
+    {
+        var texts = new List<string>();
+        var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
+        if (uiRoot == 0) return new ExpeditionUiScan(0, texts);
+        const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
+        nint hud = 0;
+        var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
+        var visited = new HashSet<nint>();
+        while (queue.Count > 0 && visited.Count < 25000)
+        {
+            var el = queue.Dequeue();
+            if (el == 0 || !visited.Add(el)) continue;
+            var visible = _reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags) && (flags & visBit) != 0;
+            if (!visible && el != uiRoot) continue;
+            if (ChildSpan(el, out var f, out var nn))
+                for (long k = 0; k < nn; k++) queue.Enqueue(Ptr(f + (nint)(k * 8)));
+            if (hud == 0 && ReadStdWString(el + Poe2.UiElement.Name) == ExpeditionHudName) hud = el;
+            if (wantTexts)
+            {
+                var t = ReadStdWString(el + Poe2.UiElement.Text);
+                if (t.Length >= 10 && t.Contains("Explosive", StringComparison.OrdinalIgnoreCase) && !texts.Contains(t)) texts.Add(t);
+            }
+            else if (hud != 0) break;
+        }
+        return new ExpeditionUiScan(hud, texts);
+    }
+
+    /// <summary>Explosives remaining, read from the cached HUD element's subtree (first short all-digit text, e.g. "13").
+    /// Returns -1 when the element no longer carries the HUD name (stale after a zone change) or no number was found.</summary>
+    public int ReadExpeditionExplosivesLeft(nint hudElement)
+    {
+        if (hudElement == 0 || ReadStdWString(hudElement + Poe2.UiElement.Name) != ExpeditionHudName) return -1;
+        var stack = new Stack<(nint el, int depth)>(); stack.Push((hudElement, 0));
+        var seen = 0;
+        while (stack.Count > 0 && seen++ < 96)
+        {
+            var (el, d) = stack.Pop();
+            if (el == 0) continue;
+            if (el != hudElement)
+            {
+                var t = ReadStdWString(el + Poe2.UiElement.Text);
+                if (t.Length is > 0 and <= 3 && t.All(char.IsDigit) && int.TryParse(t, out var n)) return n;
+            }
+            if (d < 6 && ChildSpan(el, out var f, out var nn))
+                for (var k = nn - 1; k >= 0; k--) stack.Push((Ptr(f + (nint)(k * 8)), d + 1));
+        }
+        return -1;
     }
 
     /// <summary>Read an entity's metadata path: EntityDetails(+0x08) → name StdWString(+0x08).</summary>

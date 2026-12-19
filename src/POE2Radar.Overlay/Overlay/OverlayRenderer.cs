@@ -140,6 +140,7 @@ public sealed class OverlayRenderer : IDisposable
                 DrawLootTags(rt, ctx);                 // value chips on the game's own loot tags (screen-space)
                 DrawHoverPrice(rt, ctx);               // price chip beside the hovered item's tooltip (screen-space)
                 DrawMonolithPanel(rt, ctx);            // nearby-monolith reward list (screen-space)
+                DrawExpeditionPanel(rt, ctx);          // Grand Expedition plan order + totals (screen-space, left)
                 DrawCurrencyExchange(rt, ctx);         // currency-exchange order-book depth panel (top-right, screen-space)
             }
             if (ctx.Active && ctx.Toast is { Length: > 0 } toast) DrawToast(rt, ctx, toast);
@@ -837,6 +838,121 @@ public sealed class OverlayRenderer : IDisposable
         }
     }
 
+    private static readonly Color4 ColExpPlan = new(0.30f, 0.85f, 1f, 0.95f);     // cyan — planned chain
+    private static readonly Color4 ColExpPlaced = new(1f, 0.60f, 0.20f, 0.95f);   // orange — placed explosives
+    private static readonly Color4 ColExpRadius = new(0.30f, 0.85f, 1f, 0.28f);   // subtle blast circle
+    private static readonly Color4 ColExpMarker = new(0.85f, 0.85f, 0.55f, 0.45f);
+    private static readonly Color4 ColExpDup = new(1f, 0.30f, 0.30f, 1f);
+
+    private static Color4 ExpTierColor(int tier) => tier switch
+    {
+        5 => new Color4(1f, 0.84f, 0.20f, 1f),     // SS gold
+        4 => new Color4(1f, 0.55f, 0.15f, 1f),     // S orange
+        3 => new Color4(0.80f, 0.45f, 1f, 1f),     // A purple
+        2 => new Color4(0.40f, 0.65f, 1f, 1f),     // B blue
+        _ => new Color4(0.75f, 0.75f, 0.75f, 1f),  // C / unknown grey
+    };
+
+    /// <summary>Grand Expedition plan on the big map: placed chain (orange) from the detonator, the planned explosives
+    /// (numbered cyan discs + subtle blast circles) joined by a polyline from the chain start, the remnants labelled
+    /// with order · reward and propagated rune(s)/tier ([F] = rerolled/fixed, !dup = repeats an earlier rune), and
+    /// optional faint dots for the cached not-yet-covered markers. Circles are projected (isometric → ellipse-ish).</summary>
+    private void DrawExpeditionPlan(ID2D1RenderTarget rt, RenderContext ctx, NumVec2 player, NumVec2 center, float scale)
+    {
+        if (ctx.ExpeditionPlan is not { } ep) return;
+        NumVec2 P(NumVec2 g) => Project(g, player, center, scale);
+        var b = _bStyle!;
+
+        if (ep.ShowMarkers)
+        {
+            b.Color = ColExpMarker;
+            foreach (var t in ep.Targets) rt.FillEllipse(new Ellipse(P(t), 1.6f, 1.6f), b);
+        }
+
+        // blast circles (placed + planned)
+        void Circle(NumVec2 g, Color4 c)
+        {
+            b.Color = c;
+            const int seg = 28;
+            var prev = P(g + new NumVec2(ep.Radius, 0));
+            for (var i = 1; i <= seg; i++)
+            {
+                var a = i * MathF.Tau / seg;
+                var cur = P(g + new NumVec2(MathF.Cos(a) * ep.Radius, MathF.Sin(a) * ep.Radius));
+                rt.DrawLine(prev, cur, b, 1f);
+                prev = cur;
+            }
+        }
+        foreach (var p in ep.Placed) Circle(p, WithAlpha(ColExpPlaced, 0.25f));
+        foreach (var s in ep.Steps) Circle(s.Grid, ColExpRadius);
+
+        // placed chain: detonator → placed explosives
+        var det = P(ep.Detonator);
+        b.Color = ColExpPlaced;
+        var last = det;
+        foreach (var p in ep.Placed) { var sp = P(p); rt.DrawLine(last, sp, b, 1.6f); rt.FillEllipse(new Ellipse(sp, 4f, 4f), b); last = sp; }
+        _bText!.Color = ColText;
+        rt.DrawRectangle(new Vortice.RawRectF(det.X - 5f, det.Y - 5f, det.X + 5f, det.Y + 5f), _bText, 1.6f);
+
+        // planned chain
+        var from = P(ep.Start);
+        foreach (var s in ep.Steps)
+        {
+            var sp = P(s.Grid);
+            b.Color = WithAlpha(ColExpPlan, 0.75f);
+            rt.DrawLine(from, sp, b, 2f);
+            from = sp;
+        }
+        foreach (var s in ep.Steps)
+        {
+            var sp = P(s.Grid);
+            b.Color = s.HitsRemnant ? ColExpPlan : WithAlpha(ColExpPlan, 0.7f);
+            rt.FillEllipse(new Ellipse(sp, 7.5f, 7.5f), b);
+            b.Color = new Color4(0f, 0f, 0f, 1f);
+            var txt = s.Number.ToString(CultureInfo.InvariantCulture);
+            rt.DrawText(txt, _tfSmall!, new Rect(sp.X - (txt.Length > 1 ? 6f : 3f), sp.Y - 6.5f, sp.X + 10f, sp.Y + 7f), b, DrawTextOptions.Clip);
+        }
+
+        // remnants
+        foreach (var r in ep.Remnants)
+        {
+            var p = P(r.Grid);
+            var ring = r.Done ? WithAlpha(ColText, 0.35f) : r.Dropped ? new Color4(0.55f, 0.55f, 0.55f, 0.8f) : ExpTierColor(r.Tier);
+            b.Color = ring;
+            rt.DrawEllipse(new Ellipse(p, 12f, 12f), b, r.Fixed ? 3f : 2f);
+            var head = (r.Order > 0 ? $"{r.Order}. " : r.Done ? "done " : r.Dropped ? "skip " : "")
+                       + (r.Reward.Length > 0 ? r.Reward : "?") + (r.Fixed ? " [F]" : "");
+            _bText.Color = ColText;
+            rt.DrawText(head, _tf!, new Rect(p.X + 15f, p.Y - 16f, p.X + 380f, p.Y), _bText, DrawTextOptions.Clip);
+            if (r.Prop.Length > 0)
+            {
+                b.Color = r.Duplicate ? ColExpDup : ExpTierColor(r.Tier);
+                rt.DrawText("> " + r.Prop + (r.Duplicate ? " !dup" : ""), _tf!, new Rect(p.X + 15f, p.Y - 1f, p.X + 380f, p.Y + 15f), b, DrawTextOptions.Clip);
+            }
+        }
+    }
+
+    /// <summary>Screen-space Grand Expedition panel (left side): totals line, range/radius line, then the remnants in
+    /// activation order (done / 1..n / skip) with reward + propagated rune(s). Drawn with the map open or closed.</summary>
+    private void DrawExpeditionPanel(ID2D1RenderTarget rt, RenderContext ctx)
+    {
+        if (ctx.ExpeditionPlan is not { ShowPanel: true } ep || ep.PanelLines.Count == 0) return;
+        const float w = 430f, pad = 6f, lineH = 15f;
+        float x = 10f, y = MathF.Round(ctx.WindowHeight * 0.28f);
+        var h = pad * 2f + lineH * ep.PanelLines.Count;
+        rt.FillRectangle(new Vortice.RawRectF(x, y, x + w, y + h), _bPanel!);
+        var cy = y + pad;
+        for (var i = 0; i < ep.PanelLines.Count; i++)
+        {
+            var line = ep.PanelLines[i];
+            var brush = _bText!;
+            if (i == 0) { _bStyle!.Color = ColExpPlan; brush = _bStyle; }
+            else if (line.Contains("!dup", StringComparison.Ordinal) || line.StartsWith("dup ", StringComparison.Ordinal)) { _bStyle!.Color = ColExpDup; brush = _bStyle; }
+            rt.DrawText(line, _tf!, new Rect(x + pad, cy, x + w - pad, cy + lineH), brush, DrawTextOptions.Clip);
+            cy += lineH;
+        }
+    }
+
     /// <summary>The nearby-monolith reward panel: a screen-space list (top-right) of the area's monoliths
     /// sorted by best value, each with its anchor + N + top priced rewards. Draws even with the big map
     /// closed (the values are read area-wide off the persistent devices).</summary>
@@ -1287,6 +1403,7 @@ public sealed class OverlayRenderer : IDisposable
         // Runeshape monoliths: value-coloured ring + N badge + value/reward label.
         DrawMonoliths(rt, ctx, player, center, scale);
         DrawEssences(rt, ctx, player, center, scale);
+        DrawExpeditionPlan(rt, ctx, player, center, scale);   // Grand Expedition explosive-chain plan
 
         // Player blip on top (toggleable — some prefer no self-marker).
         if (ctx.ShowPlayerBlip)
