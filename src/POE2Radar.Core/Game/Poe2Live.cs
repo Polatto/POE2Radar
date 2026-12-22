@@ -24,6 +24,8 @@ public sealed partial class Poe2Live
     private readonly Dictionary<nint, EntityCategory> _category = new();
     private readonly Dictionary<nint, string> _meta = new();
     private readonly Dictionary<nint, nint> _iconAddr = new();     // entity → MinimapIcon component (0 = none); game POI
+    private readonly Dictionary<nint, string> _iconId = new();     // entity → MinimapIcons.dat row id ("" = none; static per spawn; cached)
+    private readonly Dictionary<nint, int> _iconIdMiss = new();    // entity → empty icon-id reads so far (re-tried a few times before caching "")
     private readonly Dictionary<nint, Rarity> _rarity = new();     // entity → rarity (static per spawn; cached)
     private readonly Dictionary<nint, string[]> _mods = new();     // entity → affix mod ids (static per spawn; cached; empty = no mods)
     private readonly Dictionary<nint, (Rarity rarity, string? art, bool identified, string? name)> _itemIdent = new(); // WorldItem entity → dropped-item identity (static; cached)
@@ -368,7 +370,7 @@ public sealed partial class Poe2Live
         if (areaInstance != _entCacheKey)
         {
             _renderAddr.Clear(); _lifeAddr.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
-            _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear();
+            _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _iconId.Clear(); _iconIdMiss.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear();
             _entCacheKey = areaInstance;
         }
 
@@ -442,7 +444,7 @@ public sealed partial class Poe2Live
     {
         _renderAddr.Remove(entity); _lifeAddr.Remove(entity); _posAddr.Remove(entity);
         _ompAddr.Remove(entity); _chestAddr.Remove(entity); _category.Remove(entity);
-        _meta.Remove(entity); _iconAddr.Remove(entity); _rarity.Remove(entity); _mods.Remove(entity); _itemIdent.Remove(entity);
+        _meta.Remove(entity); _iconAddr.Remove(entity); _iconId.Remove(entity); _iconIdMiss.Remove(entity); _rarity.Remove(entity); _mods.Remove(entity); _itemIdent.Remove(entity);
     }
 
     /// <summary>
@@ -464,6 +466,52 @@ public sealed partial class Poe2Live
         if (icon == 0) return (false, false);
         var complete = _reader.TryReadStruct<int>(icon + Poe2.MinimapIcon.CompletedState, out var s) && s != 0;
         return (true, complete);
+    }
+
+    /// <summary>The Grand Expedition detonator's StateMachine word at <see cref="Poe2.StateMachine.DetonatorWord"/>
+    /// (int; null when the component can't be resolved/read). Research saw it go 0→1 around the first placement /
+    /// detonation — the exact meaning is UNVERIFIED, so the overlay only uses a CHANGE of it (outside a placement
+    /// window) as one detonation signal and logs every change. Re-resolves the component each call (2 Hz caller).</summary>
+    public int? ReadDetonatorState(nint detonator)
+    {
+        if (detonator == 0) return null;
+        var sm = ResolveComponent(detonator, "StateMachine");
+        if (sm == 0) return null;
+        return _reader.TryReadStruct<int>(sm + Poe2.StateMachine.DetonatorWord, out var v) ? v : null;
+    }
+
+    private const int IconIdMissRetries = 4;   // empty reads before an entity is cached as "no icon id"
+
+    /// <summary>The entity's MinimapIcons.dat row id (MinimapIcon <see cref="Poe2.MinimapIcon.IconRow"/> → row
+    /// <c>+0x00</c> → UTF-16), e.g. "RewardChestCurrencyRare" on a Grand Expedition chest marker; "" when the entity
+    /// has no MinimapIcon or its row pointer is 0 (ordinary Expedition markers). ✓ live 2026-12-19. The id is static
+    /// per spawn → cached per entity (an empty read is retried <see cref="IconIdMissRetries"/> times first, in case the
+    /// component wasn't initialised yet). World-thread reader only (shares the per-entity caches).</summary>
+    public string ReadMinimapIconId(nint entity)
+    {
+        if (entity == 0) return "";
+        if (_iconId.TryGetValue(entity, out var cached)) return cached;
+        if (!_iconAddr.TryGetValue(entity, out var icon))
+        {
+            icon = ResolveComponent(entity, "MinimapIcon");
+            _iconAddr[entity] = icon;
+        }
+        var id = "";
+        if (icon != 0)
+        {
+            var row = Ptr(icon + Poe2.MinimapIcon.IconRow);
+            var idPtr = row != 0 ? Ptr(row) : 0;
+            if (idPtr != 0)
+            {
+                try { id = _reader.ReadStringUtf16(idPtr, 64); } catch { id = ""; }
+                if (id.Length == 0 || id.Any(c => c < 0x20 || c > 0x7E)) id = "";   // ids are plain ASCII
+            }
+        }
+        if (id.Length > 0 || icon == 0) { _iconId[entity] = id; _iconIdMiss.Remove(entity); return id; }
+        var miss = _iconIdMiss.GetValueOrDefault(entity) + 1;
+        if (miss >= IconIdMissRetries) { _iconId[entity] = ""; _iconIdMiss.Remove(entity); }
+        else _iconIdMiss[entity] = miss;
+        return "";
     }
 
     /// <summary>The live state of a runeshape-monolith device (the persistent Expedition2Encounter POI
@@ -1840,8 +1888,10 @@ public sealed partial class Poe2Live
     public const string ExpeditionHudName = "expedition_hud_display";
 
     /// <summary>Result of <see cref="ScanExpeditionUi"/>: the HUD "expedition_hud_display" element (0 = not found) and
-    /// every visible UI text mentioning "Explosive" (the map-mod lines, e.g. "44% increased [ContainsExpedition|Expedition]
-    /// Explosive Placement Range").</summary>
+    /// every visible UI text mentioning "Explosive", "Remnant", "Verisium" or "Expedition" (the map-mod lines, e.g. "44%
+    /// increased [ContainsExpedition|Expedition] Explosive Placement Range", "All Verisium Remnants have at least 6 Rune
+    /// slots" — the latter's exact wording is UNVERIFIED). The map mods are only available as these UI texts (no mod-id
+    /// read path exists for area/logbook mods yet).</summary>
     public readonly record struct ExpeditionUiScan(nint HudElement, IReadOnlyList<string> ExplosiveTexts);
 
     /// <summary>One visible-pruned BFS over the UI tree (same shape as <see cref="ReadRitualRewards"/>) that finds the
@@ -1869,7 +1919,10 @@ public sealed partial class Poe2Live
             if (wantTexts)
             {
                 var t = ReadStdWString(el + Poe2.UiElement.Text);
-                if (t.Length >= 10 && t.Contains("Explosive", StringComparison.OrdinalIgnoreCase) && !texts.Contains(t)) texts.Add(t);
+                if (t.Length is >= 10 and <= 400 && !texts.Contains(t)
+                    && (t.Contains("Explosive", StringComparison.OrdinalIgnoreCase) || t.Contains("Remnant", StringComparison.OrdinalIgnoreCase)
+                        || t.Contains("Verisium", StringComparison.OrdinalIgnoreCase) || t.Contains("Expedition", StringComparison.OrdinalIgnoreCase)))
+                    texts.Add(t);
             }
             else if (hud != 0) break;
         }

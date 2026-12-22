@@ -403,6 +403,11 @@ internal static class DashboardHtml
         <div id="monoList" class="znotes" style="display:block"></div>
       </div>
 
+      <div id="expCard" hidden>
+        <div class="sect">Grand Expedition</div>
+        <div id="expList" class="znotes" style="display:block"></div>
+      </div>
+
       <div style="height:24px"></div>
     </aside>
 
@@ -1818,6 +1823,18 @@ function renderState(){
            + '<div style="font-size:12px;opacity:.9;padding-left:8px">'+(rows||'<span style="opacity:.6">no priced rewards</span>')+'</div></div>';
     }).join('');
   } else { mc.hidden=true; ml.innerHTML=''; }
+
+  // Grand Expedition planner (from /state): the FULL list (the overlay panel shows only the remnants needing action
+  // unless its full-list toggle is on). Header = phase · explosives · next · rares covered; one row per remnant.
+  const xc=$('#expCard'), xl=$('#expList'), xp=s.expeditionPlan;
+  if(xp){
+    xc.hidden=false;
+    const col=d=>d==='Ok'?'#66e066':(d==='Change'||d==='Reroll')?'#e6c84d':'#9a9a9a';
+    const rows=(xp.remnants||[]).map(r=>'<div style="margin:0 0 6px"><div style="color:'+(r.missed?'#ff5050':col(r.decision))+'">'+esc(r.tag)+(r.done?' <span style="opacity:.6">(coberto)</span>':'')+'</div>'
+      +'<div style="font-size:12px;opacity:.85;padding-left:8px">'+(r.details||[]).map(esc).join('<br>')+'</div></div>').join('');
+    const info=(xp.lines||[]).filter(l=>!/^(#|– |⚠ fora da rota)/.test(l)).map(l=>'<div style="font-size:12px;opacity:.8">'+esc(l)+'</div>').join('');
+    xl.innerHTML='<div style="margin-bottom:6px"><b>'+esc(xp.header||xp.phase||'')+'</b></div>'+rows+info;
+  } else { xc.hidden=true; xl.innerHTML=''; }
 
   // Zone leveling notes (from /api/zone): title + note text, hidden when there's nothing to show.
   const zn=$('#zoneNotes');

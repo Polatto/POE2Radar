@@ -62,7 +62,7 @@ public sealed class RadarSettings
     // Dir-qualified so it matches the real marker ("Expedition2/Expedition2Encounter") and not the
     // transient ".../Objects/Expedition2EncounterCrack" effects. (Plain "ExpeditionEncounter" matched
     // nothing — the live path is "Expedition2Encounter" with a digit.)
-    public List<string> AutoNavPatterns { get; set; } = new() { "Expedition2/Expedition2Encounter" };
+    public List<string> AutoNavPatterns { get; set; } = new(); // remnants are NOT auto-pathed: pick one with F6 (nearest)
 
     // ── Monster HP bars (world-space nameplates) by rarity.
     //    Defaults preserve prior behavior: Magic/Rare/Unique shown, Normal hidden. ──
@@ -523,22 +523,86 @@ public sealed class MonolithSettings
     public bool TradeGemPrices { get; set; } = true;
 }
 
-/// <summary>Grand Expedition route planner (v1): plans where to put the remaining explosives so the chain activates the
-/// remnants in a good rune-propagation order and unearths as many markers as possible. Distances are GRID units.
+/// <summary>Grand Expedition route planner (v2): plans where to put the remaining explosives so the chain activates the
+/// remnants in a good rune-propagation order and unearths as much WEIGHTED target value (chests by type, relics, markers)
+/// as possible, with little blast overlap, on walkable ground. Distances are GRID units.
 /// Base range/radius were measured live (1.0): ≈107 between consecutive explosives, ≈33 blast radius (unmodified).
-/// Effective range = <see cref="BaseRange"/> × (1 + (map-mod % + <see cref="ExtraRangePct"/>)/100); same for the radius.</summary>
+/// Effective range = <see cref="BaseRange"/> × (1 + (map-mod % + <see cref="ExtraRangePct"/>)/100); same for the radius.
+/// Once explosives are being placed the plan is FROZEN (<see cref="FreezeRoute"/>): each new explosive is matched to the
+/// nearest planned point within <see cref="MatchTolerance"/>; it re-plans only on a deviation, a material input change
+/// (remnants, chests/relics, range/radius/budget, these settings, terrain), an area change, or on request
+/// (<see cref="RequestReplan"/>, the "Expedition planner: replan now" action hotkey).</summary>
 public sealed class ExpeditionPlannerSettings
 {
     public bool Enabled { get; set; } = true;            // only does work in an area with an ExpeditionDetonator
     public bool ShowPanel { get; set; } = true;          // screen-space order/totals panel
-    public bool ShowMarkers { get; set; } = true;        // subtle dots for the cached (not yet covered) markers
+    public bool ShowChests { get; set; } = true;         // reward chests as type-coloured dots on the map (rare currency = bigger icon)
+    public bool PanelFullList { get; set; } = false;     // overlay panel shows the full list (off = top line + remnants needing action)
+    public bool ShowOnGround { get; set; } = true;       // large map closed: route line + next point + rare chests on the ground
+    public bool HideAfterDetonation { get; set; } = true; // auto "Detonated" phase hides everything planner-related
+    public int NextCircles { get; set; } = 2;            // blast circles drawn on the next N planned explosives
+    public float DetailMaxDist { get; set; } = 80f;      // grid: the nearest remnant within this shows its full details
+    // Remnant decision tag (see RadarApp.ExpReadRemnant): ⚠ "choose" when the best offered reward is worth ≥ this % more
+    // than the current one; ↻ "reroll" (expected-value rule) when not fixed, ≥ RerollMinHoles holes, no
+    // propagated/anchor/recipe rune of tier ≥ RerollKeepTier (4 = S, 5 = SS) and the best reward < RerollCostMultiple ×
+    // the Liquid Verisium price (live poe.ninja, else FallbackVerisiumEx) — 2 × 20 ex = 40 ex; on a map with the
+    // "Remnants have at least N Rune slots" mod (Fubgun: reroll aggressively there) RerollAggressiveCostMultiple. Soft
+    // sanity cap per map: RerollMaxPerMap (aggressive: RerollMaxPerMapAggressive; 99 = unlimited), counting remnants
+    // already rerolled (fixed); the cheapest candidates in the plan get it first.
+    public float ChangeMinGainPct { get; set; } = 15f;
+    public float RerollCostMultiple { get; set; } = 2f;
+    public float RerollAggressiveCostMultiple { get; set; } = 8f;
+    public int RerollMaxPerMap { get; set; } = 4;
+    public int RerollMaxPerMapAggressive { get; set; } = 99;
+    public float FallbackVerisiumEx { get; set; } = 20f;   // Liquid Verisium price when poe.ninja doesn't list it
+    public float FallbackExPerDiv { get; set; } = 355f;    // Exalted per Divine when the price book isn't loaded
+    public int RerollMinHoles { get; set; } = 5;
+    public int RerollKeepTier { get; set; } = 4;
+    // Remnant value in the planner objective: weight units per divine of the remnant's best offered reward (target
+    // weights: marker 1, rare-currency chest 10) — 20 = a 1-div remnant outweighs two rare-currency chests.
+    public float RemnantWeightPerDiv { get; set; } = 20f;
+    // A remnant whose best reward is worth ≥ this many divines is a PRIORITY: never dropped for budget while a cheaper
+    // remnant can go, never traded for chests, and flagged "⚠ fora da rota" when the plan doesn't cover it.
+    public float HighValueDiv { get; set; } = 1f;
+    // While placing (route frozen) a NEW chest appearing re-plans only when its weight is ≥ this (6 = Unique, 10 = rare currency).
+    public float ReplanChestMinWeight { get; set; } = 6f;
     public bool AutoMapMods { get; set; } = true;        // parse "% increased Explosive Placement Range / Radius" from the map-mod UI
+    public bool FreezeRoute { get; set; } = true;        // keep the plan stable while placing (off = v1: re-plan on every input change)
+    public bool UseTerrain { get; set; } = true;         // walkable placement + fuse-path rules from the terrain grid
     public float BaseRange { get; set; } = 107f;
     public float BaseRadius { get; set; } = 33f;
     public float ExtraRangePct { get; set; } = 0f;       // added on top of the parsed map mods (logbook/atlas sources)
     public float ExtraRadiusPct { get; set; } = 0f;
     public int DefaultExplosives { get; set; } = 15;     // fallback budget when the HUD counter can't be read
     public float TierWeight { get; set; } = 0.15f;       // explosives-equivalent penalty per (tier × chain position)
+    public float MatchTolerance { get; set; } = 30f;     // grid units: a placed explosive this close to a planned point "follows the plan"
+    public float OverlapPenalty { get; set; } = 1f;      // weight units lost per fully-overlapped blast circle (0 = ignore overlap)
+    public ExpeditionTargetWeights Weights { get; set; } = new();
+
+    private static int _replanRequests;
+    /// <summary>Monotonic count of user re-plan requests (action hotkey / dashboard). Static + not serialized, so a
+    /// settings replace from the dashboard never fakes a request.</summary>
+    public static int ReplanRequests => Volatile.Read(ref _replanRequests);
+    public static void RequestReplan() => Interlocked.Increment(ref _replanRequests);
+
+    private static volatile bool _detailHeld;
+    /// <summary>The "show remnant details" HOLD key is down (set every poll by RadarApp.HandleToggleHotkeys; static, not
+    /// serialized). While held every remnant shows its full details instead of only the nearest one.</summary>
+    public static bool DetailHeld { get => _detailHeld; set => _detailHeld = value; }
+}
+
+/// <summary>Planner weights of the unearth targets. Chest types come from the chest marker's MinimapIcons.dat id
+/// (RewardChest*, ✓ live 2026-12-19); an unknown RewardChest* id uses <see cref="Generic"/>.</summary>
+public sealed class ExpeditionTargetWeights
+{
+    public float CurrencyRare { get; set; } = 10f;   // RewardChestCurrencyRare
+    public float Unique { get; set; } = 6f;          // RewardChestUnique
+    public float Runes { get; set; } = 4f;           // RewardChestRunes
+    public float Maps { get; set; } = 4f;            // RewardChestMaps
+    public float Currency { get; set; } = 2f;        // RewardChestCurrency
+    public float Generic { get; set; } = 1.5f;       // RewardChestGeneric (+ unknown RewardChest*)
+    public float Marker { get; set; } = 1f;          // ordinary ExpeditionMarker (no icon row)
+    public float Relic { get; set; } = 2f;           // ExpeditionRelic
 }
 
 /// <summary>Essence crystals (rare monster imprisoned in an essence monolith): map label with the held essences +
@@ -645,7 +709,7 @@ public sealed class RadarStyles
         // dir-qualified key hits only "Expedition2/Expedition2Encounter" (NOT the "/Objects/...Crack"
         // path), and the Other gate keeps it off the monsters. ("ExpeditionEncounter" was also dead —
         // the real path is "Expedition2Encounter" with a digit, so that key matched nothing.)
-        new() { Name = "Expedition", Match = new() { "Expedition2/Expedition2Encounter" }, Categories = new() { "Other" }, Shape = "Flag", Color = "#26E6D9", Opacity = 1f, Size = 7f },
+        new() { Name = "Expedition", Match = new() { "Expedition2/Expedition2Encounter" }, Categories = new() { "Other" }, Shape = "Flag", Color = "#26E6D9", Opacity = 0f, Size = 7f }, // invisible: the monolith ring marks remnants; rule kept so they stay F6-pickable
         // Ritual/Breach/Essence are gated to the mechanic MARKER (Object/Other) so the bare substring can't
         // hijack the league's combat monsters (e.g. "Metadata/Monsters/LeagueRitual/…", "…LeagueBreach/…").
         new() { Name = "Ritual",     Match = new() { "Ritual" }, Categories = new() { "Object", "Other" },  Shape = "Star",     Color = "#FF3355", Opacity = 1f, Size = 7f },

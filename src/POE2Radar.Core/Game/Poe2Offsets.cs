@@ -173,6 +173,14 @@ public static class Poe2
     public static class MinimapIcon
     {
         public const int CompletedState = 0x10; // ✓ int — 0 = active/shown, non-zero = completed/faded
+
+        /// <summary>✓ (validated live 2026-12-19, Lush Isle) pointer to the entity's MinimapIcons.dat row; row
+        /// <c>+0x00</c> → UTF-16 icon id. 0 on ordinary Expedition markers. Grand Expedition chests (all
+        /// <c>Metadata/MiscellaneousObjects/Expedition/ExpeditionMarker</c>) carry RewardChestCurrencyRare /
+        /// RewardChestUnique / RewardChestMaps / RewardChestRunes / RewardChestCurrency / RewardChestGeneric;
+        /// remnants show Expedition2RemnantActive, the detonator ExpeditionDetonator, an ExpeditionRelic
+        /// ExpeditionPOI. Static per entity → read once (<c>Poe2Live.ReadMinimapIconId</c>).</summary>
+        public const int IconRow = 0x20;
     }
 
     /// <summary>StateMachine component — drives stateful devices. Its listener vector at
@@ -180,6 +188,9 @@ public static class Poe2
     public static class StateMachine
     {
         public const int ListenerVec = 0x20; // ✓ StdVector {first,last} of listener-node ptrs
+        /// <summary>Grand Expedition detonator: an int that went 0→1 during the 2026-12-19 live test (placement or
+        /// detonation — not pinned down). UNVERIFIED: used only as a change signal (Poe2Live.ReadDetonatorState).</summary>
+        public const int DetonatorWord = 0x10;
     }
 
     /// <summary>RuneStation — the heap object behind a runeshape-monolith device (the persistent

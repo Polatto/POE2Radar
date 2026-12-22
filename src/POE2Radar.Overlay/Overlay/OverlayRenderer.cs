@@ -120,7 +120,10 @@ public sealed class OverlayRenderer : IDisposable
                 if (ctx.Map.IsVisible)
                     DrawMap(rt, ctx);                      // terrain + dots + on-map path polylines
                 else
+                {
                     DrawPathsWorld(rt, ctx);               // ground waypoints + lines when the map is closed
+                    DrawExpeditionGround(rt, ctx);         // Grand Expedition minimal layer (route, next point, rare chests)
+                }
 
                 // The navigation-menu widget is ALWAYS interactive in-game (map open or not). It
                 // (re)builds _legendRowRects, so it must run last; nothing else touches those rects now.
@@ -801,8 +804,8 @@ public sealed class OverlayRenderer : IDisposable
     private static Color4 ColorFromU(uint u)
         => new(((u >> 16) & 0xFF) / 255f, ((u >> 8) & 0xFF) / 255f, (u & 0xFF) / 255f, ((u >> 24) & 0xFF) / 255f);
 
-    /// <summary>Runeshape-monolith map markers: a value-coloured ring with the hole count N inside, and a
-    /// "{best} ex · {reward}" label to the right. Drawn on the big map (grid → screen via the same
+    /// <summary>Runeshape-monolith map markers: an identity-coloured ring, same colour as its Monoliths-panel entry (no hole count, no reward/value
+    /// text — that lives only in the Monoliths panel). Drawn on the big map (grid → screen via the same
     /// projection as entity dots / landmarks). Augments the generic POI dot with the monolith's value.</summary>
     private void DrawMonoliths(ID2D1RenderTarget rt, RenderContext ctx, NumVec2 player, NumVec2 center, float scale)
     {
@@ -810,12 +813,9 @@ public sealed class OverlayRenderer : IDisposable
         foreach (var m in monos)
         {
             var p = Project(new NumVec2(m.Grid.X, m.Grid.Y), player, center, scale);
-            _bStyle!.Color = ColorFromU(m.Color);
-            rt.DrawEllipse(new Ellipse(p, 9f, 9f), _bStyle, 2.4f);          // value-coloured ring
-            rt.DrawText(m.Holes.ToString(), _tf!,                           // N badge (white) inside the ring
-                new Rect(p.X - 4f, p.Y - 8f, p.X + 10f, p.Y + 8f), _bText!, DrawTextOptions.Clip);
-            var label = m.BestEx > 0 ? $"{m.BestEx:F0}ex · {m.BestName}" + (m.BestTrade ? " (trade)" : "") : $"{m.AnchorName} {m.Holes}h";
-            rt.DrawText(label, _tf!, new Rect(p.X + 13f, p.Y - 8f, p.X + 340f, p.Y + 9f), _bStyle, DrawTextOptions.Clip);
+            _bStyle!.Color = ColorFromU(m.IdentColor);
+            rt.DrawEllipse(new Ellipse(p, 9f, 9f), _bStyle, 2.4f);          // identity-coloured ring (== its panel entry)
+            // No reward/value label on the map: the user wants that only in the Monoliths panel (DrawMonolithPanel).
         }
     }
 
@@ -838,39 +838,94 @@ public sealed class OverlayRenderer : IDisposable
         }
     }
 
-    private static readonly Color4 ColExpPlan = new(0.30f, 0.85f, 1f, 0.95f);     // cyan — planned chain
-    private static readonly Color4 ColExpPlaced = new(1f, 0.60f, 0.20f, 0.95f);   // orange — placed explosives
-    private static readonly Color4 ColExpRadius = new(0.30f, 0.85f, 1f, 0.28f);   // subtle blast circle
-    private static readonly Color4 ColExpMarker = new(0.85f, 0.85f, 0.55f, 0.45f);
+    private static readonly Color4 ColExpPlan = new(0.30f, 0.85f, 1f, 0.95f);     // cyan — planned chain / next explosive
     private static readonly Color4 ColExpDup = new(1f, 0.30f, 0.30f, 1f);
+    private static readonly Color4 ColExpOk = new(0.40f, 0.90f, 0.40f, 1f);       // ✔ green
+    private static readonly Color4 ColExpAct = new(1f, 0.82f, 0.20f, 1f);         // ⚠ / ↻ yellow — needs action
+    private static readonly Color4 ColExpIgnore = new(0.62f, 0.62f, 0.62f, 0.85f); // grey — not in the plan
 
-    private static Color4 ExpTierColor(int tier) => tier switch
+    private static Color4 ExpChestColor(ExpeditionTargetKind k) => k switch
     {
-        5 => new Color4(1f, 0.84f, 0.20f, 1f),     // SS gold
-        4 => new Color4(1f, 0.55f, 0.15f, 1f),     // S orange
-        3 => new Color4(0.80f, 0.45f, 1f, 1f),     // A purple
-        2 => new Color4(0.40f, 0.65f, 1f, 1f),     // B blue
-        _ => new Color4(0.75f, 0.75f, 0.75f, 1f),  // C / unknown grey
+        ExpeditionTargetKind.CurrencyRare => new Color4(1f, 0.82f, 0.15f, 1f),    // gold
+        ExpeditionTargetKind.Unique => new Color4(1f, 0.50f, 0.10f, 1f),          // unique orange
+        ExpeditionTargetKind.Runes => new Color4(0.75f, 0.50f, 1f, 1f),           // violet
+        ExpeditionTargetKind.Maps => new Color4(0.55f, 0.95f, 0.55f, 1f),         // green
+        ExpeditionTargetKind.Currency => new Color4(0.95f, 0.92f, 0.65f, 1f),     // pale gold
+        _ => new Color4(0.80f, 0.80f, 0.80f, 1f),                                  // generic grey
     };
 
-    /// <summary>Grand Expedition plan on the big map: placed chain (orange) from the detonator, the planned explosives
-    /// (numbered cyan discs + subtle blast circles) joined by a polyline from the chain start, the remnants labelled
-    /// with order · reward and propagated rune(s)/tier ([F] = rerolled/fixed, !dup = repeats an earlier rune), and
-    /// optional faint dots for the cached not-yet-covered markers. Circles are projected (isometric → ellipse-ish).</summary>
+    private static Color4 ExpDecisionColor(ExpeditionDecision d) => d switch
+    {
+        ExpeditionDecision.Ok => ColExpOk,
+        ExpeditionDecision.Change or ExpeditionDecision.Reroll => ColExpAct,
+        _ => ColExpIgnore,
+    };
+
+    /// <summary>Grand Expedition plan on the LARGE map (the only map the overlay projects onto): the full layer — see
+    /// <see cref="DrawExpeditionLayer"/>.</summary>
     private void DrawExpeditionPlan(ID2D1RenderTarget rt, RenderContext ctx, NumVec2 player, NumVec2 center, float scale)
     {
-        if (ctx.ExpeditionPlan is not { } ep) return;
-        NumVec2 P(NumVec2 g) => Project(g, player, center, scale);
-        var b = _bStyle!;
+        if (ctx.ExpeditionPlan is not { Phase: not ExpeditionPhase.Detonated } ep) return;
+        DrawExpeditionLayer(rt, ctx, ep, g => Project(g, player, center, scale), full: true);
+    }
 
-        if (ep.ShowMarkers)
+    /// <summary>Large map CLOSED: the minimal planner layer (faint route, next explosive + its blast circle, rare-currency
+    /// chests) projected onto the ground through the camera matrix — same projection/height as <see cref="DrawPathsWorld"/>.</summary>
+    private void DrawExpeditionGround(ID2D1RenderTarget rt, RenderContext ctx)
+    {
+        if (ctx.ExpeditionPlan is not { Phase: not ExpeditionPhase.Detonated, ShowOnGround: true } ep || ctx.CameraMatrix is not { } m) return;
+        float W = ctx.WindowWidth, H = ctx.WindowHeight;
+        var z = ctx.PlayerWorld?.Z ?? 0f;
+        NumVec2? P(NumVec2 g)
         {
-            b.Color = ColExpMarker;
-            foreach (var t in ep.Targets) rt.FillEllipse(new Ellipse(P(t), 1.6f, 1.6f), b);
+            float wx = g.X * GridConstants.GridToWorld, wy = g.Y * GridConstants.GridToWorld;
+            var cw = wx * m[3] + wy * m[7] + z * m[11] + m[15];
+            if (cw <= 0.0001f) return null;
+            var cxp = wx * m[0] + wy * m[4] + z * m[8] + m[12];
+            var cyp = wx * m[1] + wy * m[5] + z * m[9] + m[13];
+            return new NumVec2((cxp / cw / 2f + 0.5f) * W, (0.5f - cyp / cw / 2f) * H);
         }
+        DrawExpeditionLayer(rt, ctx, ep, P, full: false);
+    }
 
-        // blast circles (placed + planned)
-        void Circle(NumVec2 g, Color4 c)
+    /// <summary>The planner layer, by phase. Both views: faint thin route line (chain start → every remaining planned
+    /// explosive, no numbers/discs), the NEXT explosive highlighted (disc + ring + chain number) and blast circles on the
+    /// next <see cref="ExpeditionPlanView.NextCircles"/> points, rare-currency chests as a gold diamond (filled = covered
+    /// by the plan, outline = missed). <paramref name="full"/> (large map) adds: in Preparation the other chest types as
+    /// small type-coloured dots (no text) and every remnant's one-line decision tag; in Placement remnants shrink to small
+    /// decision-coloured dots. Full details under a tag only for the remnant nearest the player (within
+    /// <see cref="ExpeditionPlanView.DetailMaxDist"/>) or for all while the hold key is down. Chests/steps already inside a
+    /// placed blast are gone. Pure drawing (no planner work).</summary>
+    private void DrawExpeditionLayer(ID2D1RenderTarget rt, RenderContext ctx, ExpeditionPlanView ep, Func<NumVec2, NumVec2?> P, bool full)
+    {
+        var b = _bStyle!;
+        var prep = ep.Phase == ExpeditionPhase.Preparation;
+
+        // chests
+        if (ep.ShowChests)
+            foreach (var c in ep.Chests)
+            {
+                if (c.State == 2) continue;                                   // already inside a placed blast
+                var rare = c.Kind == ExpeditionTargetKind.CurrencyRare;
+                if (!rare && !(full && prep)) continue;
+                if (P(c.Grid) is not { } p) continue;
+                var col = ExpChestColor(c.Kind);
+                if (rare)
+                {
+                    b.Color = new Color4(0f, 0f, 0f, 0.7f);
+                    DrawIcon(rt, "Diamond", p, 8f, b, filled: true);
+                    b.Color = col;
+                    DrawIcon(rt, "Diamond", p, 6.5f, b, filled: c.State == 1);
+                }
+                else
+                {
+                    b.Color = WithAlpha(col, c.State == 1 ? 0.95f : 0.45f);
+                    rt.FillEllipse(new Ellipse(p, 2.6f, 2.6f), b);
+                }
+            }
+
+        // blast circles on the next N planned explosives
+        void Circle(NumVec2 g, Color4 c, float width)
         {
             b.Color = c;
             const int seg = 28;
@@ -879,75 +934,115 @@ public sealed class OverlayRenderer : IDisposable
             {
                 var a = i * MathF.Tau / seg;
                 var cur = P(g + new NumVec2(MathF.Cos(a) * ep.Radius, MathF.Sin(a) * ep.Radius));
-                rt.DrawLine(prev, cur, b, 1f);
+                if (prev is { } pp && cur is { } cc) rt.DrawLine(pp, cc, b, width);
                 prev = cur;
             }
         }
-        foreach (var p in ep.Placed) Circle(p, WithAlpha(ColExpPlaced, 0.25f));
-        foreach (var s in ep.Steps) Circle(s.Grid, ColExpRadius);
+        var nCircles = Math.Min(ep.NextCircles, ep.Steps.Count);
+        for (var i = nCircles - 1; i >= 0; i--)
+            Circle(ep.Steps[i].Grid, WithAlpha(ColExpPlan, i == 0 ? (prep ? 0.35f : 0.6f) : 0.22f), i == 0 ? 1.4f : 1f);
 
-        // placed chain: detonator → placed explosives
-        var det = P(ep.Detonator);
-        b.Color = ColExpPlaced;
-        var last = det;
-        foreach (var p in ep.Placed) { var sp = P(p); rt.DrawLine(last, sp, b, 1.6f); rt.FillEllipse(new Ellipse(sp, 4f, 4f), b); last = sp; }
-        _bText!.Color = ColText;
-        rt.DrawRectangle(new Vortice.RawRectF(det.X - 5f, det.Y - 5f, det.X + 5f, det.Y + 5f), _bText, 1.6f);
-
-        // planned chain
+        // faint route line
+        b.Color = WithAlpha(ColExpPlan, prep ? 0.22f : 0.38f);
         var from = P(ep.Start);
         foreach (var s in ep.Steps)
         {
             var sp = P(s.Grid);
-            b.Color = WithAlpha(ColExpPlan, 0.75f);
-            rt.DrawLine(from, sp, b, 2f);
+            if (from is { } f && sp is { } t) rt.DrawLine(f, t, b, 1.2f);
             from = sp;
         }
-        foreach (var s in ep.Steps)
+
+        // the next explosive
+        if (ep.Steps.Count > 0 && P(ep.Steps[0].Grid) is { } np)
         {
-            var sp = P(s.Grid);
-            b.Color = s.HitsRemnant ? ColExpPlan : WithAlpha(ColExpPlan, 0.7f);
-            rt.FillEllipse(new Ellipse(sp, 7.5f, 7.5f), b);
+            var a = prep ? 0.6f : 1f;
+            b.Color = new Color4(0f, 0f, 0f, 0.7f * a);
+            rt.FillEllipse(new Ellipse(np, 10.5f, 10.5f), b);
+            b.Color = WithAlpha(ColExpPlan, a);
+            rt.FillEllipse(new Ellipse(np, 8.5f, 8.5f), b);
+            rt.DrawEllipse(new Ellipse(np, 13.5f, 13.5f), b, 2f);
             b.Color = new Color4(0f, 0f, 0f, 1f);
-            var txt = s.Number.ToString(CultureInfo.InvariantCulture);
-            rt.DrawText(txt, _tfSmall!, new Rect(sp.X - (txt.Length > 1 ? 6f : 3f), sp.Y - 6.5f, sp.X + 10f, sp.Y + 7f), b, DrawTextOptions.Clip);
+            var txt = ep.Steps[0].Number.ToString(CultureInfo.InvariantCulture);
+            rt.DrawText(txt, _tfSmall!, new Rect(np.X - (txt.Length > 1 ? 6f : 3f), np.Y - 6.5f, np.X + 10f, np.Y + 7f), b, DrawTextOptions.Clip);
         }
 
-        // remnants
+        if (!full) return;
+
+        // remnants: one-line decision tag (Preparation) / small dot (Placement); details for the nearest or while held
+        ExpeditionRemnantView? nearest = null;
+        var nd = ep.DetailMaxDist;
         foreach (var r in ep.Remnants)
         {
-            var p = P(r.Grid);
-            var ring = r.Done ? WithAlpha(ColText, 0.35f) : r.Dropped ? new Color4(0.55f, 0.55f, 0.55f, 0.8f) : ExpTierColor(r.Tier);
-            b.Color = ring;
-            rt.DrawEllipse(new Ellipse(p, 12f, 12f), b, r.Fixed ? 3f : 2f);
-            var head = (r.Order > 0 ? $"{r.Order}. " : r.Done ? "done " : r.Dropped ? "skip " : "")
-                       + (r.Reward.Length > 0 ? r.Reward : "?") + (r.Fixed ? " [F]" : "");
-            _bText.Color = ColText;
-            rt.DrawText(head, _tf!, new Rect(p.X + 15f, p.Y - 16f, p.X + 380f, p.Y), _bText, DrawTextOptions.Clip);
-            if (r.Prop.Length > 0)
+            var d = NumVec2.Distance(r.Grid, ctx.PlayerGrid);
+            if (d <= nd) { nd = d; nearest = r; }
+        }
+        const float charW = 6.7f, lineH = 14f;
+        foreach (var r in ep.Remnants)
+        {
+            if (P(r.Grid) is not { } p) continue;
+            var col = r.Missed ? ColExpDup : ExpDecisionColor(r.Decision);   // red = high-value remnant off the route
+            var details = ctx.ExpeditionDetail || ReferenceEquals(r, nearest);
+            if (!prep && !details && !r.Missed)
             {
-                b.Color = r.Duplicate ? ColExpDup : ExpTierColor(r.Tier);
-                rt.DrawText("> " + r.Prop + (r.Duplicate ? " !dup" : ""), _tf!, new Rect(p.X + 15f, p.Y - 1f, p.X + 380f, p.Y + 15f), b, DrawTextOptions.Clip);
+                b.Color = new Color4(0f, 0f, 0f, 0.65f);
+                rt.FillEllipse(new Ellipse(p, 5.5f, 5.5f), b);
+                b.Color = col;
+                rt.FillEllipse(new Ellipse(p, 4f, 4f), b);
+                continue;
+            }
+            b.Color = col;
+            rt.DrawEllipse(new Ellipse(p, 9f, 9f), b, r.Missed ? 2.6f : r.Decision == ExpeditionDecision.Ignore ? 1.2f : 2f);
+
+            var nLines = details ? r.Details.Count : 0;
+            var maxLen = r.Tag.Length;
+            if (details) foreach (var l in r.Details) maxLen = Math.Max(maxLen, l.Length);
+            float x = p.X + 13f, y = p.Y - 8f;
+            rt.FillRectangle(new Vortice.RawRectF(x - 3f, y - 1f, x + maxLen * charW + 4f, y + 16f + nLines * lineH + 1f), _bPanel!);
+            rt.DrawText(r.Tag, _tf!, new Rect(x, y, x + 520f, y + 16f), b, DrawTextOptions.Clip);
+            if (!details) continue;
+            _bText!.Color = ColText;
+            var ly = y + 16f;
+            foreach (var l in r.Details)
+            {
+                var brush = l.Contains("!dup", StringComparison.Ordinal) ? b : _bText;
+                if (ReferenceEquals(brush, b)) b.Color = ColExpDup;
+                rt.DrawText(l, _tfSmall!, new Rect(x + 4f, ly, x + 520f, ly + lineH), brush, DrawTextOptions.Clip);
+                ly += lineH;
             }
         }
     }
 
-    /// <summary>Screen-space Grand Expedition panel (left side): totals line, range/radius line, then the remnants in
-    /// activation order (done / 1..n / skip) with reward + propagated rune(s). Drawn with the map open or closed.</summary>
+    /// <summary>Screen-space Grand Expedition panel (left side), compact by default: the top line (phase · explosives
+    /// used/total · next chain number · rare-currency chests covered) and below it only the remnants needing action
+    /// (⚠ choose / ↻ reroll, yellow) and, in red, any high-value remnant the plan misses ("⚠ fora da rota"). Clicking the header (or the "full list" feature) switches to the full list (range,
+    /// chest legend + counts, every remnant with details) — also served on the dashboard. Hidden once detonated.</summary>
     private void DrawExpeditionPanel(ID2D1RenderTarget rt, RenderContext ctx)
     {
-        if (ctx.ExpeditionPlan is not { ShowPanel: true } ep || ep.PanelLines.Count == 0) return;
-        const float w = 430f, pad = 6f, lineH = 15f;
+        if (ctx.ExpeditionPlan is not { ShowPanel: true, Phase: not ExpeditionPhase.Detonated } ep) return;
+        const float pad = 6f, lineH = 15f, charW = 7.2f;
+        var lines = ep.FullList ? ep.FullLines : ep.ActionLines;
+        var head = (ep.FullList ? "v " : "> ") + ep.Header;
+        var maxLen = head.Length;
+        foreach (var l in lines) maxLen = Math.Max(maxLen, l.Length);
+        var w = Math.Clamp(maxLen * charW + 2f * pad, 260f, ep.FullList ? 720f : 520f);
         float x = 10f, y = MathF.Round(ctx.WindowHeight * 0.28f);
-        var h = pad * 2f + lineH * ep.PanelLines.Count;
+        var h = pad * 2f + lineH * (1 + lines.Count);
         rt.FillRectangle(new Vortice.RawRectF(x, y, x + w, y + h), _bPanel!);
         var cy = y + pad;
-        for (var i = 0; i < ep.PanelLines.Count; i++)
+        _bStyle!.Color = ColExpPlan;
+        rt.DrawText(head, _tf!, new Rect(x + pad, cy, x + w - pad, cy + lineH), _bStyle, DrawTextOptions.Clip);
+        _legendRowRects.Add((new Vortice.RawRectF(x, y, x + w, cy + lineH), "exp-full"));
+        cy += lineH;
+        foreach (var line in lines)
         {
-            var line = ep.PanelLines[i];
-            var brush = _bText!;
-            if (i == 0) { _bStyle!.Color = ColExpPlan; brush = _bStyle; }
-            else if (line.Contains("!dup", StringComparison.Ordinal) || line.StartsWith("dup ", StringComparison.Ordinal)) { _bStyle!.Color = ColExpDup; brush = _bStyle; }
+            ID2D1SolidColorBrush brush = _bText!;
+            Color4? c = line.Contains("!dup", StringComparison.Ordinal) || line.StartsWith(RadarApp.ExpMissedPrefix, StringComparison.Ordinal) ? ColExpDup
+                : line.Contains('⚠') || line.Contains('↻') ? ColExpAct
+                : line.Contains('✔') ? ColExpOk
+                : line.StartsWith("– ", StringComparison.Ordinal) || line.StartsWith("baús fora", StringComparison.Ordinal) ? ColExpIgnore
+                : line.StartsWith("baús no plano", StringComparison.Ordinal) ? ExpChestColor(ExpeditionTargetKind.CurrencyRare)
+                : null;
+            if (c is { } cc) { _bStyle.Color = cc; brush = _bStyle; }
             rt.DrawText(line, _tf!, new Rect(x + pad, cy, x + w - pad, cy + lineH), brush, DrawTextOptions.Clip);
             cy += lineH;
         }
@@ -978,7 +1073,7 @@ public sealed class OverlayRenderer : IDisposable
             return;
         }
 
-        var list = monos.OrderByDescending(m => m.BestEx).Take(6).ToList();
+        var list = monos.OrderByDescending(m => m.BestEx).Take(RadarApp.MonoPanelMax).ToList();
 
         float h = pad * 2f + titleH;
         foreach (var m in list)
@@ -994,9 +1089,10 @@ public sealed class OverlayRenderer : IDisposable
         cy += titleH;
         foreach (var m in list)
         {
-            _bStyle!.Color = ColorFromU(m.Color);
+            _bStyle!.Color = ColorFromU(m.IdentColor);
+            rt.DrawEllipse(new Ellipse(new NumVec2(x + pad + 5f, cy + headH * 0.5f), 5f, 5f), _bStyle, 2.2f); // same ring as on the map
             var hdr = m.BestEx > 0 ? $"{m.BestEx:F0}ex · {m.AnchorName} {m.Holes}h" : $"{m.AnchorName} {m.Holes}h";
-            rt.DrawText(hdr, _tf!, new Rect(x + pad, cy, x + w - pad, cy + headH), _bStyle, DrawTextOptions.Clip);
+            rt.DrawText(hdr, _tf!, new Rect(x + pad + 14f, cy, x + w - pad, cy + headH), _bStyle, DrawTextOptions.Clip);
             cy += headH;
             var shown = 0;
             foreach (var r in m.Rewards)

@@ -613,7 +613,7 @@ public sealed class ApiServer : IDisposable
                 return new
                 {
                     id = f.Id, name = f.Name, group = f.Group, description = f.Description,
-                    enabled = f.Get(_settings), writable = f.ApiWritable,
+                    enabled = f.Get(_settings), writable = f.ApiWritable, action = f.IsAction, hold = f.IsHold,
                     binding = b is null ? null : new { vk = b.Vk, ctrl = b.Ctrl, alt = b.Alt, shift = b.Shift, label = FeatureToggles.ComboName(b) },
                 };
             }),
@@ -641,7 +641,7 @@ public sealed class ApiServer : IDisposable
             if (!TryBool(en, out var on)) return "enabled must be true/false";
             if (!f.ApiWritable) return $"{f.Name} can only be toggled from the keyboard (F8 or its bound hotkey)";
             f.Set(_settings, on);
-            changed = true;
+            changed |= !f.IsAction;   // an action fires on "true" and persists nothing
         }
         if (root.TryGetProperty("binding", out var bv))
         {
@@ -924,6 +924,28 @@ public sealed class ApiServer : IDisposable
             parsed.ExtraRadiusPct = Math.Clamp(parsed.ExtraRadiusPct, -90f, 500f);
             parsed.DefaultExplosives = Math.Clamp(parsed.DefaultExplosives, 0, 100);
             parsed.TierWeight = Math.Clamp(parsed.TierWeight, 0f, 5f);
+            parsed.MatchTolerance = Math.Clamp(parsed.MatchTolerance, 5f, 200f);
+            parsed.OverlapPenalty = Math.Clamp(parsed.OverlapPenalty, 0f, 20f);
+            static float F(float v, float lo, float hi, float def) => float.IsFinite(v) ? Math.Clamp(v, lo, hi) : def;
+            parsed.NextCircles = Math.Clamp(parsed.NextCircles, 0, 5);
+            parsed.DetailMaxDist = F(parsed.DetailMaxDist, 0f, 1000f, 80f);
+            parsed.ChangeMinGainPct = F(parsed.ChangeMinGainPct, 0f, 1000f, 15f);
+            parsed.RerollCostMultiple = F(parsed.RerollCostMultiple, 0f, 100f, 2f);
+            parsed.RerollAggressiveCostMultiple = F(parsed.RerollAggressiveCostMultiple, 0f, 1000f, 8f);
+            parsed.RerollMaxPerMap = Math.Clamp(parsed.RerollMaxPerMap, 0, 99);
+            parsed.RerollMaxPerMapAggressive = Math.Clamp(parsed.RerollMaxPerMapAggressive, 0, 99);
+            parsed.FallbackVerisiumEx = F(parsed.FallbackVerisiumEx, 0f, 100000f, 20f);
+            parsed.FallbackExPerDiv = F(parsed.FallbackExPerDiv, 1f, 100000f, 355f);
+            parsed.RemnantWeightPerDiv = F(parsed.RemnantWeightPerDiv, 0f, 1000f, 20f);
+            parsed.HighValueDiv = F(parsed.HighValueDiv, 0f, 1000f, 1f);
+            parsed.ReplanChestMinWeight = F(parsed.ReplanChestMinWeight, 0f, 1000f, 6f);
+            parsed.RerollMinHoles = Math.Clamp(parsed.RerollMinHoles, 0, 12);
+            parsed.RerollKeepTier = Math.Clamp(parsed.RerollKeepTier, 1, 6);
+            parsed.Weights ??= new ExpeditionTargetWeights();
+            var w = parsed.Weights;
+            static float W(float v) => float.IsFinite(v) ? Math.Clamp(v, 0f, 100f) : 1f;
+            w.CurrencyRare = W(w.CurrencyRare); w.Unique = W(w.Unique); w.Runes = W(w.Runes); w.Maps = W(w.Maps);
+            w.Currency = W(w.Currency); w.Generic = W(w.Generic); w.Marker = W(w.Marker); w.Relic = W(w.Relic);
             s = parsed;
             return true;
         }
@@ -1222,6 +1244,16 @@ public sealed class ApiServer : IDisposable
                 offered = (s.ExchangeOffered ?? Array.Empty<ExchangeRow>()).Select(r => new { ratio = r.Ratio, stock = r.Stock, cum = r.CumStock, rec = r.Recommended }),
                 wanted = (s.ExchangeWanted ?? Array.Empty<ExchangeRow>()).Select(r => new { ratio = r.Ratio, stock = r.Stock, cum = r.CumStock, rec = r.Recommended }),
             },
+            // Grand Expedition planner: phase + compact header + the FULL list (the overlay panel shows only the remnants
+            // needing action unless its full-list toggle is on). Null when not in a Grand Expedition area / disabled.
+            expeditionPlan = s.ExpeditionPlan is not { } ep ? null : new
+            {
+                phase = ExpeditionPlanView.PhaseName(ep.Phase), header = ep.Header, actions = ep.ActionLines, lines = ep.FullLines,
+                remnants = ep.Remnants.OrderBy(r => r.Order == 0 ? int.MaxValue : r.Order).Select(r => new
+                {
+                    order = r.Order, decision = r.Decision.ToString(), tag = r.Tag, details = r.Details, done = r.Done, missed = r.Missed,
+                }),
+            },
         };
     }
 
@@ -1328,7 +1360,9 @@ public sealed record RadarState(
     IReadOnlyList<ExchangeRow>? ExchangeOffered = null,
     IReadOnlyList<ExchangeRow>? ExchangeWanted = null,
     int ExchangeHaveQty = 0,
-    string ExchangeFillNote = "")
+    string ExchangeFillNote = "",
+    // Grand Expedition plan (phase, top line, remnant decisions, full list) — the dashboard's full-list card. Null = none.
+    ExpeditionPlanView? ExpeditionPlan = null)
 {
     public static readonly RadarState Empty =
         new(false, 0, 0, false, 0, System.Numerics.Vector2.Zero,

@@ -111,7 +111,8 @@ public readonly record struct MonolithReward(string Name, int Count, double Ex, 
 /// dashboard), value-sorted. Built at world rate in RadarApp; the renderer projects + draws.</summary>
 public sealed record MonolithMarker(
     NumVec2 Grid, int Holes, bool IsUnique, bool Collected, string AnchorName,
-    double BestEx, string BestName, uint Color, IReadOnlyList<MonolithReward> Rewards, bool BestTrade = false);
+    double BestEx, string BestName, uint Color, IReadOnlyList<MonolithReward> Rewards, bool BestTrade = false,
+    uint IdentColor = 0xFFFFFFFFu);
 
 /// <summary>An essence crystal (rare monster imprisoned in an essence monolith). <see cref="Grid"/> is the crystal's
 /// grid position; <see cref="Label"/> the compact essence list + value; <see cref="Color"/> the value tier
@@ -119,23 +120,75 @@ public sealed record MonolithMarker(
 public sealed record EssenceMarker(
     NumVec2 Grid, string Label, double TotalEx, uint Color, IReadOnlyList<NumVec2> RareGrids, IReadOnlyList<string> Essences);
 
-/// <summary>A Grand Expedition remnant as drawn by the planner: reward label ("6x Blacksmith's Whetstone"), propagated
-/// rune(s) + tier ("Opulent SS"), <see cref="Fixed"/> = rerolled by Liquid Verisium (reward locked), <see cref="Duplicate"/>
-/// = propagates a rune an earlier remnant in the chain already propagates, <see cref="Order"/> = 1-based activation order
-/// in the plan (0 = not in plan), <see cref="Dropped"/> = left out for budget, <see cref="Done"/> = inside a placed explosion.</summary>
-public sealed record ExpeditionRemnantView(
-    NumVec2 Grid, string Reward, string Prop, int Tier, bool Fixed, bool Duplicate, int Order, bool Dropped, bool Done);
+/// <summary>Grand Expedition planner phase (auto-detected in RadarApp): <see cref="Preparation"/> = nothing placed yet
+/// (reward choices / rerolls matter, route faded); <see cref="Placement"/> = ≥1 explosive placed, not detonated (route +
+/// next point; remnant tags shrink to dots); <see cref="Detonated"/> = the chain went off (everything planner-related hidden).</summary>
+public enum ExpeditionPhase { Preparation, Placement, Detonated }
 
-/// <summary>One planned explosive: 1-based number, grid position, newly covered targets, whether it activates a remnant.</summary>
-public readonly record struct ExpeditionStepView(int Number, NumVec2 Grid, int Targets, bool HitsRemnant);
+/// <summary>What to do at a remnant: <see cref="Ok"/> (✔ the recommended reward is already the current one, or it's fixed),
+/// <see cref="Change"/> (⚠ pick a better reward), <see cref="Reroll"/> (↻ Liquid Verisium worth it), <see cref="Ignore"/>
+/// (not in the plan — nothing to decide).</summary>
+public enum ExpeditionDecision { Ok, Change, Reroll, Ignore }
+
+/// <summary>A Grand Expedition remnant as drawn by the planner. <see cref="Tag"/> = the one-line decision
+/// ("#3 ✔ Opulent → Exalted x3", "#3 ⚠ escolher: Divine x2", "#3 ↻ reroll"); <see cref="Details"/> = the full lines
+/// (current / best reward + value, runes + tier, propagation, fixed / dup) shown only for the remnant nearest the player
+/// or while the detail hold key is down. <see cref="Order"/> = 1-based activation order over the whole chain (0 = not in
+/// plan); <see cref="Done"/> = already inside a placed explosion; <see cref="Missed"/> = a HIGH-VALUE remnant (best reward ≥
+/// <c>HighValueDiv</c>) the plan does NOT cover — drawn red with its tag ("⚠ fora da rota: Divine x2 (5,2 div)") in every phase.</summary>
+public sealed record ExpeditionRemnantView(
+    NumVec2 Grid, int Order, ExpeditionDecision Decision, string Tag, IReadOnlyList<string> Details, bool Done, bool Missed = false);
+
+/// <summary>One planned explosive still to place: its chain number (counting already-placed explosives, so it matches
+/// the game's own count) and grid position.</summary>
+public readonly record struct ExpeditionStepView(int Number, NumVec2 Grid);
+
+/// <summary>Grand Expedition unearth-target kind. Chest kinds come from the chest marker's MinimapIcons.dat id
+/// (RewardChestCurrencyRare, RewardChestUnique, …; ✓ live 2026-12-19); an ordinary marker has no icon row.</summary>
+public enum ExpeditionTargetKind { Marker, Relic, CurrencyRare, Unique, Maps, Runes, Currency, Generic }
+
+public static class ExpeditionTargetKindExt
+{
+    public static bool IsChest(this ExpeditionTargetKind k) => k is not (ExpeditionTargetKind.Marker or ExpeditionTargetKind.Relic);
+
+    public static string Label(this ExpeditionTargetKind k) => k switch
+    {
+        ExpeditionTargetKind.CurrencyRare => "Currency (rare)",
+        ExpeditionTargetKind.Unique => "Unique",
+        ExpeditionTargetKind.Maps => "Maps",
+        ExpeditionTargetKind.Runes => "Runes",
+        ExpeditionTargetKind.Currency => "Currency",
+        ExpeditionTargetKind.Generic => "Chest",
+        ExpeditionTargetKind.Relic => "Relic",
+        _ => "Marker",
+    };
+}
+
+/// <summary>A reward chest as drawn by the planner. <see cref="State"/>: 0 = not covered by the plan, 1 = covered by a
+/// planned explosive, 2 = already inside a placed explosion.</summary>
+public readonly record struct ExpeditionChestView(NumVec2 Grid, ExpeditionTargetKind Kind, int State);
 
 /// <summary>The planner bundle for the renderer (world-space, grid). <see cref="Start"/> is the chain origin (last placed
-/// explosive, or the detonator); <see cref="Placed"/> the placed explosives in chain order; <see cref="Targets"/> the cached
-/// still-uncovered markers/relics (drawn subtly when <see cref="ShowMarkers"/>); <see cref="PanelLines"/> the text panel.</summary>
+/// explosive, or the detonator); <see cref="Steps"/> the planned explosives still to place (Steps[0] = the NEXT one);
+/// <see cref="Chests"/> the reward chests by type (drawn when <see cref="ShowChests"/>; ordinary markers are never drawn).
+/// Panel: <see cref="Header"/> (top line), <see cref="ActionLines"/> (remnants needing action, compact view) and
+/// <see cref="FullLines"/> (full list — overlay when <see cref="FullList"/>, always on the dashboard).
+/// <see cref="NextCircles"/> = how many of the next steps get a blast circle; <see cref="DetailMaxDist"/> = grid distance
+/// within which the nearest remnant shows its details; <see cref="ShowOnGround"/> = minimal layer (route, next point,
+/// rare chests) on the ground when the large map is closed.</summary>
 public sealed record ExpeditionPlanView(
-    NumVec2 Detonator, NumVec2 Start, IReadOnlyList<NumVec2> Placed, IReadOnlyList<ExpeditionStepView> Steps,
-    IReadOnlyList<ExpeditionRemnantView> Remnants, IReadOnlyList<NumVec2> Targets, float Radius,
-    IReadOnlyList<string> PanelLines, bool ShowMarkers, bool ShowPanel);
+    ExpeditionPhase Phase, NumVec2 Detonator, NumVec2 Start, IReadOnlyList<ExpeditionStepView> Steps,
+    IReadOnlyList<ExpeditionRemnantView> Remnants, IReadOnlyList<ExpeditionChestView> Chests, float Radius,
+    string Header, IReadOnlyList<string> ActionLines, IReadOnlyList<string> FullLines,
+    bool ShowPanel, bool FullList, bool ShowChests, bool ShowOnGround, int NextCircles, float DetailMaxDist)
+{
+    public static string PhaseName(ExpeditionPhase p) => p switch
+    {
+        ExpeditionPhase.Preparation => "Preparação",
+        ExpeditionPhase.Placement => "Colocação",
+        _ => "Detonado",
+    };
+}
 
 /// <summary>What the PoE2 renderer needs each frame. Built fresh by <see cref="RadarApp"/>.</summary>
 public sealed record RenderContext(
@@ -269,6 +322,8 @@ public sealed record RenderContext(
     IReadOnlyList<EssenceMarker>? Essences = null,
     // Grand Expedition route plan (planned explosives, radius circles, remnant labels + order panel). Null → none.
     ExpeditionPlanView? ExpeditionPlan = null,
+    // The planner's "details" hold key is down → every remnant shows its full details (not just the nearest one).
+    bool ExpeditionDetail = false,
     // ── Currency Exchange (Kalguur market) order-book depth panel (screen-space, top-right). Only populated
     //    when the exchange panel is open; Offered/Wanted are the aggregated ladders, Summary the one-line
     //    best-ratio/spread header. Mirrors the RuneLabels/Monoliths render-input pattern. ──

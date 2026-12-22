@@ -84,6 +84,7 @@ clearly gated — a personal QoL tool, not a headless bot.
   getter/setter): drives the dashboard Hotkeys tab, `GET/POST /api/features` and the user toggle hotkeys
   (`RadarSettings.ToggleHotkeys`, polled in `RadarApp.HandleToggleHotkeys`). **Register every new bool
   setting there** (or add it to `NotFeatures` if it's a one-shot/debug flag); unregistered ones are logged at startup.
+  One-shot actions (e.g. `expeditionPlanner.replan`) register with `IsAction: true` — bindable like a toggle, fire `Set(true)`.
 - `Input/SendInputNative.cs` — scancode `SendInput` for auto-flask.
 - `Diagnostics/RadarLog.cs` — tees Console.Out/Error into `logs\radar-<session>.log` (timestamp + thread
   tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes/snapshots/zip export behind
@@ -168,7 +169,32 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   propagate hole indices, `+0x5C` byte fixed (Liquid Verisium reroll), `+0x60` unaligned ptr → Expedition2Recipes row
   (`+0x00` UTF-16 id, `+0x08` {u64 count, ptr} of 16-byte rune FKs, `+0x3C` reward count) — all in `Poe2Live.ReadMonolith`.
   Explosives-left = text under the UI element NAMED `expedition_hud_display` (UiElement `+0x98` = name wstring).
-  Planner = `Game/ExpeditionPlanner.cs` (pure logic) + `RadarApp.UpdateExpeditionPlanner` (feature `expeditionPlanner.enabled`).
+  Chests (✓ live 2026-12-19): every chest is an `ExpeditionMarker`; MinimapIcon `+0x20` → MinimapIcons.dat row, row `+0x00` →
+  UTF-16 id (`RewardChestCurrencyRare/Unique/Maps/Runes/Currency/Generic`; ordinary markers have row 0) — `Poe2Live.ReadMinimapIconId`.
+  Planner v2 = `Game/ExpeditionPlanner.cs` (pure logic: weighted targets, overlap penalty, bounded local search, terrain via a
+  `Func<int,int,bool>` walkability predicate — walkable placement + fuse path ≤ range) + `RadarApp.UpdateExpeditionPlanner`
+  (feature `expeditionPlanner.enabled`). Objective (v2.2) = Σ remnant value + Σ chest/marker weight: remnant value = best
+  offered reward in div × `RemnantWeightPerDiv` (20) + rune tier + 1; ≥ `HighValueDiv` (1 div) = PRIORITY (dropped for budget
+  only when nothing cheaper can go; cheap remnants are traded for chests only if the alternative is worth more); an
+  uncovered high-value remnant is shown red "⚠ fora da rota: …" (panel top + map). Replans log WHICH input component changed
+  (remnants/recipes/fixed/propagate/values/chests/markers/detonator/range/budget/settings/terrain). First plan waits for
+  settled inputs (≥1.5 s, terrain loaded or 4 s, same state twice); Preparation re-plans on any change but recipes, debounced
+  (2 checks); Placement is FROZEN — only deviation / chain illegal / explosive removed (2 missed checks) / NEW remnant / NEW
+  chest of weight ≥ `ReplanChestMinWeight` / area change / the `expeditionPlanner.replan` ACTION (`Feature.IsAction`).
+  Targets are never dropped before detonation; remnants keep their last good read. Rerolls (EV rule): ↻ when best reward <
+  `RerollCostMultiple` (2) × Liquid Verisium price (live, else 20 ex), no S/SS, ≥5 holes; soft cap 4/map; map mod "Remnants
+  have at least N Rune slots" (UI text, wording unverified — logged as `[expedition] map mods:`) → aggressive (×8, no cap).
+  Unverified: blasts through walls
+  (assumed yes, `ExpeditionPlanner.BlastIgnoresWalls`), fuse bend rules (modelled as walkable path length ≤ range).
+  UX (v2.1): phases Preparation (0 placed) / Placement / Detonated (latched: first explosive of a ≥2 chain vanished; the
+  detonator StateMachine `+0x10` word is NOT a detonation signal — live it flips 0→1 on each placement and back ~2 s later; logged only;
+  replan action un-latches; `HideAfterDetonation`). Large map: faint route, only the NEXT explosive highlighted (+ blast
+  circles on the next `NextCircles`), chests = type-coloured dots (rare currency = gold diamond), one decision tag per
+  remnant (`RadarApp.ExpReadRemnant`: ✔ ok/fixed, ⚠ choose best-priced offer, ↻ reroll heuristic, grey = not in plan);
+  details only for the nearest remnant or while the `expeditionPlanner.detailHold` HOLD feature (`Feature.IsHold`) is
+  down. Map closed: `ShowOnGround` minimal layer (route, next point, rare chests) via the camera matrix — the overlay
+  never draws on the corner minimap. Panel = top line + remnants needing action; header click / `panelFullList` = full
+  list (also `/state.expeditionPlan` + dashboard "Grand Expedition" card).
 - **Still TBD:** camera world→screen matrix (for world-space nameplates). (Area Name is solved — see
   AreaInfo `+0x08` above.)
 

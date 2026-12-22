@@ -173,7 +173,15 @@ internal static class ExpeditionProbe
             rem.Add(new ExpeditionPlanner.Remnant(id, Hooks.EntityGrid(reader, ent), pr,
                 pr.Select(i => i >= 0 ? ExpeditionPlanner.RuneTier(cat.RuneName(i)) : 0).ToList(), m.HoleCount));
         }
-        var targets = markers.Select(e => new ExpeditionPlanner.Target(e.id, Hooks.EntityGrid(reader, e.ent), 1f))
+        // chest markers by MinimapIcons.dat id (MinimapIcon +0x20 → row → UTF-16), weighted like the overlay's defaults
+        static float ChestWeight(string icon) => icon switch
+        {
+            "RewardChestCurrencyRare" => 10f, "RewardChestUnique" => 6f, "RewardChestRunes" => 4f, "RewardChestMaps" => 4f,
+            "RewardChestCurrency" => 2f, _ when icon.StartsWith("RewardChest", StringComparison.Ordinal) => 1.5f, _ => 1f,
+        };
+        var icons = markers.Select(e => live.ReadMinimapIconId(e.ent)).ToList();
+        foreach (var g in icons.Where(i => i.Length > 0).GroupBy(i => i)) Console.WriteLine($"  chest icon {g.Key} x{g.Count()}");
+        var targets = markers.Select((e, i) => new ExpeditionPlanner.Target(e.id, Hooks.EntityGrid(reader, e.ent), ChestWeight(icons[i])))
             .Concat(relics.Select(e => new ExpeditionPlanner.Target(e.id, Hooks.EntityGrid(reader, e.ent), 2f))).ToList();
         var budget = left >= 0 ? left : Math.Max(0, 15 - placed.Count);
         float range = 107f * 1.44f, radius = 33f;   // this test map: +44% placement range
@@ -183,6 +191,7 @@ internal static class ExpeditionProbe
         Console.WriteLine($"================ PLAN (range {range:F0}, radius {radius:F0}, budget {budget}) in {sw.Elapsed.TotalMilliseconds:F1} ms");
         Console.WriteLine($"  start=({plan.Start.X:F0},{plan.Start.Y:F0}) used={plan.Used} left={plan.Left} targets +{plan.TargetsCovered} (already {plan.TargetsAlready}) / {plan.TargetsTotal}");
         Console.WriteLine($"  already covered: [{string.Join(",", plan.AlreadyCovered)}]  order: [{string.Join(",", plan.Order)}]  dropped: [{string.Join(",", plan.Dropped)}]");
+        Console.WriteLine($"  weighted value +{plan.WeightCovered:F1}  improve moves {plan.ImproveMoves}  (no terrain in the probe)");
         foreach (var (id, ru) in plan.DuplicateProps) Console.WriteLine($"  ⚠ duplicate propagation: #{id} repeats {cat.RuneName(ru)}");
         var prev = plan.Start;
         foreach (var s in plan.Steps)

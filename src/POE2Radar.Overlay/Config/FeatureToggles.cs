@@ -16,12 +16,23 @@ public static class FeatureToggles
 {
     /// <summary>One toggleable feature. <see cref="Id"/> is the camelCase JSON path in radar_settings.json
     /// (e.g. <c>groundItems.enabled</c>). <see cref="ApiWritable"/> = false ⇒ the dashboard/API can read it but
-    /// not change it (auto-flask: armed only from a local key, per the automation rules).</summary>
+    /// not change it (auto-flask: armed only from a local key, per the automation rules). <see cref="IsAction"/> = a
+    /// one-shot ACTION rather than an on/off flag (Get is always false; its hotkey / an API "enabled: true" fires
+    /// <c>Set(true)</c>, nothing is persisted, the toast shows just the name) — e.g. "Expedition planner: replan now".
+    /// <see cref="IsHold"/> = a momentary HOLD key: <c>Set(pressed)</c> every hotkey poll (no toast, nothing persisted,
+    /// released when PoE2 loses focus) — e.g. "Expedition planner: hold for details". Hold features are keyboard-only.</summary>
     public sealed record Feature(string Id, string Name, string Group, Func<RadarSettings, bool> Get,
-                                 Action<RadarSettings, bool> Set, string Description = "", bool ApiWritable = true);
+                                 Action<RadarSettings, bool> Set, string Description = "", bool ApiWritable = true,
+                                 bool IsAction = false, bool IsHold = false);
 
     /// <summary>Feature id of the auto-flask master switch (toggled through RadarApp so the live state follows).</summary>
     public const string AutoFlaskId = "autoFlaskEnabled";
+
+    /// <summary>Feature id of the Grand Expedition "replan now" action (<see cref="Feature.IsAction"/>).</summary>
+    public const string ExpeditionReplanId = "expeditionPlanner.replan";
+
+    /// <summary>Feature id of the Grand Expedition "hold for remnant details" key (<see cref="Feature.IsHold"/>).</summary>
+    public const string ExpeditionDetailId = "expeditionPlanner.detailHold";
 
     public static readonly IReadOnlyList<Feature> All = new Feature[]
     {
@@ -76,9 +87,24 @@ public static class FeatureToggles
         new("expeditionPlanner.enabled", "Expedition planner", "Expeditions", s => s.ExpeditionPlanner.Enabled, (s, v) => s.ExpeditionPlanner.Enabled = v,
             "Grand Expedition explosive-chain plan on the map (remnant order by rune tier + marker coverage)"),
         new("expeditionPlanner.showPanel", "Expedition planner panel", "Expeditions", s => s.ExpeditionPlanner.ShowPanel, (s, v) => s.ExpeditionPlanner.ShowPanel = v),
-        new("expeditionPlanner.showMarkers", "Expedition planner marker dots", "Expeditions", s => s.ExpeditionPlanner.ShowMarkers, (s, v) => s.ExpeditionPlanner.ShowMarkers = v),
         new("expeditionPlanner.autoMapMods", "Expedition planner: read map mods", "Expeditions", s => s.ExpeditionPlanner.AutoMapMods, (s, v) => s.ExpeditionPlanner.AutoMapMods = v,
             "Parse '% increased Explosive Placement Range / Radius' from the map-mod UI"),
+        new("expeditionPlanner.showChests", "Expedition planner: chests by type", "Expeditions", s => s.ExpeditionPlanner.ShowChests, (s, v) => s.ExpeditionPlanner.ShowChests = v,
+            "Reward chests as type-coloured dots on the map (rare currency = bigger icon; legend in the full panel)"),
+        new("expeditionPlanner.panelFullList", "Expedition planner: full list", "Expeditions", s => s.ExpeditionPlanner.PanelFullList, (s, v) => s.ExpeditionPlanner.PanelFullList = v,
+            "Overlay panel shows the full plan list (off = top line + remnants needing action; also toggled by clicking the panel header)"),
+        new("expeditionPlanner.showOnGround", "Expedition planner: ground guide", "Expeditions", s => s.ExpeditionPlanner.ShowOnGround, (s, v) => s.ExpeditionPlanner.ShowOnGround = v,
+            "Large map closed: faint route line, next explosive and rare-currency chests drawn on the ground"),
+        new("expeditionPlanner.hideAfterDetonation", "Expedition planner: hide after detonation", "Expeditions", s => s.ExpeditionPlanner.HideAfterDetonation, (s, v) => s.ExpeditionPlanner.HideAfterDetonation = v,
+            "Auto-detected 'detonated' phase hides everything planner-related (the replan action un-latches it)"),
+        new("expeditionPlanner.freezeRoute", "Expedition planner: freeze route", "Expeditions", s => s.ExpeditionPlanner.FreezeRoute, (s, v) => s.ExpeditionPlanner.FreezeRoute = v,
+            "Keep the plan stable while placing explosives; re-plan only on a deviation, a material change or on request"),
+        new("expeditionPlanner.useTerrain", "Expedition planner: terrain rules", "Expeditions", s => s.ExpeditionPlanner.UseTerrain, (s, v) => s.ExpeditionPlanner.UseTerrain = v,
+            "Explosives on walkable cells only; a fuse needs a walkable path within range"),
+        new(ExpeditionReplanId, "Expedition planner: replan now", "Expeditions", _ => false, (_, v) => { if (v) ExpeditionPlannerSettings.RequestReplan(); },
+            "Action: drop the frozen plan and re-plan (placed explosives stay as the fixed prefix)", IsAction: true),
+        new(ExpeditionDetailId, "Expedition planner: hold for details", "Expeditions", _ => ExpeditionPlannerSettings.DetailHeld, (_, v) => ExpeditionPlannerSettings.DetailHeld = v,
+            "Hold: every remnant shows its full details (runes, propagation, tier, values) instead of only the nearest one", ApiWritable: false, IsHold: true),
         new("atlasShowRumours", "Island rumours", "Expeditions", s => s.AtlasShowRumours, (s, v) => s.AtlasShowRumours = v),
         new("atlasShowBoatLinks", "Boat → islands", "Expeditions", s => s.AtlasShowBoatLinks, (s, v) => s.AtlasShowBoatLinks = v),
 
