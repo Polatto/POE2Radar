@@ -3,8 +3,8 @@ import { store, get, post } from '../store.js';
 import { QUICK, rowOf } from '../settings.js';
 import { toggle, live, onLeave } from '../controls.js';
 
-// Same order as OverlayRenderer.PathPalette: the swatch matches the line drawn in the game.
-const ROUTE = ['#33e666', '#ff8c1a', '#4db3ff', '#ff4db3', '#f2e633', '#9966ff', '#33ffd9', '#ff6666'];
+// Same order as Skin.Routes in OverlayPen.cs: the swatch matches the line drawn in the game.
+const ROUTE = ['#86bed8', '#e0b15a', '#83c995', '#e89ac0', '#f3ea7a', '#b3a1ee', '#6fd3c4', '#ee8476'];
 
 export default function home() {
   const zone = h('div', {}), plan = h('div', {}), monos = h('div', {}), notes = h('div', {});

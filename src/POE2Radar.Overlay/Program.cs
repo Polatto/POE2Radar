@@ -25,6 +25,8 @@ if (pidIndex >= 0 && (pidIndex + 1 == args.Length || !int.TryParse(args[pidIndex
 
 // Opening the exe twice brings the running panel to the front. (--pid = deliberate second instance.)
 EventWaitHandle? showSignal = null;
+Thread? showThread = null;
+var stopSignal = false;
 if (pidIndex < 0)
 {
     try
@@ -45,7 +47,10 @@ if (panel != null)
     panel.QuitRequested += () => { quit.Set(); app?.RequestShutdown(); };
     panel.ElevateRequested += () => { elevate = true; quit.Set(); };
     if (showSignal != null)
-        new Thread(() => { while (true) { showSignal.WaitOne(); panel.Show(); } }) { IsBackground = true, Name = "POE2Radar.ShowSignal" }.Start();
+    {
+        showThread = new Thread(() => { while (showSignal.WaitOne() && !Volatile.Read(ref stopSignal)) panel.Show(); }) { IsBackground = true, Name = "POE2Radar.ShowSignal" };
+        showThread.Start();
+    }
 }
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.Set(); app?.RequestShutdown(); };
 
@@ -94,7 +99,11 @@ if (process is null || reader is null)
 {
     if (elevate)
     {
-        showSignal?.Dispose();   // let the elevated copy become the first instance
+        // Let the elevated copy become the first instance. The event only goes away once nobody waits on it, so its thread ends first.
+        Volatile.Write(ref stopSignal, true);
+        showSignal?.Set();
+        showThread?.Join(1000);
+        showSignal?.Dispose();
         try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" })?.Dispose(); }
         catch (Win32Exception ex) { Console.Error.WriteLine($"Elevation cancelled: {ex.Message}"); }
     }

@@ -76,6 +76,7 @@ public sealed class PanelWindow : IDisposable
     /// <summary>Bring the panel to the front (F12, tray, second launch).</summary>
     public void Show() => Post(() =>
     {
+        if (!Available) { if (_url != null) OpenInBrowser(_url); return; }
         if (_controller != null) _controller.IsVisible = true;
         ShowWindow(_hwnd, IsIconic(_hwnd) ? SW_RESTORE : OverlayNative.SW_SHOW);
         // The game owns the foreground, so Windows may refuse SetForegroundWindow. A topmost flip raises the
@@ -163,6 +164,7 @@ public sealed class PanelWindow : IDisposable
             Available = false;
             OverlayNative.ShowWindow(_hwnd, OverlayNative.SW_HIDE);
             if (_url != null) OpenInBrowser(_url);
+            else MessageBoxW(0, "O painel precisa do WebView2 Runtime, da Microsoft, e não achei ele neste computador.\n\nO radar continua aberto, esperando o jogo. Dentro do jogo, F12 abre o painel no navegador.", Title, 0x40);
             return;
         }
         _controller.DefaultBackgroundColor = Background;   // no white flash while loading
@@ -313,6 +315,7 @@ public sealed class PanelWindow : IDisposable
     [DllImport("user32.dll")] private static extern int GetMessageW(out OverlayNative.MSG msg, nint hwnd, uint min, uint max);
     [DllImport("user32.dll")] private static extern bool PostMessageW(nint hwnd, uint msg, nuint wParam, nint lParam);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint hwnd, int cmd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int MessageBoxW(nint owner, string text, string caption, uint type);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out OverlayNative.RECT r);

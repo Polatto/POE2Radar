@@ -1,0 +1,35 @@
+# Changelog
+
+What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
+
+## 0.23.0 (2026-12-23)
+
+### Added
+
+- **Control panel in its own window.** It opens with the radar, waits for the game and has a search for every setting. F12 or the tray icon brings it back. The old dashboard is still at `http://localhost:7777/classic`.
+- **Ritual guide.** With the Favours window open, it suggests what to click next: take an item, defer it, reroll or give the tribute to the king. It reads the exact cost of each item from the game. Turn it off under *Preços*, *Guia do Ritual*.
+- **Temple guide.** With the Temple Console open, it points at the next card or Medallion and the cell it goes on, and explains why. Pick a goal under *Templo*: Currency Farm, Atziri Farm or Leveling.
+- **The game's own map icons.** The radar now draws the 848 icons that Path of Exile 2 uses. Each rule can keep its icon, pick another one or go back to a drawn shape.
+- **Prices in chaos.** Choose Exalted and Divine, Chaos and Divine, or a single currency. F11 switches between them in the game.
+
+### Changed
+
+- Everything drawn over the game has a new look, with curved routes, and it scales with the height of the game window.
+- The panel and most of the text over the game are now in Portuguese. Game terms stay in English.
+- *Nearest only* in the Atlas draws one route for each map you track. Before, it drew a single route for all of them.
+- In the Ritual window, pointing at an item hides the prices of the others, so they no longer cover the game's tooltip.
+- The Vaal Ruins with the Temple Console no longer start a route to the waygate on their own. F6 still does it.
+- The radar has no console window any more. Run it with `--console` to see the live log.
+
+### Removed
+
+- **Auto-flask.** Pressing keys in the game was too risky. The radar no longer sends any key or click to Path of Exile 2, and F8 does nothing now.
+
+### Fixed
+
+- Ritual prices count the whole stack. Before, a stack of 5 showed the price of 1.
+- Websites open in your browser can no longer change the radar's settings.
+
+## 0.22.0 and earlier
+
+These versions have no written notes. The commits of each one are linked on the [Releases](https://github.com/Polatto/POE2Radar/releases) page, and the *About this fork* section of the [README](README.md) lists the main features.

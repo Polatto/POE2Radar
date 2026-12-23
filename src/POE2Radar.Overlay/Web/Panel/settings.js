@@ -193,7 +193,7 @@ export const PAGES = [
       ] },
       { title: 'Telas de recompensa', rows: [
         { path: 'groundItems.showRitual', name: 'Preço no Ritual' },
-        { path: 'groundItems.ritualGuide', name: 'Guia do Ritual', help: 'Uma seta mostra o que clicar agora: pegar, adiar, rerolar ou mandar o tributo pro rei.' },
+        { path: 'groundItems.ritualGuide', name: 'Guia do Ritual', help: 'Sugere, com uma seta, o próximo clique: pegar, adiar, rerolar ou mandar o tributo pro rei.' },
         { path: 'groundItems.showRuneforge', name: 'Preço no Runeforge' },
       ] },
       { title: 'Currency Exchange', rows: [

@@ -7,11 +7,16 @@ namespace POE2Radar.Overlay;
 /// (<see cref="ArrowDown"/>: it sits above a button; otherwise on the corner of an item, pointing into it).</summary>
 public sealed record RitualGuideView(IReadOnlyList<TempleLine> Lines, float ArrowX, float ArrowY, bool ArrowDown, (float X, float Y, float W, float H) Window);
 
-/// <summary>Turns the Favours window and its plan into one next step: a title, why, and what comes after.</summary>
+/// <summary>Turns the Favours window and its plan into one suggested next step (the title says it is a suggestion): a title, why, and what comes after.</summary>
 internal static class RitualGuide
 {
     private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
     private static string N(int n) => n.ToString("N0", Pt);
+
+    /// <summary>False when the tribute, or the cost of something worth stopping for, was not read (a patch moved the fields): with half a
+    /// reading the plan would say to reroll over the best item, so there is no guide at all.</summary>
+    public static bool Readable(Poe2Live.RitualView v, IReadOnlyList<double?> values)
+        => v.Tribute >= 0 && !v.Rewards.Where((r, k) => !r.Deferred && r.Cost == 0 && r.FullCost == 0 && values[k] >= RitualPlanner.Worth).Any();
 
     /// <param name="names">Name shown for each reward.</param>
     /// <param name="values">Value of each stack in divine; null = no price.</param>
@@ -30,23 +35,23 @@ internal static class RitualGuide
         switch (step.Act)
         {
             case RitualAct.Take:
-                Say(TempleTone.Title, $"Pega: {names[step.Offer]}");
+                Say(TempleTone.Title, $"Sugestão: pega {names[step.Offer]}");
                 Say(TempleTone.Text, $"{Worth(step.Offer)} e custa {N(cost)} de tributo.");
                 break;
             case RitualAct.Defer:
-                Say(TempleTone.Title, $"Adia: {names[step.Offer]}");
+                Say(TempleTone.Title, $"Sugestão: adia {names[step.Offer]}");
                 Say(TempleTone.Text, $"{Worth(step.Offer)} e custa {N(cost)}. Adiar sai por {(v.Deferring ? "" : "uns ")}{N(v.Deferring ? v.Rewards[step.Offer].Cost : (int)Math.Ceiling(cost * fee))}.");
                 break;
             case RitualAct.Spend:
-                Say(TempleTone.Title, $"Pega: {names[step.Offer]}");
+                Say(TempleTone.Title, $"Sugestão: pega {names[step.Offer]}");
                 Say(TempleTone.Text, king ? $"{Worth(step.Offer)} por {N(cost)} de tributo: rende mais que o rei." : $"{Worth(step.Offer)} por {N(cost)}. Neste mapa o rei não recebe tributo.");
                 break;
             case RitualAct.Reroll:
-                Say(TempleTone.Title, v.Rerolls < 0 ? "Rerola, se ainda der" : "Rerola");
-                Say(TempleTone.Text, v.Tribute < 0 ? "Nada de 1 divine ou mais aqui. Não li o tributo: o reroll custa 1.000." : $"Nada de 1 divine ou mais para pegar. Custa 1.000 e sobram {N(step.Left)}.");
+                Say(TempleTone.Title, v.Rerolls < 0 ? "Sugestão: rerola, se ainda der" : "Sugestão: rerola");
+                Say(TempleTone.Text, $"Nada de 1 divine ou mais para pegar. Custa 1.000 e sobram {N(step.Left)}.");
                 break;
             case RitualAct.King:
-                Say(TempleTone.Title, "Manda o tributo pro rei");
+                Say(TempleTone.Title, "Sugestão: manda o tributo pro rei");
                 Say(TempleTone.Text, (v.Rerolls == 0 ? "Acabaram os rerolls" : $"O reroll custa 1.000, e você tem {N(v.Tribute)}") + ". O que sobra se perde ao sair do mapa.");
                 break;
             default:

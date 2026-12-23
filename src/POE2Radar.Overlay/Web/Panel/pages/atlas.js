@@ -7,6 +7,8 @@ const COLOR = { Boss: '#e0533a', Mechanic: '#3ca0ff', Influence: '#a06cff', Hidd
 const TYPE = { Mechanic: 'Mecânica', Influence: 'Influência', Hidden: 'Oculto', Tower: 'Torre', Temple: 'Templo', Map: 'Mapa', Type: 'Tipo', Island: 'Ilha' };
 const ofContent = t => /not shown|\[dnt\]/i.test(t) ? 'Hidden' : /boss/i.test(t) ? 'Boss' : /influence/i.test(t) ? 'Influence' : 'Mechanic';
 const ofMap = t => /citadel/i.test(t) ? 'Citadel' : /tower/i.test(t) ? 'Tower' : /temple/i.test(t) ? 'Temple' : /vaal/i.test(t) ? 'Vaal' : 'Map';
+/** A rule whose map isn't on the Atlas now keeps the colour it was saved with. */
+const colorOf = r => r.color || COLOR[r.cat] || '#3ca0ff';
 const ACTIONS = [['track', 'Destacar', 'ring', 'Circula no Atlas'], ['nav', 'Rota', 'route', 'Traça a rota até ele'], ['arrow', 'Seta', 'arrow', 'Aponta quando está fora da tela']];
 const PRESETS = [
   ['Citadels', r => r.cat === 'Citadel' || /citadel/i.test(r.tag), ['track', 'nav', 'arrow']], ['Deadly Boss', r => /deadly/i.test(r.tag), ['track', 'nav']],
@@ -28,19 +30,19 @@ export function atlasMaps() {
       rows = [...take(d.allKinds, 'kind', t => t.tag), ...take(d.allDataTags, 'type', () => 'Type'), ...take(d.allTags, 'content', t => ofContent(t.tag)), ...take(d.allMaps, 'map', t => t.island ? 'Island' : ofMap(t.tag))];
       for (const [k, src] of [['track', d.highlightTags], ['nav', d.navTags], ['arrow', d.arrowTags]]) on[k] = new Set((src || []).map(norm));
       // Rules saved for maps that aren't on the atlas right now stay listed: saving would drop them otherwise.
-      const known = new Set(rows.map(r => norm(r.tag)));
-      for (const tag of new Set([...(d.highlightTags || []), ...(d.navTags || []), ...(d.arrowTags || [])])) if (!known.has(norm(tag))) { known.add(norm(tag)); rows.push({ tag, name: tag.replace(/^Island:(.*)$/i, '$1 (ilha)'), count: 0, cat: ofMap(tag), group: 'map' }); }
+      const known = new Set(rows.map(r => norm(r.tag))), saved = new Map(Object.entries(d.colors || {}).map(([t, c]) => [norm(t), c]));
+      for (const tag of new Set([...(d.highlightTags || []), ...(d.navTags || []), ...(d.arrowTags || [])])) if (!known.has(norm(tag))) { known.add(norm(tag)); rows.push({ tag, name: tag.replace(/^Island:(.*)$/i, '$1 (ilha)'), count: 0, cat: /^Island:/i.test(tag) ? 'Island' : ofMap(tag), color: saved.get(norm(tag)), group: 'map' }); }
       status.textContent = d.nodes?.total ? `${d.nodes.total.toLocaleString('pt-BR')} mapas lidos, ${d.nodes.hasContent.toLocaleString('pt-BR')} com conteúdo.` : 'O Atlas está fechado. Abra no jogo e clique em Ler de novo.';
     } catch { status.textContent = 'Não consegui ler o Atlas.'; }
     busy = false; refresh.disabled = false; draw();
   }
-  const save = () => { draw(); return write(() => post('/api/atlas-highlight', { rules: rows.filter(has).map(r => { const k = norm(r.tag); return { tag: r.tag, color: COLOR[r.cat] || '#3ca0ff', track: on.track.has(k), nav: on.nav.has(k), arrow: on.arrow.has(k) }; }) })); };
+  const save = () => { draw(); return write(() => post('/api/atlas-highlight', { rules: rows.filter(has).map(r => { const k = norm(r.tag); return { tag: r.tag, color: colorOf(r), track: on.track.has(k), nav: on.nav.has(k), arrow: on.arrow.has(k) }; }) })); };
   function draw() {
     const top = list.scrollTop;
     const shown = rows.filter(r => (!active || has(r)) && norm(`${r.name} ${r.cat} ${TYPE[r.cat] || ''}`).includes(words)).sort((a, b) => has(b) - has(a) || b.count - a.count || a.name.localeCompare(b.name));
     list.replaceChildren(...(shown.length ? shown.map(r => {
       const k = norm(r.tag);
-      return h('div', { class: 'grid-row atlas-row' + (has(r) ? ' on' : '') }, h('span', { class: 'dot', style: { background: COLOR[r.cat] || '#8a93a0' } }), h('span', { class: 'name', title: r.help || '' }, r.name), h('span', { class: 'help' }, TYPE[r.cat] || r.cat), h('span', { class: 'help num' }, r.count || 'nenhum'),
+      return h('div', { class: 'grid-row atlas-row' + (has(r) ? ' on' : '') }, h('span', { class: 'dot', style: { background: colorOf(r) } }), h('span', { class: 'name', title: r.help || '' }, r.name), h('span', { class: 'help' }, TYPE[r.cat] || r.cat), h('span', { class: 'help num' }, r.count || 'nenhum'),
         ACTIONS.map(([a, t, ic]) => h('button', { type: 'button', class: 'mini', 'aria-pressed': String(on[a].has(k)), 'aria-label': `${t}: ${r.name}`, onclick: () => { on[a].has(k) ? on[a].delete(k) : on[a].add(k); save(); } }, icon(ic))));
     }) : [empty(!rows.length ? 'Abra o Atlas no jogo para listar os mapas.' : active ? 'Nada marcado ainda. Marque um mapa ou use um atalho acima.' : 'Nada com esse nome no Atlas.')]));
     list.scrollTop = top;

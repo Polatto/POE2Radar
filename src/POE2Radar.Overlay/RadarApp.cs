@@ -272,7 +272,7 @@ public sealed class RadarApp : IDisposable
     // targets in the new zone.
     private const int AddNearestVk = 0x75; // F6
     private const int ClearPathsVk = 0x76; // F7
-    private const int MaxSelectedTargets = 8; // == OverlayRenderer.PathPalette.Length
+    private const int MaxSelectedTargets = 8; // == Skin.Routes.Length
     // Background A* replanner (single reused PathPlanner on a worker thread) + one RouteTracker per
     // selected id. The tick thread does only CHEAP per-tick maintenance (cursor advance) and rebuilds
     // _selectedPaths from the trackers; the worker owns all A*. See BackgroundReplanner / RouteTracker.
@@ -811,6 +811,7 @@ public sealed class RadarApp : IDisposable
             _builtAtlasOnce = false; _lastAtlasSig = 0;
         }
         if (!ReferenceEquals(_runeRender, RuneRender.Closed)) _runeRender = RuneRender.Closed;
+        if (!ReferenceEquals(_ritualRender, RitualRender.Closed)) _ritualRender = RitualRender.Closed;
         if (!ReferenceEquals(_exchangeRender, ExchangeRender.Closed)) _exchangeRender = ExchangeRender.Closed;
         if (!ReferenceEquals(_lootTags, LootTagRender.Empty)) _lootTags = LootTagRender.Empty;
         _templeView = null;
@@ -1076,7 +1077,7 @@ public sealed class RadarApp : IDisposable
             labels.Add(new RitualLabel(r.X, r.Y, r.W, r.H, _priceBook.Format(total), color, total >= cfg.HighlightMinEx));
         }
         RitualGuideView? guide = null;
-        if (cfg.RitualGuide && _priceBook.ExPerDivine > 1)
+        if (cfg.RitualGuide && _priceBook.ExPerDivine > 1 && RitualGuide.Readable(view, values))
         {
             if (view.Deferring && view.Rewards.Where(r => r.FullCost >= 500).Select(r => (double)r.Cost / r.FullCost).DefaultIfEmpty(0).Max() is > 0 and < 0.5 and var fee) _ritualFee = fee;
             var plan = RitualPlanner.Plan(view.Rewards.Select((r, k) => new RitualOffer(values[k], r.FullCost == 0 ? r.Cost : view.Deferring ? r.FullCost : r.Cost, r.Deferred)).ToList(), view.Tribute, view.Rerolls, view.KingButton.W > 0, _ritualFee);
@@ -3633,6 +3634,7 @@ public sealed class RadarApp : IDisposable
             highlightTags = _settings.AtlasHighlightTags,
             navTags = _settings.AtlasNavTags,
             arrowTags = _settings.AtlasArrowTags,
+            colors = _settings.AtlasHighlightColors,   // of the saved rules, by tag
             // Route-pipeline diagnostics (post-patch triage): what the world thread last PUBLISHED for the
             // renderer, plus the graph/current-node inputs it routes from. If marks>0 but autoRoutes==0 the
             // graph or the nav set is the problem, not the projection.

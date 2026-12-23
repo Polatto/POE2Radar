@@ -244,8 +244,8 @@ public sealed partial class Poe2Live
     {
         public float HpPct   => HpUnreserved   > 0 ? 100f * HpCur   / HpUnreserved   : 100f;
         public float ManaPct => ManaUnreserved > 0 ? 100f * ManaCur / ManaUnreserved : 100f;
-        // ES% is 100 when there is no ES pool (Max 0, or the offset couldn't be confirmed) so an
-        // "ES" / "Either" flask trigger never fires on a build that has no shield to restore.
+        // ES% is 100 when there is no ES pool (Max 0, or the offset couldn't be confirmed) so a
+        // build without a shield never looks like it lost one.
         public float EsPct   => EsUnreserved   > 0 ? 100f * EsCur   / EsUnreserved   : 100f;
         public bool  HasEs   => EsUnreserved > 0;
     }
@@ -260,10 +260,9 @@ public sealed partial class Poe2Live
     // HP bars keep working) instead of silently reading 0. The same offsets back the monster HP reads
     // (identical component layout). Logged loudly so the table still gets updated.
     //
-    // Health and ES BOTH self-heal; Mana is best-effort (kept for the mana flask but never gated on).
+    // Health and ES BOTH self-heal; Mana is best-effort (never gated on).
     // _esOffKnown gates the ES read: if ES can't be confirmed near its offset we suppress the read
-    // entirely (→ ES% reads 100 → the ES/Either trigger never fires) rather than risk reading a decoy
-    // and misfiring the flask.
+    // entirely (→ ES% reads 100) rather than risk reading a decoy.
     private int _healthOff = Poe2.Life.Health, _manaOff = Poe2.Life.Mana, _esOff = Poe2.Life.EnergyShield;
     private bool _esOffKnown = true;
     private bool _vitalOffsetsResolved;
@@ -313,7 +312,7 @@ public sealed partial class Poe2Live
         _healthOff = health;
         if (_healthOff != Poe2.Life.Health)
             Console.WriteLine($"Poe2Live: Life Health offset appears to have drifted — auto-relocated " +
-                $"0x{Poe2.Life.Health:X}->0x{_healthOff:X} (life flask + HP bars keep working). Update " +
+                $"0x{Poe2.Life.Health:X}->0x{_healthOff:X} (vitals + HP bars keep working). Update " +
                 $"Poe2.Life + re-validate (Research --vitals).");
 
         // ES self-heals the same way; if it can't be confirmed we suppress the read (safe: ES% → 100).
@@ -324,16 +323,16 @@ public sealed partial class Poe2Live
             _esOff = es;
             if (_esOff != Poe2.Life.EnergyShield)
                 Console.WriteLine($"Poe2Live: Life EnergyShield offset appears to have drifted — auto-relocated " +
-                    $"0x{Poe2.Life.EnergyShield:X}->0x{_esOff:X} (ES flask keeps working). Update Poe2.Life + re-validate (Research --vitals).");
+                    $"0x{Poe2.Life.EnergyShield:X}->0x{_esOff:X} (still read correctly). Update Poe2.Life + re-validate (Research --vitals).");
         }
         else
         {
             Console.WriteLine($"Poe2Live: Life EnergyShield offset (0x{Poe2.Life.EnergyShield:X}) couldn't be confirmed — " +
-                "ES flask trigger suppressed (reads as full) until the table is updated (Research --vitals).");
+                "not read (shown as full) until the table is updated (Research --vitals).");
         }
 
-        // Mana: best-effort relocation only. The mana flask is never gated on a confident read — if it
-        // drifts past the window it keeps the configured offset (reads 0 → mana% 100 → no misfire).
+        // Mana: best-effort relocation only. If it
+        // drifts past the window it keeps the configured offset (reads 0 → mana% 100).
         var mana = ResolveVitalOffset(lifeComp, Poe2.Life.Mana);
         if (mana >= 0) _manaOff = mana;
     }
@@ -342,7 +341,7 @@ public sealed partial class Poe2Live
     /// Local player HP/mana as current vs. *unreserved* max (auras reserve part of the pool, so
     /// raw Max would understate the real % full). Returns null
     /// when the Life component / vitals can't be read plausibly (Max &lt;= 0) — the caller MUST treat
-    /// that as "unknown" and NOT fire flasks, rather than assuming full/empty.
+    /// that as "unknown" rather than assuming full/empty.
     /// </summary>
     public Vitals? PlayerVitals(nint localPlayer)
     {

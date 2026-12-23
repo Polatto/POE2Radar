@@ -670,11 +670,10 @@ public sealed class OverlayRenderer : IDisposable
     /// tier color are precomputed in RadarApp. High-value rewards get a gold border. No world projection.</summary>
     private void DrawRitualRewards(ID2D1RenderTarget rt, RenderContext ctx)
     {
-        if (ctx.RitualGuide is { } guide) DrawRitualGuide(ctx, guide);
-        if (ctx.RitualRewards is not { Count: > 0 } labels) return;
         var pen = _pen!;
-        foreach (var r in labels)      // on the tile's bottom edge
+        foreach (var r in ctx.RitualRewards ?? [])      // on the tile's bottom edge
             pen.Chip(r.Text, r.X + (r.W - pen.ChipWidth(r.Text)) * 0.5f, r.Y + r.H - pen.ChipHeight, ColorFromU(r.Color), r.Highlight);
+        if (ctx.RitualGuide is { } guide) DrawRitualGuide(ctx, guide);      // last: its arrow sits where the tile above shows its price
     }
 
     /// <summary>Value chips drawn ON the game's own loot tags. Each rect is the tag's LIVE screen rect
@@ -1031,7 +1030,7 @@ public sealed class OverlayRenderer : IDisposable
         var pen = _pen!;
         if (view.ArrowY >= 0f)
             if (view.ArrowDown) GuideArrow(view.ArrowX, view.ArrowY - pen.U(11), pen.U(15), 0f, 1f, true);
-            else GuideArrow(view.ArrowX + pen.U(4), view.ArrowY + pen.U(6), pen.U(15), 0.71f, 0.71f, true);
+            else GuideArrow(view.ArrowX + pen.U(4), view.ArrowY + pen.U(17), pen.U(15), 0.71f, 0.71f, true);   // between the price of the tile above and its own
         float k = ctx.WindowHeight / 1079f, w = pen.U(352), right = view.Window.X + view.Window.W - pen.U(14);   // its rect has empty margins
         if (right + w <= ctx.WindowWidth - 662f * k) DrawGuidePanel(view.Lines, MathF.Round(right), MathF.Round(270f * k), w);   // 662 = the inventory
         else DrawGuidePanel(view.Lines, MathF.Round(view.Window.X + (view.Window.W - pen.U(520)) * 0.5f), pen.U(4), pen.U(520));
@@ -1058,7 +1057,7 @@ public sealed class OverlayRenderer : IDisposable
             foreach (var part in Wrap(l.Text, TempleFace(l.Tone), inner - ix))
             {
                 rows.Add((l.Tone, part, x + pad + ix, y + cy, h, next, rule));
-                cy += h; next = false; rule = false; if (!inStep) h = pen.U(18);
+                cy += h; next = false; rule = false; if (!inStep) h = pen.U(l.Tone == TempleTone.Title ? 23 : 18);
             }
         }
         pen.Plate(new Vortice.RawRectF(x, y, x + w, y + cy + pen.U(10)));

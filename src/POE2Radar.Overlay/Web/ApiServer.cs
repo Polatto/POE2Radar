@@ -1302,6 +1302,8 @@ public sealed class ApiServer : IDisposable
     {
         var host = req.UserHostName; // includes port, e.g. "localhost:7777"
         if (string.IsNullOrEmpty(host)) return false;
+        // Any site can post to localhost with the right Host; the browser then says which site it was in Origin.
+        if (req.Headers["Origin"] is { } origin && !origin.Equals("http://" + host, StringComparison.OrdinalIgnoreCase)) return false;
         var name = host.Split(':')[0];
         return name is "localhost" or "127.0.0.1" or "[::1]" or "::1";
     }

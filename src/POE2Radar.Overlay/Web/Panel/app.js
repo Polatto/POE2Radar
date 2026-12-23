@@ -124,7 +124,7 @@ function buildSearch() {
 
 async function notice() {
   const v = await get('/api/version').catch(() => null);
-  store.version = v; 
+  store.version = v;
   if (v?.updateAvailable) $('notice').replaceChildren(h('p', { class: 'banner' }, `Saiu a versão ${v.latest}. A sua é a ${v.current}.`, h('a', { href: v.url, target: '_blank', rel: 'noopener' }, 'Baixar', icon('external'))));
 }
 
