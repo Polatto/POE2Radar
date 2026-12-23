@@ -60,9 +60,13 @@ Fixes and additions so far:
 - **Navigation respects the display rules** — an entity or landmark the rules hide (rule disabled, Hide
   rule, junk) is no longer an auto-path / F6 / nav-menu target, and an existing route to it is dropped
   as soon as its rule is turned off (e.g. disable the Breach rule → no more path to the Breach).
-- **Atlas "Nearest only"** — Atlas tab toggle that auto-routes only to the single nearest tracked map
-  (fewest hops) instead of to every match. The routed target's ring and off-screen arrow are drawn
+- **Atlas "Nearest only"** — Atlas tab toggle that auto-routes only to the nearest map (fewest hops) of each
+  tracked rule, one route per rule, instead of to every match. The routed targets' rings and off-screen arrows are drawn
   larger with a white halo (arrow labelled "ROUTE: …"); the other Nav targets are dimmed.
+- **Temple guide** — with the Temple Console open, numbers the cells and the cards in the order to place them and says why,
+  including what to do with each Medallion (dashboard *Templo* page). Two goals: the temple that yields most currency, or
+  reaching Atziri. The board, cards and medallions are read from memory; the order is an estimate (nobody published what each
+  room drops). Placing Restricted Rooms at the Architect's console gets advice only, not a cell.
 - **Atlas sub-tabs** — the dashboard Atlas tab is split into *Maps*, *Expeditions* and *Player
   Hideouts* (the chosen sub-tab is remembered). The hideout table no longer jumps back to the top on
   its 3-second refresh (it only re-renders when the data changes and keeps scroll and focus).

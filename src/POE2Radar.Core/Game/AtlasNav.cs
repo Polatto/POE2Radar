@@ -85,14 +85,18 @@ public static class AtlasNav
 
     /// <summary>Solve routes from <see cref="Sources"/> to every non-completed node matching
     /// <paramref name="navSet"/>. Every goal gets a result with a reason (ok / not-in-graph / unreachable /
-    /// too-many-hops / is-source). <paramref name="cap"/> limits the "ok" results (view readability; 1 = only the nearest target).
+    /// too-many-hops / is-source / not-nearest / capped). <paramref name="nearestPerRule"/> keeps, for EACH tag of
+    /// <paramref name="navSet"/> on its own, only the nearest routable node (one node that is the nearest of two tags gives
+    /// one route) and ignores <paramref name="cap"/>, which otherwise limits the "ok" results (view readability).
     /// <paramref name="exclude"/> drops nodes from the goal set (e.g. player hideouts the user turned off).</summary>
     public static Plan Solve(Poe2Atlas atlas, IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, ISet<string> navSet,
-        int maxHops, (int X, int Y)? curGrid, int cap = 30, Func<Poe2Atlas.AtlasNodeLive, bool>? exclude = null)
+        int maxHops, (int X, int Y)? curGrid, int cap = 30, Func<Poe2Atlas.AtlasNodeLive, bool>? exclude = null,
+        bool nearestPerRule = false)
     {
         var goals = new List<(int X, int Y)>();
+        var goalNodes = new Dictionary<(int X, int Y), Poe2Atlas.AtlasNodeLive>();
         foreach (var n in nodes)
-            if (!n.Completed && Match(navSet, n) != null && (exclude == null || !exclude(n))) goals.Add(n.Grid);
+            if (!n.Completed && Match(navSet, n) != null && (exclude == null || !exclude(n))) { goals.Add(n.Grid); goalNodes[n.Grid] = n; }
         var sources = goals.Count > 0 ? Sources(atlas, nodes, curGrid) : new List<(int X, int Y)>();
         var results = new List<GoalResult>(goals.Count);
         if (goals.Count == 0) return new Plan(sources, goals, results);
@@ -109,7 +113,28 @@ public static class AtlasNav
             if (maxHops > 0 && hops > maxHops) { results.Add(new GoalResult(g, path, hops, "too-many-hops")); continue; }
             results.Add(new GoalResult(g, path, hops, "ok"));
         }
-        results.Sort((a, b) => (a.Status == "ok" ? 0 : 1).CompareTo(b.Status == "ok" ? 0 : 1) is var c && c != 0 ? c : a.Hops.CompareTo(b.Hops));
+        results.Sort((a, b) => (a.Status == "ok" ? 0 : 1).CompareTo(b.Status == "ok" ? 0 : 1) is var c && c != 0 ? c
+            : a.Hops.CompareTo(b.Hops) is var h && h != 0 ? h : a.Goal.CompareTo(b.Goal));   // ties: fixed order, so the pick never flips
+        if (nearestPerRule)
+        {
+            // Match() reports only a node's FIRST token, so each tag is tested on its own: with "Boss" and "Matriarch
+            // Hall" both ticked, a Matriarch Hall is still a candidate for the nearest Boss.
+            var keep = new HashSet<(int X, int Y)>();
+            foreach (var tag in navSet)
+            {
+                var one = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { tag };
+                foreach (var r in results)
+                {
+                    if (r.Status != "ok") break;   // "ok" results come first, nearest first
+                    if (Match(one, goalNodes[r.Goal]) == null) continue;
+                    keep.Add(r.Goal);
+                    break;
+                }
+            }
+            for (var i = 0; i < results.Count; i++)
+                if (results[i].Status == "ok" && !keep.Contains(results[i].Goal)) results[i] = results[i] with { Status = "not-nearest" };
+            return new Plan(sources, goals, results);
+        }
         var okSeen = 0;
         for (var i = 0; i < results.Count; i++)
             if (results[i].Status == "ok" && ++okSeen > cap) results[i] = results[i] with { Status = "capped" };

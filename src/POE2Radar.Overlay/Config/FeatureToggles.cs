@@ -77,6 +77,12 @@ public static class FeatureToggles
         new("currencyExchange.enabled", "Currency Exchange panel", "Prices", s => s.CurrencyExchange.Enabled, (s, v) => s.CurrencyExchange.Enabled = v),
         new("currencyExchange.collapsed", "Currency Exchange panel collapsed", "Prices", s => s.CurrencyExchange.Collapsed, (s, v) => s.CurrencyExchange.Collapsed = v),
 
+        // ── Temple ──
+        new("temple.enabled", "Temple guide", "Temple", s => s.Temple.Enabled, (s, v) => s.Temple.Enabled = v, "Where each room card goes, while the Temple Console is open"),
+        new("temple.showPanel", "Temple guide panel", "Temple", s => s.Temple.ShowPanel, (s, v) => s.Temple.ShowPanel = v),
+        new("temple.atziri", "Temple goal: reach Atziri", "Temple", s => s.Temple.Atziri, (s, v) => s.Temple.Atziri = v),
+        new("temple.fullTree", "All Temple Atlas points taken", "Temple", s => s.Temple.FullTree, (s, v) => s.Temple.FullTree = v),
+
         // ── Expeditions (monoliths) ──
         new("essences.enabled", "Essence crystal labels", "Expeditions", s => s.Essences.Enabled, (s, v) => s.Essences.Enabled = v),
         new("essences.highlightRare", "Ring imprisoned essence rare", "Expeditions", s => s.Essences.HighlightRare, (s, v) => s.Essences.HighlightRare = v),

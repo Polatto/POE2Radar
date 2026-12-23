@@ -824,7 +824,52 @@ public sealed class RadarApp : IDisposable
         if (!ReferenceEquals(_runeRender, RuneRender.Closed)) _runeRender = RuneRender.Closed;
         if (!ReferenceEquals(_exchangeRender, ExchangeRender.Closed)) _exchangeRender = ExchangeRender.Closed;
         if (!ReferenceEquals(_lootTags, LootTagRender.Empty)) _lootTags = LootTagRender.Empty;
+        _templeView = null;
     }
+
+    // ── Temple Console guide: board and cards read here (world thread), the plan computed on a worker (up to ~0.1 s). ──
+    private volatile TempleGuideView? _templeView;
+    private string _templeKey = "";
+    private Task<TemplePlan>? _templeJob;
+    private bool _templeLogged;
+    private long _templeNextRead;
+
+    private void UpdateTemple(nint inGameState)
+    {
+        var cfg = _settings.Temple;
+        if (!cfg.Enabled) { _templeView = null; return; }
+        if (Environment.TickCount64 < _templeNextRead) return;
+        _templeNextRead = Environment.TickCount64 + 120;
+        if (_live.ReadTemple(inGameState, _window.Width, _window.Height) is not { } v) { _templeView = null; return; }
+
+        var key = $"{cfg.Atziri}{cfg.FullTree} {TempleGrid(v.Board)} | {string.Join(" ", v.Cards.Select(c => $"{c.Room}:{(int)c.Exits}"))} | {string.Join(" ", v.Medallions.Select(m => $"{m.Kind}:{m.Room}"))}";
+        if (_templeJob == null || key != _templeKey)
+        {
+            if (_templeJob is { IsCompleted: false }) return;      // one plan at a time: the new hand is picked up on the next read
+            _templeKey = key; _templeLogged = false;
+            _templeView = null;                                    // never leave the numbers of the previous hand on the board
+            var (atziri, tree) = (cfg.Atziri, cfg.FullTree);
+            _templeJob = Task.Run(() => TemplePlanner.Decide(v.Board, v.Cards, v.Medallions, atziri, tree));
+            return;
+        }
+        if (!_templeJob.IsCompleted) return;
+        if (!_templeJob.IsCompletedSuccessfully)
+        {
+            if (!_templeLogged) Console.Error.WriteLine($"[temple] plan failed: {_templeJob.Exception?.GetBaseException()}");
+            _templeLogged = true; return;
+        }
+        var plan = _templeJob.Result;
+        if (!_templeLogged)
+        {
+            _templeLogged = true;
+            Console.WriteLine($"[temple] {key} => {string.Join("; ", plan.Steps.Select(s => $"{s.Room} {s.Cell % 9},{s.Cell / 9}"))} | {string.Join("; ", plan.Uses.Select(u => $"{v.Medallions[u.Medallion].Kind} {(u.Now ? $"now {u.Cell % 9},{u.Cell / 9}" : u.Hold)}"))}");
+        }
+        _templeView = TempleGuide.Build(v, plan, cfg.Atziri, cfg.FullTree, cfg.ShowPanel);
+    }
+
+    /// <summary>The board as one log line, rows from Atziri's side to the entrance.</summary>
+    private static string TempleGrid(TempleCell[] b) => string.Join("/", Enumerable.Range(0, 9).Select(r => string.Join(",", b.Skip(r * 9).Take(9)
+        .Select(c => c.Empty ? "." : c.Room == TempleRoom.Path ? $"P{(int)c.Exits}" : $"{c.Room}{c.Tier}{(c.Boosted ? "+" : "")}"))));
 
     /// <summary>Read the open "Runeshape Combinations" panel (cheap when closed) and publish a priced label
     /// per visible reward (stack-total = unit × count, in Exalted, colored by value tier) for the renderer
@@ -2275,6 +2320,7 @@ public sealed class RadarApp : IDisposable
             ExchangePanelX: ex.Open ? ex.PanelX : 0f,
             ExchangePanelY: ex.Open ? ex.PanelY : 0f,
             ExchangeCollapsed: ex.Open && ex.Collapsed,
+            Temple: _templeView,
             OverlayHidden: !_settings.OverlayEnabled,
             ShowNavPaths: _settings.ShowNavPaths,
             GameIcons: _settings.GameIcons,
@@ -2416,6 +2462,7 @@ public sealed class RadarApp : IDisposable
         // Currency Exchange (Kalguur market) order book — cheap when the panel is closed (the reader returns
         // Book.Closed without resolving). Publishes its own _exchangeRender bundle.
         UpdateCurrencyExchange(inGameState);
+        UpdateTemple(inGameState);
 
         // Loot-tag value chips — throttled, invisible-subtree-pruned UI scan; matches tag text → price.
         // Publishes its own _lootTags bundle (render thread re-reads each tag's live rect).
@@ -4111,10 +4158,11 @@ public sealed class RadarApp : IDisposable
             // whatever I mouse over"). Fall back to the marker only when no accessible node is known (rare).
             // Shared with Research --atlas-nav-debug (Core AtlasNav): same Match, sources and BFS, so the probe
             // explains exactly what is drawn here. Capped at 30 routes, nearest first (keep the view readable).
-            // "Nearest only" (AtlasNavNearestOnly) keeps just the single fewest-hops route. Player hideouts the
-            // toggle/filter/checkboxes disallow are never goals.
+            // "Nearest only" (AtlasNavNearestOnly) keeps the fewest-hops route of EACH Nav rule (nearest Matriarch Hall +
+            // nearest Patriarch Hall). Player hideouts the toggle/filter/checkboxes disallow are never goals.
             var plan = AtlasNav.Solve(_atlas, nodes, hlNav, _settings.AtlasAutoRouteMaxHops, curGrid,
-                cap: _settings.AtlasNavNearestOnly ? 1 : 30, exclude: nd => nd.IsPlayerHideout && !HideoutAllowed(nd));
+                exclude: nd => nd.IsPlayerHideout && !HideoutAllowed(nd), nearestPerRule: _settings.AtlasNavNearestOnly);
+            var routed = new HashSet<(int X, int Y)>();
             foreach (var r in plan.Drawable)
             {
                 var pts = new List<AtlasPoint>(r.Path!.Count);
@@ -4122,19 +4170,19 @@ public sealed class RadarApp : IDisposable
                 if (pts.Count < 2) continue;
                 gridColor.TryGetValue(r.Goal, out var col);
                 autoRoutes.Add(new AtlasAutoSpec(pts, col, r.Hops));
+                routed.Add(r.Goal);
             }
             LogNavPlanOnce(plan);
 
-            // "Nearest only": one route is drawn, but every Nav target still carries its ring / off-screen arrow
-            // in the same colour. Tag the ROUTED goal (Focus 1 → larger/brighter) and dim the other Nav targets
-            // (Focus 2). The cap is GLOBAL (cap:1 across all Nav tags), so there is exactly one routed goal.
+            // "Nearest only": one route per Nav rule is drawn, but every Nav target still carries its ring / off-screen
+            // arrow in the same colour. Tag the ROUTED goals (Focus 1 → larger/brighter), dim the other Nav targets (Focus 2).
             // Non-Nav marks (Track/Arrow-only rules, hideouts without a Nav rule) are untouched.
-            if (_settings.AtlasNavNearestOnly && autoRoutes.Count > 0 && plan.Drawable.FirstOrDefault() is { } nearest)
+            if (_settings.AtlasNavNearestOnly && routed.Count > 0)
             {
                 for (var i = 0; i < marks.Count; i++)
                 {
                     var m = marks[i];
-                    if (markGrids[i] == nearest.Goal) marks[i] = m with { Focus = 1 };
+                    if (routed.Contains(markGrids[i])) marks[i] = m with { Focus = 1 };
                     else if (m.Nav) marks[i] = m with { Focus = 2 };
                 }
             }

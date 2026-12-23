@@ -178,7 +178,7 @@ public sealed class RadarSettings
     // One-time migration guard: plain map-name rules / colour-group entries that only exist as Expedition-area
     // islands were rewritten to "Island:<name>" (plain names now match normal maps only — see AtlasNav.Match).
     public bool AtlasIslandRulesMigrated { get; set; }
-    // Atlas auto-routing: draw only the route to the single NEAREST tracked target (fewest hops) instead of
+    // Atlas auto-routing: draw only the route to the NEAREST target (fewest hops) of each Nav rule instead of
     // one route per matching target. Off by default (route to every target, capped at 30).
     public bool AtlasNavNearestOnly { get; set; } = false;
     // Fog-label radius (map hops): fog labels / island rumours / fogged content-icon marks are only built for
@@ -278,6 +278,9 @@ public sealed class RadarSettings
     // ── Currency Exchange (Kalguur market) order-book depth overlay: top-right panel with the best
     //    offered/wanted ratios + depth. Mirrors the GroundItems/Monoliths settings pattern. ──
     public CurrencyExchangeSettings CurrencyExchange { get; set; } = new();
+
+    // ── Temple Console guide (Incursion 2): where each room card goes, drawn while the console is open. ──
+    public TempleSettings Temple { get; set; } = new();
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -629,6 +632,15 @@ public sealed class CurrencyExchangeSettings
     public bool Enabled { get; set; } = true;
     public int MaxRows { get; set; } = 8;        // how many ladder rows to draw per side
     public bool Collapsed { get; set; } = false; // card shrunk to a small "expand" tab (click to toggle)
+}
+
+/// <summary>Guide for Atziri's Temple, shown while the Temple Console is open (<c>TemplePlanner</c>).</summary>
+public sealed class TempleSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool ShowPanel { get; set; } = true;   // the text panel; off = only the numbers on the board
+    public bool Atziri { get; set; } = false;     // goal: reach Atziri instead of farming currency
+    public bool FullTree { get; set; } = false;   // every Temple point of the Atlas tree taken: rooms reach IV and fall less
 }
 
 public sealed class GroundItemSettings

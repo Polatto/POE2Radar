@@ -64,7 +64,7 @@ export const PAGES = [
       { tab: 'aparencia', title: 'Rotas', rows: [
         { path: 'atlasShowRoute', name: 'Desenhar rotas', help: 'A rota do F10 e as automáticas.' },
         { path: 'atlasAutoRoute', name: 'Rota automática no Atlas', help: 'Traça sozinho até cada mapa marcado com rota.' },
-        { path: 'atlasNavNearestOnly', name: 'Só até o mais perto', help: 'Uma rota só, para o mapa com menos passos.' },
+        { path: 'atlasNavNearestOnly', name: 'Só até o mais perto de cada', help: 'Uma rota para cada mapa marcado, até o que tem menos passos. Desligado, traça até todos.' },
         { path: 'atlasRouteArrowSpacing', ...num(1.5, 18, 0.5, '×'), name: 'Espaço entre as setas da rota' },
       ] },
       { tab: 'aparencia', title: 'O que fica à vista', rows: [
@@ -77,6 +77,17 @@ export const PAGES = [
       { tab: 'aparencia', title: 'Mapas cobertos pela névoa', rows: [
         { path: 'atlasShowFogLabels', name: 'Nomes na névoa do Atlas', help: 'Escreve o mapa e o conteúdo antes de a névoa sair.' },
         { path: 'atlasFogLabelRadius', ...num(0, 100, 1, 'passos'), name: 'Até que distância', help: 'Contando dos mapas que você já pode abrir. Em 0, a névoa toda.' },
+      ] },
+    ],
+  },
+  {
+    id: 'templo', title: 'Templo', icon: 'temple', group: 2, lead: 'Diz onde pôr cada carta quando você abre o Temple Console.', keywords: 'atziri temple console carta sala medalhao architect incursion',
+    sections: [
+      { title: 'Guia do templo', rows: [
+        { path: 'temple.enabled', name: 'Guia do templo', help: 'Numera as casas e as cartas na ordem de colocar.' },
+        { path: 'temple.showPanel', name: 'Quadro com o porquê', help: 'Desligado, ficam só os números no tabuleiro.' },
+        { path: 'temple.atziri', name: 'Meta: chegar na Atziri', help: 'Desligado, o guia monta o templo que rende mais moeda.' },
+        { path: 'temple.fullTree', name: 'Árvore do templo completa', help: 'Ligue se você tem todos os Temple Points do Atlas: as salas vão até o IV.' },
       ] },
     ],
   },
@@ -232,4 +243,4 @@ export const ROWS = [
 ];
 export const rowOf = path => ROWS.find(r => r.path === path);
 /** Page that receives a feature the panel doesn't know yet, by its FeatureToggles group. */
-export const GROUP_PAGE = { Overlay: 'mapa', Radar: 'mapa', Map: 'mapa', Monsters: 'monstros', Prices: 'precos', Expeditions: 'expedition', Atlas: 'atlas', Hideouts: 'atlas', Input: 'flask' };
+export const GROUP_PAGE = { Overlay: 'mapa', Radar: 'mapa', Map: 'mapa', Monsters: 'monstros', Prices: 'precos', Expeditions: 'expedition', Atlas: 'atlas', Hideouts: 'atlas', Temple: 'templo', Input: 'flask' };

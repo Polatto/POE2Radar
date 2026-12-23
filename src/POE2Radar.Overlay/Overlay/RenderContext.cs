@@ -47,8 +47,8 @@ public readonly record struct ItemLabel(Vector3 World, string Name, string Value
 /// is the node's live in-game visibility — icons are suppressed on visible nodes (the game draws its own
 /// there) and shown on fogged/off-screen ones.</summary>
 public readonly record struct AtlasMark(float X, float Y, bool Selected, bool HasContent, bool Visited, bool Unlocked, int Biome, int IconType, string? Label = null, string? Color = null, bool Arrow = false, bool Nav = false, nint Element = 0, IReadOnlyList<string>? ContentIcons = null, bool Visible = false, string? FogLabel = null, bool Rumour = false, int Focus = 0);
-// Focus (AtlasNavNearestOnly): 0 = normal, 1 = THE routed nearest target (larger/brighter, route colour),
-// 2 = another Nav target that is NOT routed (ring/arrow dimmed so the routed one stands out).
+// Focus (AtlasNavNearestOnly): 0 = normal, 1 = a routed target, the nearest of its Nav rule (larger/brighter, route colour),
+// 2 = another Nav target that is NOT routed (ring/arrow dimmed so the routed ones stand out).
 
 /// <summary>One auto-route polyline from the player's current atlas node (or the accessible frontier) to a
 /// tracked target tile. <see cref="Points"/> are canvas-space node centers (relPos), projected with the
@@ -336,6 +336,8 @@ public sealed record RenderContext(
     float ExchangePanelX = 0f,         // exchange-window screen rect top-left (pin anchor; 0 = default corner)
     float ExchangePanelY = 0f,
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
+    // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
+    TempleGuideView? Temple = null,
     // Master "Overlay visible" switch OFF (RadarSettings.OverlayEnabled): draw nothing but the toast.
     bool OverlayHidden = false,
     // Draw the A* guidance routes to the selected nav targets (RadarSettings.ShowNavPaths).

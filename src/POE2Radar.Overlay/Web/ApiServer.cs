@@ -609,6 +609,7 @@ public sealed class ApiServer : IDisposable
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
         currencyExchange = _settings.CurrencyExchange, // currency-exchange order-book depth panel (enabled / max rows)
+        temple = _settings.Temple, // Temple Console guide
         // Atlas declutter / content-icon / route-chevron options + colour groups (#3/#4/#5/#7).
         atlasHideCompleted = _settings.AtlasHideCompleted,
         atlasHideAccessible = _settings.AtlasHideAccessible,
@@ -798,6 +799,9 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "currencyExchange" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseCurrencyExchange(p.Value, out var ce)) { _settings.CurrencyExchange = ce; applied.Add(p.Name); }
+                    break;
+                case "temple" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<TempleSettings>(p.Value) is { } temple) { _settings.Temple = temple; applied.Add(p.Name); }
                     break;
                 // Atlas colour groups (#7): the dashboard re-POSTs the full array on edit.
                 case "atlasGroups" when p.Value.ValueKind == JsonValueKind.Array:
@@ -1037,6 +1041,13 @@ public sealed class ApiServer : IDisposable
             return true;
         }
         catch (JsonException) { return false; }
+    }
+
+    /// <summary>A settings object with nothing to clamp; null (settings untouched) on a parse failure.</summary>
+    private static T? TryParse<T>(JsonElement el) where T : class
+    {
+        try { return JsonSerializer.Deserialize<T>(el.GetRawText(), Json); }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>Deserialize + sanitize a full <see cref="CurrencyExchangeSettings"/> from posted JSON.

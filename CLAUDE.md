@@ -84,6 +84,12 @@ clearly gated — a personal QoL tool, not a headless bot.
   `tools/game-icons/regenerate.py` from the installed game). `EntityDot.IconId` (the MinimapIcons.dat id) picks the exact art; the
   `Terms` table covers what the game leaves unmarked; `DisplayRule.Icon` overrides it (null = automatic, a name, or "none" = the
   rule's drawn shape). Settings `gameIcons`, `gameIconScale`, `showIconLabels`. Markers draw through `OverlayRenderer.DrawMark`.
+- Temple guide (`temple.*` settings): `Core/Game/Poe2Live.Temple.cs` reads the console (`Poe2Offsets.Temple`; returns null, never a
+  guess, when the layout doesn't match), `TempleRules.cs` / `TemplePlanner.cs` / `TempleRoute.cs` are pure logic ported from the
+  Cavaleiros do Redondo overlay (same tie-breaking order: keep it when editing), `RadarApp.UpdateTemple` plans on a worker task,
+  `Overlay/TempleGuide.cs` writes the text and `OverlayRenderer.DrawTemple` draws. After a patch run Research `--temple-fields --span 0`
+  with the console open: it prints the board and compares our rules (links, tiers, power) with the game's own values.
+  `--ui-visible` dumps only what is on screen, to find where a new window lives.
 - `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).

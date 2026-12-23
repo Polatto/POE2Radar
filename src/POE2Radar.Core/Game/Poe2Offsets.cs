@@ -618,6 +618,20 @@ public static class Poe2
         public const int TileSlotItem = 0x4E0; // ✓ 2026-12-13 PoE2 1.0 (--hover-diag: 4/4 flask-bar slots → FourFlaskLife9/Mana9/Charm9/Charm3; unchanged by 1.0). 2026-11-18 patch -0x18 (was 0x4F8); item-slot UiElement → reward item Entity (also the flask-bar slot field)
     }
 
+    /// <summary>Temple Console (Incursion 2) panel, a UiRoot child found by shape (<c>Poe2Live.ReadTemple</c>). ✓ live 2026-12-23
+    /// (Research <c>--temple-fields</c>): 23 rooms, tiers, links and power checked against the screen. A room is its row in
+    /// Incursion2Rooms (<see cref="TempleRoom"/>); link bits are 1 W, 2 N, 4 E, 8 S (<see cref="TempleSide"/>).</summary>
+    public static class Temple
+    {
+        public const int BoardChild = 5, CardsChild = 9, MedallionsChild = 11;   // children of the panel; [7] = Atziri's room "(9, 4)"
+        public const int CellA = 0x4FC, CellB = 0x500;   // the "(a, b)" of the cell's name; a = 0 on the entrance side
+        public const int CellRoom = 0x506;    // byte room, +1 byte links (bit 4 also set on some rooms, meaning unknown), +2 byte tier
+        public const int CellExtra = 0x509;   // byte: links to rooms that act on this one; on a Path, the ones opened on a closed side
+        public const int CellPower = 0x50D;   // byte: Generators feeding the cell
+        public const int CardRoom = 0x521;    // card element: byte room, +1 byte the Path's exits
+        public const int MedallionArtFrom = 0x410, MedallionArtTo = 0x600;   // image refs (+8 → path) that name the medallion
+    }
+
     /// <summary>Atlas map-node UiElement (a subclass with its own vtable; ~1200+ instances live in the
     /// open Atlas). Fields from the 2026-06-07 community dump; structurally confirmed live: biome
     /// (+0x32E) spread 0..12, per-node positions (UiElement.RelativePos), 40×40 size, scale (+0x130) =

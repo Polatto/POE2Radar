@@ -89,6 +89,11 @@ public sealed class OverlayRenderer : IDisposable
                 DrawAtlas(rt, ctx);                        // tracked-map rings + off-screen arrows
                 _legendRowRects.Clear();
             }
+            else if (draw && ctx.InGame && ctx.Temple is { } temple)
+            {
+                _legendRowRects.Clear();                   // the Temple Console covers the screen: no radar under it
+                DrawTemple(ctx, temple);
+            }
             else if (draw && ctx.InGame)
             {
                 if (!ctx.Map.IsVisible)
@@ -308,8 +313,8 @@ public sealed class OverlayRenderer : IDisposable
             var sy = (h3 * n.X + h4 * n.Y + h5) / w;
             var onScreen = sx >= 0 && sx <= W && sy >= 0 && sy <= H;
             var col = AtlasColor(n.Color);
-            // Nearest-only focus: the routed target is drawn larger with a white halo; the other (un-routed)
-            // Nav targets are dimmed so it's obvious which one the single route leads to.
+            // Nearest-only focus: the routed targets (one per Nav rule) are drawn larger with a white halo; the other
+            // (un-routed) Nav targets are dimmed so it's obvious where the routes lead.
             var dim = n.Focus == 2;
             var focus = n.Focus == 1;
             if (dim) col = new Color4(col.R, col.G, col.B, 0.32f);
@@ -977,6 +982,75 @@ public sealed class OverlayRenderer : IDisposable
             pen.Text(line, Face.Body, x + pad, cy, row, c, inner);
             cy += row;
         }
+    }
+
+    /// <summary>Temple Console guide: the number of each step on its cell and on its card, and a panel saying why, between the board
+    /// and the game's right column (on 16:9 it moves left as needed, over the empty corner above the board's right tip).</summary>
+    private void DrawTemple(RenderContext ctx, TempleGuideView view)
+    {
+        var pen = _pen!;
+        void Disc(float x, float y, float r, int n, bool ring)
+        {
+            x = MathF.Round(x); y = MathF.Round(y);
+            if (ring) pen.Fill(new Vortice.RawRectF(x - r - pen.U(2), y - r - pen.U(2), x + r + pen.U(2), y + r + pen.U(2)), Skin.Steel.Fade(0.85f), r + pen.U(2));
+            pen.Fill(new Vortice.RawRectF(x - r, y - r, x + r, y + r), Skin.Blue, r);
+            var s = n.ToString(CultureInfo.InvariantCulture);
+            pen.Text(s, Face.Strong, x - pen.Width(s, Face.Strong) * 0.5f, y - r, r * 2f, Skin.OnBlue);
+        }
+        foreach (var d in view.Discs) Disc(d.OnCard ? d.X + pen.U(16) : d.X, d.Y, pen.U(13), d.Number, true);
+        if (!view.ShowPanel || view.Lines.Count == 0) return;
+
+        float k = ctx.WindowHeight / 1079f, w = pen.U(340), pad = pen.U(12), inner = w - pad * 2f, indent = pen.U(30);
+        var x = MathF.Round(MathF.Min(ctx.WindowWidth * 0.5f + 478f * k, MathF.Min(view.RightEdge, ctx.WindowWidth) - pen.U(12) - w));   // 478 = the board's right tip
+        var y = MathF.Round(70f * k);
+
+        // Lay the lines out first: the plate needs the height.
+        var rows = new List<(TempleTone Tone, string Text, float X, float Y, float H, int Number, bool Rule)>();
+        var cy = pen.U(8); var inStep = false; var last = TempleTone.Title;
+        foreach (var l in view.Lines)
+        {
+            if (l.Tone == TempleTone.Hint && last == TempleTone.Text && rows.Exists(r => r.Number > 0)) cy += pen.U(8);   // closing note
+            last = l.Tone;
+            inStep = l.Tone == TempleTone.Name || (inStep && l.Tone == TempleTone.Text);   // a step's reason lines up with its name
+            cy += pen.U(l.Tone switch { TempleTone.Name => 6, TempleTone.Head => 10, _ => 0 });
+            var h = pen.U(l.Tone switch { TempleTone.Title => 28, TempleTone.Name or TempleTone.Head => 21, _ => 18 });
+            var ix = inStep ? indent : 0f; var number = l.Number; var rule = l.Tone == TempleTone.Head;
+            foreach (var part in Wrap(l.Text, TempleFace(l.Tone), inner - ix))
+            {
+                rows.Add((l.Tone, part, x + pad + ix, y + cy, h, number, rule));
+                cy += h; number = 0; rule = false;
+            }
+        }
+        pen.Plate(new Vortice.RawRectF(x, y, x + w, y + cy + pen.U(10)));
+        foreach (var r in rows)
+        {
+            if (r.Rule) pen.Rule(x + pad, x + w - pad, r.Y - pen.U(5));
+            if (r.Number > 0) Disc(x + pad + pen.U(10), r.Y + r.H * 0.5f, pen.U(10), r.Number, false);
+            pen.Text(r.Text, TempleFace(r.Tone), r.X, r.Y, r.H, r.Tone switch
+            { TempleTone.Title or TempleTone.Name => Skin.Ivory, TempleTone.Head => Skin.Blue, TempleTone.Warn => Skin.Wait, TempleTone.Hint => Skin.Mail, _ => Skin.Ivory2 });
+        }
+    }
+
+    private static Face TempleFace(TempleTone t) => t switch
+    { TempleTone.Title => Face.Title, TempleTone.Name => Face.Strong, TempleTone.Head => Face.SmallStrong, _ => Face.Small };
+
+    /// <summary>Breaks a sentence into lines no wider than <paramref name="max"/>; a one-letter word never ends a line.</summary>
+    private List<string> Wrap(string text, Face face, float max)
+    {
+        var lines = new List<string>(); var line = "";
+        foreach (var word in text.Split(' '))
+        {
+            var longer = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && _pen!.Width(longer, face) > max)
+            {
+                var cut = line.LastIndexOf(' ');
+                if (cut > 0 && cut == line.Length - 2) { lines.Add(line[..cut]); line = line[(cut + 1)..] + " " + word; }
+                else { lines.Add(line); line = word; }
+            }
+            else line = longer;
+        }
+        if (line.Length > 0) lines.Add(line);
+        return lines;
     }
 
     /// <summary>The nearby-monolith reward panel: a screen-space list (top-right) of the area's monoliths

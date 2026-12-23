@@ -159,6 +159,13 @@ if (HasFlag(args, "--boat-links"))
     return 0;
 }
 
+if (HasFlag(args, "--temple-fields"))
+    return POE2Radar.Research.TempleFields.Run(process, reader, (int)(TryGetHexArg(args, "--span") ?? 0x600));
+
+if (HasFlag(args, "--ui-visible"))
+    return POE2Radar.Research.VisibleUiDump.Run(process, reader,
+        TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "ui-visible.txt"));
+
 if (HasFlag(args, "--ui-strings-dump"))
     return POE2Radar.Research.UiStringsDump.Run(process, reader,
         TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "ui-strings.txt"));

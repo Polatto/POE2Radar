@@ -521,7 +521,7 @@ internal static class DashboardHtml
               <label title="Content icon size (px)">Icon size <input type="number" data-atset="atlasContentIconSize" min="12" max="64" step="1" style="width:56px"></label>
               <label title="Small map name (+ content headline) on fogged / un-revealed atlas maps"><input type="checkbox" data-atset="atlasShowFogLabels"> Fog labels</label>
               <label title="Only label fogged maps (fog labels, island rumours, fogged content icons) within this many map hops of a map you can run now. 0 = every fogged map.">Fog radius (hops) <input type="number" data-atset="atlasFogLabelRadius" min="0" max="100" step="1" style="width:56px"></label>
-              <label title="Auto-route only to the single nearest tracked (Nav) map — fewest hops — instead of every matching map. The routed target's ring/arrow is drawn larger + haloed; the other Nav targets are dimmed."><input type="checkbox" data-atset="atlasNavNearestOnly"> Nearest only</label>
+              <label title="For each tracked (Nav) map, auto-route only to its nearest one — fewest hops — instead of every matching map. The routed targets' rings/arrows are drawn larger + haloed; the other Nav targets are dimmed."><input type="checkbox" data-atset="atlasNavNearestOnly"> Nearest only</label>
               <label title="Spacing of the directional arrows along routes">Arrow spacing <input type="number" data-atset="atlasRouteArrowSpacing" min="1.5" max="18" step="0.5" style="width:56px"></label>
             </div>
 
