@@ -1,5 +1,5 @@
 // State + every call to the local API. Pages read from `store` and write through set()/setFeature().
-export const store = { settings: {}, features: new Map(), builtins: [], flaskKeys: [], state: null, zone: null, rules: [], icons: new Map(), gameIcons: { columns: 1, names: [], at: new Map() }, auto: [], online: false };
+export const store = { settings: {}, features: new Map(), builtins: [], state: null, zone: null, rules: [], icons: new Map(), gameIcons: { columns: 1, names: [], at: new Map() }, auto: [], online: false };
 
 const listeners = new Set();
 /** Run fn after every refresh or edit, until the returned function is called. */
@@ -61,7 +61,7 @@ export function set(path, v) {
 
 function takeFeatures(d) {
   store.features = new Map(d.features.map(f => [f.id, f]));
-  store.builtins = d.builtins; store.flaskKeys = d.flaskKeys;
+  store.builtins = d.builtins;
 }
 export const isOn = id => !!store.features.get(id)?.enabled;
 export function setFeature(id, enabled) {

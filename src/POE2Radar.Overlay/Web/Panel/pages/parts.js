@@ -17,6 +17,7 @@ export function hpBars() {
 
 /** Where the prices come from and whether they have loaded. */
 export function prices() {
+  const chaos = d => d.exPerChaos > 0 && d.exPerChaos !== 1 ? ` ou ${(d.exPerDivine / d.exPerChaos).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} chaos` : '';   // 1 = no rate yet
   const p = h('p', { class: 'status-line', role: 'status' }, 'Lendo os preços');
   const load = async () => {
     if (document.hidden) return;
@@ -24,7 +25,7 @@ export function prices() {
       const d = await get('/api/prices');
       store.league = d.league || '';
       p.dataset.on = d.loaded ? 'yes' : 'idle';
-      p.textContent = d.loaded ? `${d.count.toLocaleString('pt-BR')} preços da liga ${d.league}${d.exPerDivine > 0 ? `. 1 divine vale ${Math.round(d.exPerDivine).toLocaleString('pt-BR')} ex` : ''}`
+      p.textContent = d.loaded ? `${d.count.toLocaleString('pt-BR')} preços da liga ${d.league}${d.exPerDivine > 0 ? `. 1 divine vale ${Math.round(d.exPerDivine).toLocaleString('pt-BR')} ex${chaos(d)}` : ''}`
         : 'Os preços ainda não carregaram. Eles vêm do poe.ninja depois que você entra no jogo.';
     } catch { p.dataset.on = 'off'; p.textContent = 'Sem resposta do radar.'; }
   };

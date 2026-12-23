@@ -8,6 +8,27 @@ using Vortice.WIC;
 
 namespace POE2Radar.Overlay;
 
+/// <summary>An embedded sheet of game art: <c>name.png</c> in cells of <see cref="GameIcons.Cell"/>, <c>name.txt</c> naming them in order.</summary>
+public sealed class IconSheet
+{
+    private readonly string _file;
+    private readonly Dictionary<string, int> _index;
+    public IReadOnlyList<string> Names { get; }
+
+    public IconSheet(string file)
+    {
+        _file = file;
+        using var s = new StreamReader(Resource(".txt"));
+        Names = s.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        _index = Names.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public bool Has(string? name) => !string.IsNullOrEmpty(name) && _index.ContainsKey(name);
+    public int CellOf(string name) => _index.GetValueOrDefault(name, -1);
+    public Stream Open() => Resource(".png");
+    private Stream Resource(string ext) => typeof(IconSheet).Assembly.GetManifestResourceStream($"gameicons/{_file}{ext}")!;
+}
+
 /// <summary>
 /// The game's own map icons (Assets/GameIcons, rebuilt per patch by tools/game-icons/regenerate.py) and the choice of
 /// which one an entity or tile gets. The name of an icon is its MinimapIcons.dat id, the same string
@@ -20,23 +41,18 @@ public static class GameIcons
     /// <summary>Value of <see cref="Web.DisplayRule.Icon"/> that asks for the drawn shape instead of a game icon.</summary>
     public const string None = "none";
 
+    public static readonly IconSheet Map = new("minimap");
+    /// <summary>Temple Console art, named after <see cref="TempleRoom"/> and <see cref="TempleMedal"/>.</summary>
+    public static readonly IconSheet Temple = new("temple");
+
     /// <summary>Icon names in sheet order.</summary>
-    public static IReadOnlyList<string> Names { get; } = LoadNames();
-    private static readonly Dictionary<string, int> Index =
-        Names.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.OrdinalIgnoreCase);
+    public static IReadOnlyList<string> Names => Map.Names;
     private static readonly ConcurrentDictionary<string, string?> ByPath = new(StringComparer.Ordinal);
 
-    public static bool Has(string? name) => !string.IsNullOrEmpty(name) && Index.ContainsKey(name);
-    public static int CellOf(string name) => Index.GetValueOrDefault(name, -1);
+    public static bool Has(string? name) => Map.Has(name);
 
     /// <summary>The PNG sheet (also served to the panel's icon picker).</summary>
-    public static Stream OpenSheet() => typeof(GameIcons).Assembly.GetManifestResourceStream("gameicons/minimap.png")!;
-
-    private static string[] LoadNames()
-    {
-        using var s = new StreamReader(typeof(GameIcons).Assembly.GetManifestResourceStream("gameicons/minimap.txt")!);
-        return s.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    }
+    public static Stream OpenSheet() => Map.Open();
 
     // First hit wins, so the specific term comes before the general one.
     private static readonly (string Term, string Icon)[] Terms =
@@ -116,7 +132,7 @@ public static class GameIcons
 
 /// <summary>Game icons as Direct2D bitmaps, resampled once to the exact pixel size asked for (scaling the 64 px art on
 /// every frame looks grainy below ~40 px).</summary>
-public sealed class GameIconCache : IDisposable
+public sealed class GameIconCache(IconSheet art) : IDisposable
 {
     private readonly Dictionary<(string, int), ID2D1Bitmap?> _bitmaps = new();
     private byte[]? _sheet;      // premultiplied BGRA
@@ -128,7 +144,7 @@ public sealed class GameIconCache : IDisposable
         size = Math.Clamp(size, 8, 128);
         if (_bitmaps.TryGetValue((name, size), out var hit)) return hit;
         ID2D1Bitmap? bmp = null;
-        var cell = GameIcons.CellOf(name);
+        var cell = art.CellOf(name);
         if (cell >= 0 && Sheet() is { } sheet)
         {
             var px = Resample(sheet, _stride, cell % GameIcons.Columns * GameIcons.Cell, cell / GameIcons.Columns * GameIcons.Cell, size);
@@ -146,7 +162,7 @@ public sealed class GameIconCache : IDisposable
         try
         {
             using var factory = new IWICImagingFactory();
-            using var s = GameIcons.OpenSheet();
+            using var s = art.Open();
             using var decoder = factory.CreateDecoderFromStream(s, DecodeOptions.CacheOnLoad);
             using var frame = decoder.GetFrame(0);
             using var conv = factory.CreateFormatConverter();

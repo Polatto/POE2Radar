@@ -28,6 +28,6 @@ export const comboName = b => (b.ctrl ? 'Ctrl+' : '') + (b.alt ? 'Alt+' : '') + 
 export const sameCombo = (a, b) => a.vk === b.vk && !!a.ctrl === !!b.ctrl && !!a.alt === !!b.alt && !!a.shift === !!b.shift;
 
 /** What the overlay's fixed keys do (codes come from /api/features). */
-export const BUILTIN = { 0x75: 'Rota até o ponto mais perto', 0x76: 'Limpar as rotas', 0x77: 'Ligar e desligar o auto-flask', 0x78: 'Fechar o radar',
+export const BUILTIN = { 0x75: 'Rota até o ponto mais perto', 0x76: 'Limpar as rotas', 0x78: 'Fechar o radar',
   0x79: 'Marcar início e fim de rota no Atlas', 0x7B: 'Abrir este painel' };
 export const builtinName = b => BUILTIN[b.vk] || (/price unit/.test(b.label) ? 'Trocar a moeda dos preços' : b.label);

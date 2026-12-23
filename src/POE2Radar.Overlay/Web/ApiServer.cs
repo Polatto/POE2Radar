@@ -23,12 +23,12 @@ namespace POE2Radar.Overlay.Web;
 ///       &amp;radius=80                — only within N grid units of the player
 ///       &amp;limit=50                 — cap results (default 500)
 ///   GET  /api/icons               — the icon library (name + viewBox + paths) for the dashboard pickers
-///   GET  /api/settings            — current radar/visual settings (+ read-only flask mirror)
+///   GET  /api/settings            — current radar/visual settings
 ///   POST /api/settings            — write whitelisted radar/visual settings only (flags + calibration);
-///                                   loopback-Host-gated; never exposes flask/automation writes
+///                                   loopback-Host-gated
 ///   GET  /api/features            — every FeatureToggles feature: id/name/group/enabled/binding + built-in keys
 ///   POST /api/features            — {id, enabled?, binding?: {vk,ctrl,alt,shift}|null}; loopback-gated;
-///                                   auto-flask is read-only, built-in hotkeys can't be bound
+///                                   built-in hotkeys can't be bound
 ///   GET  /api/nav                 — current navigation-target selection (ids + color slots)
 ///   POST /api/nav                 — toggle/clear a navigation target (draw-only; never sends input to
 ///                                   the game); loopback-Host-gated like POST /api/settings
@@ -558,8 +558,8 @@ public sealed class ApiServer : IDisposable
     }
 
     /// <summary>
-    /// The settings the dashboard may read AND write. Covers radar/visual options plus auto-flask
-    /// tuning (thresholds, cooldowns, keys). All writes are loopback-Host-gated (see Handle), so a
+    /// The settings the dashboard may read AND write. Covers the radar/visual options.
+    /// All writes are loopback-Host-gated (see Handle), so a
     /// cross-origin site can't reach them. The API port is read-only here (changing it needs a
     /// restart). This object also doubles as the GET payload.
     /// </summary>
@@ -592,14 +592,6 @@ public sealed class ApiServer : IDisposable
         scaleMul = _settings.ScaleMul,
         offX = _settings.OffX,
         offY = _settings.OffY,
-        lifeFlaskMode = _settings.LifeFlaskMode,
-        lifeThresholdPct = _settings.LifeThresholdPct,
-        esThresholdPct = _settings.EsThresholdPct,
-        manaThresholdPct = _settings.ManaThresholdPct,
-        lifeCooldownMs = _settings.LifeCooldownMs,
-        manaCooldownMs = _settings.ManaCooldownMs,
-        lifeKey = _settings.LifeKey,
-        manaKey = _settings.ManaKey,
         apiPort = _settings.ApiPort, // display only — changing it needs a restart
         styles = _settings.Styles,   // per-item icon shapes/colors/sizes + mechanic overrides
         hpBars = _settings.HpBars,   // monster HP-bar geometry (width/height/offset)
@@ -647,12 +639,11 @@ public sealed class ApiServer : IDisposable
                 };
             }),
             builtins = FeatureToggles.BuiltInHotkeys(_settings).Select(x => new { vk = x.Vk, label = x.Label }),
-            flaskKeys = new[] { _settings.LifeKey, _settings.ManaKey },
         };
     }
 
     /// <summary>POST /api/features: <c>{ id, enabled?: bool, binding?: {vk,ctrl,alt,shift} | null }</c>.
-    /// Sets the feature on/off (refused for non-API-writable features, i.e. auto-flask) and/or binds/clears its
+    /// Sets the feature on/off (refused for non-API-writable features) and/or binds/clears its
     /// toggle hotkey (refused when the key is a built-in hotkey or a bare modifier). Persists via the normal
     /// settings save; the overlay live-applies side effects from its per-tick settings diff. Null = OK, else error.</summary>
     private string? ApplyFeature(string body)
@@ -668,7 +659,7 @@ public sealed class ApiServer : IDisposable
         if (root.TryGetProperty("enabled", out var en))
         {
             if (!TryBool(en, out var on)) return "enabled must be true/false";
-            if (!f.ApiWritable) return $"{f.Name} can only be toggled from the keyboard (F8 or its bound hotkey)";
+            if (!f.ApiWritable) return $"{f.Name} can only be toggled from the keyboard";
             f.Set(_settings, on);
             changed |= !f.IsAction;   // an action fires on "true" and persists nothing
         }
@@ -728,15 +719,6 @@ public sealed class ApiServer : IDisposable
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;
                 case "hpBarRare" when TryBool(p.Value, out var b): _settings.HpBarRare = b; applied.Add(p.Name); break;
                 case "hpBarUnique" when TryBool(p.Value, out var b): _settings.HpBarUnique = b; applied.Add(p.Name); break;
-                case "lifeFlaskMode" when p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { } m
-                    && (m is "Health" or "EnergyShield" or "Either"): _settings.LifeFlaskMode = m; applied.Add(p.Name); break;
-                case "lifeThresholdPct" when TryFloat(p.Value, out var f): _settings.LifeThresholdPct = Math.Clamp(f, 0f, 100f); applied.Add(p.Name); break;
-                case "esThresholdPct" when TryFloat(p.Value, out var f): _settings.EsThresholdPct = Math.Clamp(f, 0f, 100f); applied.Add(p.Name); break;
-                case "manaThresholdPct" when TryFloat(p.Value, out var f): _settings.ManaThresholdPct = Math.Clamp(f, 0f, 100f); applied.Add(p.Name); break;
-                case "lifeCooldownMs" when TryInt(p.Value, out var n): _settings.LifeCooldownMs = Math.Clamp(n, 0, 60000); applied.Add(p.Name); break;
-                case "manaCooldownMs" when TryInt(p.Value, out var n): _settings.ManaCooldownMs = Math.Clamp(n, 0, 60000); applied.Add(p.Name); break;
-                case "lifeKey" when TryInt(p.Value, out var n): _settings.LifeKey = Math.Clamp(n, 1, 255); applied.Add(p.Name); break;
-                case "manaKey" when TryInt(p.Value, out var n): _settings.ManaKey = Math.Clamp(n, 1, 255); applied.Add(p.Name); break;
                 // Atlas declutter + content-icon + route-chevron options (#3/#4/#5).
                 case "atlasHideCompleted" when TryBool(p.Value, out var b): _settings.AtlasHideCompleted = b; applied.Add(p.Name); break;
                 case "atlasHideAccessible" when TryBool(p.Value, out var b): _settings.AtlasHideAccessible = b; applied.Add(p.Name); break;
@@ -808,7 +790,7 @@ public sealed class ApiServer : IDisposable
                     if (TryParseAtlasGroups(p.Value, out var grps)) { _settings.AtlasGroups = grps; _settings.AtlasGroupsSeeded = true; applied.Add(p.Name); }
                     break;
                 // Any other top-level FeatureToggles bool (overlayEnabled, showNavPaths, atlasShowRoute, …) — the
-                // registry is the whitelist; non-API-writable features (auto-flask) are refused.
+                // registry is the whitelist; non-API-writable features are refused.
                 case var k when FeatureToggles.TryGet(k) is { ApiWritable: true } ft && !k.Contains('.') && TryBool(p.Value, out var fb):
                     ft.Set(_settings, fb); applied.Add(p.Name); break;
                 // Anything else (apiPort, unknown keys) is ignored by design.
@@ -1261,7 +1243,7 @@ public sealed class ApiServer : IDisposable
             areaName = ZoneGuide.Shared.FriendlyName(s.AreaCode),
             areaAct = ZoneGuide.Shared.Area(s.AreaCode)?.Act ?? 0,
             mapVisible = s.MapVisible, zoom = s.Zoom,
-            hpPct = s.HpPct, manaPct = s.ManaPct, esPct = s.EsPct, autoFlask = s.AutoFlask, flask = s.FlaskNote,
+            hpPct = s.HpPct, manaPct = s.ManaPct, esPct = s.EsPct,
             player = new { x = s.Player.X, y = s.Player.Y },
             entityCount = s.Entities.Count,
             poiCount = s.Entities.Count(e => e.Poi),
@@ -1383,8 +1365,6 @@ public sealed record RadarState(
     float HpPct,
     float ManaPct,
     float EsPct,
-    bool AutoFlask,
-    string FlaskNote,
     string AreaCode,
     string CharName,
     int CharLevel,
@@ -1409,5 +1389,5 @@ public sealed record RadarState(
 {
     public static readonly RadarState Empty =
         new(false, 0, 0, false, 0, System.Numerics.Vector2.Zero,
-            Array.Empty<Poe2Live.EntityDot>(), Array.Empty<Poe2Live.Landmark>(), 100, 100, 100, false, "", "", "", 0);
+            Array.Empty<Poe2Live.EntityDot>(), Array.Empty<Poe2Live.Landmark>(), 100, 100, 100, "", "", 0);
 }

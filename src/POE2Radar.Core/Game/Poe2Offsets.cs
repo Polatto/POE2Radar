@@ -608,14 +608,16 @@ public static class Poe2
             { 0x00542EF3, 0x00402EF3, 0x00502EF1 };
     }
 
-    /// <summary>Ritual tribute-shop reward grid. The reward TILES are item-slot UiElements (same "ItemFrame"
-    /// element type as the flask bar): each holds its reward item Entity at <see cref="TileSlotItem"/>. The
-    /// grid is found by walking up from a shop-signature text element to the ancestor whose child is a
-    /// container of these tiles (see <c>Poe2Live.ReadRitualRewards</c>). Validated live 2026-06-20 (Research
-    /// <c>--tooltip-capture</c>): all 5 offered rewards read as full item entities with no hover needed.</summary>
+    /// <summary>Ritual Favours window, a UiRoot child found by the names of its buttons (<c>Poe2Live.ReadRitual</c>). Its reward TILES are
+    /// item-slot UiElements (same element as the flask bar) that also point to what the item costs. ✓ live 2026-12-23 (Research
+    /// <c>--ritual-watch</c>, <c>--ritual-cost</c>): 7 of 7 costs, one checked on its tooltip, before, during and after a defer.</summary>
     public static class Ritual
     {
         public const int TileSlotItem = 0x4E0; // ✓ 2026-12-13 PoE2 1.0 (--hover-diag: 4/4 flask-bar slots → FourFlaskLife9/Mana9/Charm9/Charm3; unchanged by 1.0). 2026-11-18 patch -0x18 (was 0x4F8); item-slot UiElement → reward item Entity (also the flask-bar slot field)
+        public const int TileCost = 0x6C8;     // → { int now; u16 now; u16 full price; byte tribute covers it }
+        public const int CostNow = 0x04, CostFull = 0x06;   // now = the fee (a tenth) while the hourglass is on
+        public const ushort CostDeferred = 0xFFFF;          // already deferred: no cost any more
+        public const string DeferButton = "layby_pay_button", KingButton = "tribute_button";   // element names
     }
 
     /// <summary>Temple Console (Incursion 2) panel, a UiRoot child found by shape (<c>Poe2Live.ReadTemple</c>). ✓ live 2026-12-23

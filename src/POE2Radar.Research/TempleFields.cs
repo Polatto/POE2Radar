@@ -74,13 +74,20 @@ internal static class TempleFields
         foreach (var c in Kids(board).Concat(Kids(Kids(panel)[7])))
             Console.WriteLine($"{Std(c + Poe2.UiElement.Name),-7} | {Hex(c + 0x504, 12)}");
         var view = new Poe2Live(r, slot).ReadTemple(igs, 2560, 1080);
-        if (view == null) Console.WriteLine("ReadTemple: null (layout changed?)");
+        if (view == null)
+        {
+            Console.WriteLine("ReadTemple: null (closed, or the layout changed). Where the medallions were:");
+            var live = new Poe2Live(r, slot);
+            if (Kids(Kids(panel)[Poe2.Temple.MedallionsChild]) is { Count: > 2 } box)
+                foreach (var m in Kids(box[2]))
+                    Console.WriteLine($"  {(live.TryUiElementRect(m, 2560, 1080, out var mx, out var my, out var mw, out var mh) ? $"{mx:0} {my:0} {mw:0}x{mh:0}" : "hidden")}");
+        }
         else
         {
             for (var row = 0; row < 9; row++)
                 Console.WriteLine($"row {row}: " + string.Join(", ", Enumerable.Range(0, 9).Select(c => view.Board[row * 9 + c]).Select(c => c.Empty ? "." : c.Room == TempleRoom.Path ? $"Path[{c.Exits}]" : $"{c.Room} {c.Tier}{(c.Boosted ? "+" : "")}")));
             Console.WriteLine("cards: " + string.Join(", ", view.Cards.Select(c => $"{c.Room} {c.Exits}{(c.InHand ? " (in hand)" : "")}")) + "   at " + string.Join(" ", view.CardRects));
-            Console.WriteLine("medallions: " + string.Join(", ", view.Medallions) + $"   panels {view.CardsPanel} {view.MedallionsPanel}  entrance at {view.Entry[TempleRules.EntranceCell]}");
+            Console.WriteLine("medallions: " + string.Join(", ", view.Medallions) + "   at " + string.Join(" ", view.MedallionRects) + $"   panels {view.CardsPanel} {view.MedallionsPanel}  entrance at {view.Entry[TempleRules.EntranceCell]}");
             var solved = TempleRules.Solve(view.Board, TempleRules.Boosts(view.Board, 4), 4);
             var wrong = 0;
             foreach (var c in Kids(board))
@@ -95,10 +102,10 @@ internal static class TempleFields
                 wrong++; Console.WriteLine($"  rule differs at ({a}, {b}) {cell.Room}: links {mine} vs {(TempleSide)(links & 15)}, tier {solved.Tiers[i]} vs {tier}, power {solved.Power[i]} vs {power}");
             }
             Console.WriteLine($"rules against the game: {solved.T.Count(c => !c.Empty)} rooms, {wrong} different");
-            foreach (var full in new[] { false, true })
+            foreach (var goal in Enum.GetValues<TempleGoal>())
             {
-                var plan = TemplePlanner.Decide(view.Board, view.Cards, view.Medallions, false, full);
-                Console.WriteLine($"plan (full tree {full}): " + string.Join("; ", plan.Steps.Select(s => $"{s.Room} -> row {s.Cell / 9} col {s.Cell % 9}")) + " | left " + string.Join(" ", plan.Left) + " | " + string.Join(" ", plan.Uses.Select(u => $"{view.Medallions[u.Medallion].Kind}:{(u.Now ? "now " + u.Cell : u.Hold)}")));
+                var plan = TemplePlanner.Decide(view.Board, view.Cards, view.Medallions, goal, true);
+                Console.WriteLine($"plan ({goal}, full tree): " + string.Join("; ", plan.Steps.Select(s => $"{s.Room} -> row {s.Cell / 9} col {s.Cell % 9}")) + " | left " + string.Join(" ", plan.Left) + " | " + string.Join(" ", plan.Uses.Select(u => $"{view.Medallions[u.Medallion].Kind}:{(u.Now ? "now " + u.Cell : u.Hold)}")));
             }
         }
         if (span <= 0) { return 0; }

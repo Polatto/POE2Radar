@@ -3,8 +3,8 @@
 An external, mostly read-only **map/radar overlay for Path of Exile 2**.
 
 It attaches to the PoE2 client, reads game state directly out of process memory (no injection, no
-hooks), and draws a terrain + entity overlay on top of the game's map — plus an optional auto-flask
-quality-of-life feature.
+hooks), and draws a terrain + entity overlay on top of the game's map. It only shows
+information: it never sends a key or a click to the game.
 
 > ⚠️ **Use at your own risk.** This reads another process's memory and can send keystrokes to the
 > game. Automating input may violate Path of Exile's Terms of Service and could put your account at
@@ -20,7 +20,7 @@ stays read-only: nothing in this fork writes to game memory.
 
 - Built-in **Map Boss** marker: endgame maps mark their boss arena tile as soon as the map loads (toggle in the dashboard). It also covers the other endgame areas opened from the atlas, such as the Breachstone *Twisted Domain* and the Delirium, Abyss and Ritual pinnacle arenas, and it re-scans for a while if the tiles were not loaded yet.
 - **Remember rares & bosses**: rare and unique monsters keep a dimmed outline marker at their last-known spot after they leave network range. A marker is cleared when the monster is seen dead, when you come back and it is gone, or when you change area. Remembered uniques can still be picked as nav targets. Dashboard switch *Remember rares & bosses*, setting `RememberRareUnique` (on by default).
-- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F6–F12) can't be reused; duplicate or flask-key combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing. Auto-flask stays keyboard-only (F8 or its bound key), never armed from the dashboard.
+- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F6–F12) can't be reused; duplicate combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing.
 - **Terrain refresh**: the radar map now re-reads the walkable grid when it changes after load (a Breach expanding, doors opening, a grid still streaming in). Before, it was read once per area, so the map could stay incomplete.
 
 Fixes and additions so far:
@@ -117,16 +117,13 @@ Fixes and additions so far:
 - **Customizable icons & display rules** — per-rule icon shape/color/size/opacity, editable live in
   the dashboard; drop your own `*.svg` into the `icons/` folder next to the exe to add or override
   any icon.
-- **Auto-flask** (opt-in input) — presses the life/mana flask key below a Life, Energy Shield, or
-  mana threshold (selectable). Hard-gated: only when PoE2 is the foreground window, with cooldowns
-  and an **F8 kill-switch**.
 - **Control panel** — its own app window (**F12** in-game, or the tray icon). It opens with the exe and
   waits for the game; closing it only hides it. The same page is served at `http://localhost:7777`, and
   the previous dashboard stays at `/classic`. `--no-panel` skips the window, `--console` shows the live
   log. Without the WebView2 runtime (built into Windows 11) it opens in the browser instead. It has a
   searchable list of every entity/landmark you can click to navigate to, plus settings tabs (radar
   display + icon styling, monster HP bars, atlas tracking, loot-value pricing/league, monster-mod
-  rules, auto-flask tuning). Served same-origin only; setting/navigation writes are loopback-gated.
+  rules). Served same-origin only; setting/navigation writes are loopback-gated.
   Read endpoints: `GET /state`, `/entities`, `/landmarks`, `/api/icons`.
 
 ## Download (no build required)
@@ -156,7 +153,7 @@ Reading another process generally requires running the overlay **as Administrato
 
 To **exit**: right-click the **POE2Radar system-tray icon → Fechar o POE2Radar**, or press **F9**.
 
-Hotkeys: **F8** toggles auto-flask; **F9** quits; **F12** opens the control panel; **F6** routes to
+Hotkeys: **F9** quits; **F12** opens the control panel; **F6** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
 hovered tile and sets a route start/end. All other settings live in the dashboard (no calibration
 hotkeys, to avoid accidental presses).
@@ -185,7 +182,7 @@ Three projects:
 - `src/POE2Radar.Core` — memory plumbing (`OpenProcess` + `ReadProcessMemory`), the PoE2 offset
   table (`Game/Poe2Offsets.cs`), and the live read layer (`Game/Poe2Live.cs`).
 - `src/POE2Radar.Overlay` — the radar `.exe`: attaches, AOB-resolves the game roots, runs the tick
-  loop, renders the Direct2D overlay, serves the API, and (opt-in) drives auto-flask input.
+  loop, renders the Direct2D overlay, and serves the API.
 - `src/POE2Radar.Research` — dev-time offset discovery/validation tools (AOB scan, HP value-scan,
   entity/tile/UI probes, an area-change watcher). Never linked into the overlay binary.
 

@@ -176,13 +176,16 @@ public sealed class PriceBook
             ? new PriceResult(p.Name, p.Exalted, p.Quantity, p.Category) : null;
     }
 
-    /// <summary>Display unit for <see cref="Format"/>: "Auto" (div when ≥ 1 div, else ex — the original
-    /// behaviour), "Exalted" (always ex) or "Divine" (always div). Set from <c>HoverPrice.PriceUnit</c> each
-    /// world tick; shared by every price chip (hover, loot tags, ground labels, ritual, runeforge).</summary>
+    /// <summary>Display unit for <see cref="Format"/>: "Auto" (div when ≥ 1 div, else ex — the original behaviour),
+    /// "AutoChaos" (same, over chaos: some leagues trade in it), or always "Exalted", "Chaos" or "Divine". Set from
+    /// <c>HoverPrice.PriceUnit</c> each world tick; shared by every price on screen.</summary>
     public volatile string Unit = "Auto";
 
-    /// <summary>The supported <see cref="Unit"/> values, in hotkey cycle order.</summary>
-    public static readonly string[] Units = { "Auto", "Exalted", "Divine" };
+    /// <summary>The supported <see cref="Unit"/> values, in hotkey cycle order, with the name shown on screen.</summary>
+    private static readonly (string Unit, string Name)[] UnitNames =
+        { ("Auto", "Exalted e Divine"), ("AutoChaos", "Chaos e Divine"), ("Exalted", "Exalted"), ("Chaos", "Chaos"), ("Divine", "Divine") };
+    public static readonly string[] Units = UnitNames.Select(u => u.Unit).ToArray();
+    public static string UnitName(string unit) => UnitNames.First(u => u.Unit == NormalizeUnit(unit)).Name;
 
     /// <summary>Normalize a unit string to one of <see cref="Units"/> (unknown → "Auto").</summary>
     public static string NormalizeUnit(string? u)
@@ -191,13 +194,13 @@ public sealed class PriceBook
         return "Auto";
     }
 
-    /// <summary>Convert an Exalted value to a short display string in the configured <see cref="Unit"/>
-    /// (Auto = the largest sensible unit). Divine needs a known Ex/Div rate; without one it falls back to ex.</summary>
+    /// <summary>Convert an Exalted value to a short display string in the configured <see cref="Unit"/>.
+    /// Divine and Chaos need their rate; without one the value stays in ex.</summary>
     public string Format(double ex)
     {
         var unit = Unit;
-        var haveRate = ExPerDivine > 1;
-        if (unit == "Divine" && haveRate)
+        var haveDiv = ExPerDivine > 1;
+        if (unit == "Divine" && haveDiv)
         {
             var d = ex / ExPerDivine;
             if (d >= 10) return $"{d:0.#} div";
@@ -205,9 +208,17 @@ public sealed class PriceBook
             if (d >= 0.001) return $"{d:0.###} div";
             return "<0.001 div";
         }
-        if (unit != "Exalted" && haveRate && ex >= ExPerDivine) return $"{ex / ExPerDivine:0.##} div";
+        if (unit is ("Auto" or "AutoChaos") && haveDiv && ex >= ExPerDivine) return $"{ex / ExPerDivine:0.##} div";
+        if (unit is ("Chaos" or "AutoChaos") && HaveChaos)
+        {
+            var c = ex / ExPerChaos;
+            return c >= 100 ? $"{c:0} chaos" : c >= 0.01 || c <= 0 ? $"{c:0.##} chaos" : "<0.01 chaos";
+        }
         return ex >= 1000 ? $"{ex:0} ex" : $"{ex:0.##} ex";
     }
+
+    /// <summary>Exactly 1 is the value before any rate loads.</summary>
+    private bool HaveChaos => ExPerChaos > 0 && ExPerChaos != 1;
 
     // ── fetch ────────────────────────────────────────────────────────────────
 

@@ -46,6 +46,7 @@ public sealed class OverlayRenderer : IDisposable
 
     private OverlayPen? _pen;              // text, plates and chips
     private GameIconCache? _gameIcons;     // the game's own map icons
+    private GameIconCache? _templeIcons;   // rooms and medallions of the Temple Console
     private ID2D1StrokeStyle? _round;      // round joints for route lines
     private ID2D1SolidColorBrush? _bPath;  // recolored per route via SetColor
     private ID2D1SolidColorBrush? _bStyle; // scratch brush for config-driven icons / HP bars (recolored per draw)
@@ -58,7 +59,8 @@ public sealed class OverlayRenderer : IDisposable
         if (_ready) return;
         var rt = _window.RenderTarget;
         _pen = new OverlayPen(rt, _window.DWriteFactory);
-        _gameIcons = new GameIconCache();
+        _gameIcons = new GameIconCache(GameIcons.Map);
+        _templeIcons = new GameIconCache(GameIcons.Temple);
         _round = ((ID2D1Factory)rt.Factory).CreateStrokeStyle(new StrokeStyleProperties { StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round });
         _bPath     = rt.CreateSolidColorBrush(Skin.Blue);
         _bStyle    = rt.CreateSolidColorBrush(Skin.Ivory);
@@ -668,6 +670,7 @@ public sealed class OverlayRenderer : IDisposable
     /// tier color are precomputed in RadarApp. High-value rewards get a gold border. No world projection.</summary>
     private void DrawRitualRewards(ID2D1RenderTarget rt, RenderContext ctx)
     {
+        if (ctx.RitualGuide is { } guide) DrawRitualGuide(ctx, guide);
         if (ctx.RitualRewards is not { Count: > 0 } labels) return;
         var pen = _pen!;
         foreach (var r in labels)      // on the tile's bottom edge
@@ -984,52 +987,109 @@ public sealed class OverlayRenderer : IDisposable
         }
     }
 
-    /// <summary>Temple Console guide: the number of each step on its cell and on its card, and a panel saying why, between the board
+    /// <summary>Temple Console guide: an arrow on the card or medallion to use now and on the cell it goes to, and a panel with every step and why, between the board
     /// and the game's right column (on 16:9 it moves left as needed, over the empty corner above the board's right tip).</summary>
     private void DrawTemple(RenderContext ctx, TempleGuideView view)
     {
         var pen = _pen!;
-        void Disc(float x, float y, float r, int n, bool ring)
+        foreach (var a in view.Arrows)
         {
-            x = MathF.Round(x); y = MathF.Round(y);
-            if (ring) pen.Fill(new Vortice.RawRectF(x - r - pen.U(2), y - r - pen.U(2), x + r + pen.U(2), y + r + pen.U(2)), Skin.Steel.Fade(0.85f), r + pen.U(2));
-            pen.Fill(new Vortice.RawRectF(x - r, y - r, x + r, y + r), Skin.Blue, r);
-            var s = n.ToString(CultureInfo.InvariantCulture);
-            pen.Text(s, Face.Strong, x - pen.Width(s, Face.Strong) * 0.5f, y - r, r * 2f, Skin.OnBlue);
+            var r = pen.U(15);
+            switch (a.Spot)
+            {
+                case TempleSpot.Card: GuideArrow(a.X + pen.U(18), a.Y, r, 1f, 0f, true); break;
+                case TempleSpot.Medallion: GuideArrow(a.X + pen.U(8), a.Y + pen.U(8), r, -1f, 0f, true); break;
+                case TempleSpot.Room: GuideArrow(a.X, a.Y + pen.U(4), r, 0f, 1f, true); break;      // on the cell's top corner: the room stays in view
+                default: GuideArrow(a.X, a.Y, r, 0f, 1f, true); break;
+            }
         }
-        foreach (var d in view.Discs) Disc(d.OnCard ? d.X + pen.U(16) : d.X, d.Y, pen.U(13), d.Number, true);
         if (!view.ShowPanel || view.Lines.Count == 0) return;
 
-        float k = ctx.WindowHeight / 1079f, w = pen.U(340), pad = pen.U(12), inner = w - pad * 2f, indent = pen.U(30);
+        float k = ctx.WindowHeight / 1079f, w = pen.U(352);
         var x = MathF.Round(MathF.Min(ctx.WindowWidth * 0.5f + 478f * k, MathF.Min(view.RightEdge, ctx.WindowWidth) - pen.U(12) - w));   // 478 = the board's right tip
-        var y = MathF.Round(70f * k);
+        DrawGuidePanel(view.Lines, x, MathF.Round(70f * k), w);
+    }
 
+    /// <summary>The arrow of a guide, on a disc: it points the way the piece travels, or at what to click.</summary>
+    private void GuideArrow(float x, float y, float r, float dx, float dy, bool ring)
+    {
+        var pen = _pen!; x = MathF.Round(x); y = MathF.Round(y);
+        if (ring) pen.Fill(new Vortice.RawRectF(x - r - pen.U(2), y - r - pen.U(2), x + r + pen.U(2), y + r + pen.U(2)), Skin.Steel.Fade(0.85f), r + pen.U(2));
+        pen.Fill(new Vortice.RawRectF(x - r, y - r, x + r, y + r), Skin.Blue, r);
+        var c = new NumVec2(x, y); var d = new NumVec2(dx, dy) * r; var side = new NumVec2(-dy, dx) * r;
+        var (rt, tip, w) = (_window.RenderTarget, c + d * 0.52f, r * 0.2f);
+        _bStyle!.Color = Skin.OnBlue;
+        rt.DrawLine(c - d * 0.52f, tip, _bStyle, w, _round);
+        rt.DrawLine(tip, c + d * 0.06f + side * 0.44f, _bStyle, w, _round);
+        rt.DrawLine(tip, c + d * 0.06f - side * 0.44f, _bStyle, w, _round);
+    }
+
+    /// <summary>Ritual Favours guide: the arrow on what to click now, and a panel right of the window (under the game's corner minimap, which
+    /// moves there while the inventory is open). Without room for it (16:9) the panel goes to the top, over the window's ornament.</summary>
+    private void DrawRitualGuide(RenderContext ctx, RitualGuideView view)
+    {
+        var pen = _pen!;
+        if (view.ArrowY >= 0f)
+            if (view.ArrowDown) GuideArrow(view.ArrowX, view.ArrowY - pen.U(11), pen.U(15), 0f, 1f, true);
+            else GuideArrow(view.ArrowX + pen.U(4), view.ArrowY + pen.U(6), pen.U(15), 0.71f, 0.71f, true);
+        float k = ctx.WindowHeight / 1079f, w = pen.U(352), right = view.Window.X + view.Window.W - pen.U(14);   // its rect has empty margins
+        if (right + w <= ctx.WindowWidth - 662f * k) DrawGuidePanel(view.Lines, MathF.Round(right), MathF.Round(270f * k), w);   // 662 = the inventory
+        else DrawGuidePanel(view.Lines, MathF.Round(view.Window.X + (view.Window.W - pen.U(520)) * 0.5f), pen.U(4), pen.U(520));
+    }
+
+    private void DrawGuidePanel(IReadOnlyList<TempleLine> lines, float x, float y, float w)
+    {
+        var pen = _pen!; float pad = pen.U(12), inner = w - pad * 2f, disc = pen.U(20), gap = pen.U(8), big = pen.U(36), small = pen.U(24);
         // Lay the lines out first: the plate needs the height.
-        var rows = new List<(TempleTone Tone, string Text, float X, float Y, float H, int Number, bool Rule)>();
+        var rows = new List<(TempleTone Tone, string Text, float X, float Y, float H, bool Next, bool Rule)>();
+        var marks = new List<(TempleMark Mark, float X, float Y, float Side)>();
         var cy = pen.U(8); var inStep = false; var last = TempleTone.Title;
-        foreach (var l in view.Lines)
+        foreach (var l in lines)
         {
-            if (l.Tone == TempleTone.Hint && last == TempleTone.Text && rows.Exists(r => r.Number > 0)) cy += pen.U(8);   // closing note
+            if (l.Tone == TempleTone.Hint && last == TempleTone.Text && rows.Exists(r => r.Tone == TempleTone.Name)) cy += pen.U(8);   // closing note
             last = l.Tone;
             inStep = l.Tone == TempleTone.Name || (inStep && l.Tone == TempleTone.Text);   // a step's reason lines up with its name
             cy += pen.U(l.Tone switch { TempleTone.Name => 6, TempleTone.Head => 10, _ => 0 });
             var h = pen.U(l.Tone switch { TempleTone.Title => 28, TempleTone.Name or TempleTone.Head => 21, _ => 18 });
-            var ix = inStep ? indent : 0f; var number = l.Number; var rule = l.Tone == TempleTone.Head;
+            var ix = inStep ? disc + gap + big + gap : l.Mark.Any ? small + gap : 0f; var next = l.Next; var rule = l.Tone == TempleTone.Head;
+            // A step's art spans its name and the first line of its reason; in the lists below it is one row, taller than the text.
+            if (l.Mark.Any && inStep) marks.Add((l.Mark, x + pad + disc + gap, y + cy + (h + pen.U(18) - big) * 0.5f, big));
+            else if (l.Mark.Any) { h = pen.U(26); marks.Add((l.Mark, x + pad, y + cy + (h - small) * 0.5f, small)); }
             foreach (var part in Wrap(l.Text, TempleFace(l.Tone), inner - ix))
             {
-                rows.Add((l.Tone, part, x + pad + ix, y + cy, h, number, rule));
-                cy += h; number = 0; rule = false;
+                rows.Add((l.Tone, part, x + pad + ix, y + cy, h, next, rule));
+                cy += h; next = false; rule = false; if (!inStep) h = pen.U(18);
             }
         }
         pen.Plate(new Vortice.RawRectF(x, y, x + w, y + cy + pen.U(10)));
         foreach (var r in rows)
         {
             if (r.Rule) pen.Rule(x + pad, x + w - pad, r.Y - pen.U(5));
-            if (r.Number > 0) Disc(x + pad + pen.U(10), r.Y + r.H * 0.5f, pen.U(10), r.Number, false);
+            if (r.Next) GuideArrow(x + pad + pen.U(10), r.Y + (r.H + pen.U(18)) * 0.5f, pen.U(10), 1f, 0f, false);   // level with the art
             pen.Text(r.Text, TempleFace(r.Tone), r.X, r.Y, r.H, r.Tone switch
             { TempleTone.Title or TempleTone.Name => Skin.Ivory, TempleTone.Head => Skin.Blue, TempleTone.Warn => Skin.Wait, TempleTone.Hint => Skin.Mail, _ => Skin.Ivory2 });
         }
+        foreach (var m in marks) DrawTempleMark(m.Mark, MathF.Round(m.X), MathF.Round(m.Y), m.Side);
     }
+
+    /// <summary>A room's or medallion's art; a Path is drawn as its corridors, leaning the way the board and the card show them.</summary>
+    private void DrawTempleMark(TempleMark mark, float x, float y, float side)
+    {
+        var rt = _window.RenderTarget; var px = (int)side;
+        if (mark.Icon != null) { if (_templeIcons!.Get(rt, mark.Icon, px) is { } bmp) rt.DrawBitmap(bmp, new Rect(x, y, px, px), 1f, BitmapInterpolationMode.Linear, (Rect?)null); return; }
+        float x0 = 0f, x1 = 0f, y0 = 0f, y1 = 0f;       // the arms' own box, so a bend sits in the middle of its square
+        foreach (var (s, dx, dy) in PathArms)
+            if ((mark.Exits & s) != 0) { x0 = MathF.Min(x0, dx); x1 = MathF.Max(x1, dx); y0 = MathF.Min(y0, dy); y1 = MathF.Max(y1, dy); }
+        var c = new NumVec2(x + side * (0.5f - (x0 + x1) * 0.5f), y + side * (0.5f - (y0 + y1) * 0.5f));
+        for (var pass = 0; pass < 2; pass++)
+        {
+            _bStyle!.Color = pass == 0 ? Skin.Steel : Skin.Ivory2;
+            foreach (var (s, dx, dy) in PathArms)
+                if ((mark.Exits & s) != 0) rt.DrawLine(c, c + new NumVec2(dx, dy) * side, _bStyle, side * (pass == 0 ? 0.26f : 0.15f), _round);
+        }
+    }
+    private static readonly (TempleSide Side, float X, float Y)[] PathArms =
+        { (TempleSide.North, 0.4f, -0.34f), (TempleSide.East, 0.4f, 0.34f), (TempleSide.South, -0.4f, 0.34f), (TempleSide.West, -0.4f, -0.34f) };
 
     private static Face TempleFace(TempleTone t) => t switch
     { TempleTone.Title => Face.Title, TempleTone.Name => Face.Strong, TempleTone.Head => Face.SmallStrong, _ => Face.Small };
@@ -1093,7 +1153,7 @@ public sealed class OverlayRenderer : IDisposable
             if (ctx.GameIcons) DrawGameIcon(rt, "Expedition2RemnantActive", c, pen.U(18));
             Ring(rt, c, pen.U(9), ColorFromU(m.IdentColor), 1.6f);               // same ring as on the map
             float tx = x + pad + pen.U(24);
-            var value = m.BestEx > 0 ? $"{m.BestEx:F0} ex" : "";
+            var value = m.BestEx > 0 ? Price(ctx, m.BestEx) : "";
             var room = x + w - pad - tx - pen.Width(value, Face.Strong) - pen.U(8);
             var used = pen.Text(m.AnchorName, Face.Strong, tx, cy, titleH, Skin.Ivory, room - pen.U(50));
             pen.Text($"{m.Holes} furos", Face.Small, tx + used + pen.U(8), cy, titleH, Skin.Mail, room - used - pen.U(8));
@@ -1103,13 +1163,15 @@ public sealed class OverlayRenderer : IDisposable
             foreach (var r in m.Rewards)
             {
                 if ((r.Ex <= 0 && !r.Pending) || shown >= 3) continue;
-                var ex = r.Ex > 0 ? $"{r.Ex:F0} ex" : "…";
+                var ex = r.Ex > 0 ? Price(ctx, r.Ex) : "…";
                 pen.TextRight(ex, Face.Small, x + w - pad, cy, line, Skin.Ivory2);
                 pen.Text(r.Trade || r.Ex <= 0 ? $"{r.Name} (trade)" : r.Name, Face.Small, tx, cy, line, Skin.Mail, x + w - pad - tx - pen.Width(ex, Face.Small) - pen.U(8));
                 cy += line; shown++;
             }
         }
     }
+
+    private static string Price(RenderContext ctx, double ex) => ctx.PriceText?.Invoke(ex) ?? $"{ex:F0} ex";
 
     /// <summary>The Currency Exchange "Sell Guide": a TOP-RIGHT panel (only while the exchange is open) that
     /// answers "what ratio do I list at to get the best return for what I'm selling?". The WANTED side is the
@@ -1724,7 +1786,7 @@ public sealed class OverlayRenderer : IDisposable
 
     public void Dispose()
     {
-        _pen?.Dispose(); _gameIcons?.Dispose(); _round?.Dispose(); _pointer?.Dispose();
+        _pen?.Dispose(); _gameIcons?.Dispose(); _templeIcons?.Dispose(); _round?.Dispose(); _pointer?.Dispose();
         _bPath?.Dispose(); _bStyle?.Dispose();
         foreach (var geo in _geoCache.Values.Where(g => g is not null).Distinct()) geo!.Dispose();
         _geoCache.Clear();

@@ -210,11 +210,10 @@ public sealed record RenderContext(
     float ScaleMul,
     float OffsetX,
     float OffsetY,
-    // Auto-flask status.
+    // Player pools.
     float HpPct,
     float ManaPct,
     float EsPct,
-    string FlaskNote,
     // Area / character HUD.
     string AreaCode,
     int CharLevel,
@@ -307,6 +306,7 @@ public sealed record RenderContext(
     IReadOnlyList<RuneLabel>? RuneLabels = null,
     // Priced ritual tribute-shop reward labels (screen-space; drawn whenever the shop is open).
     IReadOnlyList<RitualLabel>? RitualRewards = null,
+    RitualGuideView? RitualGuide = null,   // what to click now in the Favours window
     // Value chips drawn ON the game's own loot tags (screen-space rects, re-read live each frame). Covers
     // items the game already names; unidentified uniques use the world-projected ItemLabels instead.
     IReadOnlyList<LootTagLabel>? LootTags = null,
@@ -338,6 +338,8 @@ public sealed record RenderContext(
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
     // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
     TempleGuideView? Temple = null,
+    // Exalted value → text in the chosen price unit (PriceBook.Format).
+    Func<double, string>? PriceText = null,
     // Master "Overlay visible" switch OFF (RadarSettings.OverlayEnabled): draw nothing but the toast.
     bool OverlayHidden = false,
     // Draw the A* guidance routes to the selected nav targets (RadarSettings.ShowNavPaths).

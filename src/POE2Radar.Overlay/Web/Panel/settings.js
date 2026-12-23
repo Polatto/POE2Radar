@@ -26,7 +26,7 @@ export const PAGES = [
         { path: 'terrain.edgeColor', opacity: 'terrain.edgeOpacity', kind: 'tint', name: 'Paredes', help: 'O contorno das salas e corredores.' },
       ] },
       { title: 'Quando e como desenha', rows: [
-        { path: 'alwaysShowOverlay', name: 'Mostrar com o jogo em segundo plano', help: 'Bom para ver o resultado enquanto mexe aqui. O auto-flask continua parado fora do jogo.' },
+        { path: 'alwaysShowOverlay', name: 'Mostrar com o jogo em segundo plano', help: 'Bom para ver o resultado enquanto mexe aqui.' },
         { path: 'fpsCap', kind: 'select', cast: Number, name: 'Quadros por segundo', help: 'Menos quadros pesam menos no jogo.',
           options: [[0, 'Igual ao monitor'], [30, '30'], [60, '60'], [90, '90'], [120, '120'], [144, '144'], [165, '165'], [240, '240']] },
         { path: 'landmarkClusterGap', ...num(0, 64, 1, 'blocos'), name: 'Juntar pontos repetidos', help: 'Pontos iguais a essa distância viram um só. Maior deixa menos marcas no mapa.' },
@@ -84,9 +84,10 @@ export const PAGES = [
     id: 'templo', title: 'Templo', icon: 'temple', group: 2, lead: 'Diz onde pôr cada carta quando você abre o Temple Console.', keywords: 'atziri temple console carta sala medalhao architect incursion',
     sections: [
       { title: 'Guia do templo', rows: [
-        { path: 'temple.enabled', name: 'Guia do templo', help: 'Numera as casas e as cartas na ordem de colocar.' },
-        { path: 'temple.showPanel', name: 'Quadro com o porquê', help: 'Desligado, ficam só os números no tabuleiro.' },
-        { path: 'temple.atziri', name: 'Meta: chegar na Atziri', help: 'Desligado, o guia monta o templo que rende mais moeda.' },
+        { path: 'temple.enabled', name: 'Guia do templo', help: 'Uma seta mostra a próxima carta ou medalhão e a casa onde vai.' },
+        { path: 'temple.showPanel', name: 'Quadro com o porquê', help: 'Mostra todos os passos. Desligado, ficam só as setas.' },
+        { path: 'temple.goal', kind: 'select', name: 'Meta do templo', help: 'Currency Farm: salas que dão moeda. Atziri Farm: caminho até ela. Leveling: salas que dão XP, na campanha ou no endgame.',
+          options: [['Currency', 'Currency Farm'], ['Atziri', 'Atziri Farm'], ['Leveling', 'Leveling']] },
         { path: 'temple.fullTree', name: 'Árvore do templo completa', help: 'Ligue se você tem todos os Temple Points do Atlas: as salas vão até o IV.' },
       ] },
     ],
@@ -169,8 +170,8 @@ export const PAGES = [
     id: 'precos', title: 'Preços', icon: 'price', group: 2, lead: 'Quanto vale cada coisa, pelo poe.ninja.',
     sections: [
       { title: 'Geral', custom: 'prices', rows: [
-        { path: 'hoverPrice.priceUnit', kind: 'select', name: 'Moeda dos preços', help: 'Vale para todo preço que o radar mostra. No jogo, F11 troca.',
-          options: [['Auto', 'Automática'], ['Exalted', 'Exalted'], ['Divine', 'Divine']] },
+        { path: 'hoverPrice.priceUnit', kind: 'select', name: 'Moeda dos preços', help: 'Vale para todo preço que o radar mostra. Com duas moedas, vira divine a partir de 1 divine. No jogo, F11 troca.',
+          options: [['Auto', 'Exalted e Divine'], ['AutoChaos', 'Chaos e Divine'], ['Exalted', 'Só Exalted'], ['Chaos', 'Só Chaos'], ['Divine', 'Só Divine']] },
         { path: 'groundItems.league', kind: 'text', name: 'Liga', help: 'Em branco, usa a liga do seu personagem.' },
         { path: 'groundItems.minQuantity', ...num(0, 1000, 1, 'anúncios'), name: 'Desconfiar com menos de', help: 'Preço com poucos anúncios ganha um “?”. Em 0, nunca avisa.' },
       ] },
@@ -192,32 +193,13 @@ export const PAGES = [
       ] },
       { title: 'Telas de recompensa', rows: [
         { path: 'groundItems.showRitual', name: 'Preço no Ritual' },
+        { path: 'groundItems.ritualGuide', name: 'Guia do Ritual', help: 'Uma seta mostra o que clicar agora: pegar, adiar, rerolar ou mandar o tributo pro rei.' },
         { path: 'groundItems.showRuneforge', name: 'Preço no Runeforge' },
       ] },
       { title: 'Currency Exchange', rows: [
         { path: 'currencyExchange.enabled', name: 'Quadro com as melhores taxas', help: 'Aparece quando você abre o Currency Exchange.' },
         { path: 'currencyExchange.collapsed', name: 'Quadro de taxas recolhido' },
         { path: 'currencyExchange.maxRows', ...num(1, 64), name: 'Linhas de cada lado' },
-      ] },
-    ],
-  },
-  {
-    id: 'flask', title: 'Flask', icon: 'flask', group: 3, lead: 'Aperta o flask por você quando a vida ou a mana cai. Só com o jogo na frente.',
-    sections: [
-      { title: 'Auto-flask', rows: [
-        { path: 'autoFlaskEnabled', kind: 'locked', name: 'Auto-flask', help: 'Por segurança, só liga pelo teclado, dentro do jogo: F8 ou a tecla que você puser aqui.' },
-      ] },
-      { title: 'Flask de vida', rows: [
-        { path: 'lifeFlaskMode', kind: 'select', name: 'O que vigiar', options: [['Health', 'Vida'], ['EnergyShield', 'Energy Shield'], ['Either', 'Os dois']] },
-        { path: 'lifeThresholdPct', kind: 'pct', name: 'Usar com a vida abaixo de' },
-        { path: 'esThresholdPct', kind: 'pct', name: 'Usar com o Energy Shield abaixo de' },
-        { path: 'lifeKey', kind: 'char', name: 'Tecla do flask de vida' },
-        { path: 'lifeCooldownMs', ...num(0, 60, 0.1, 's'), factor: 1000, name: 'Espera entre dois flasks de vida' },
-      ] },
-      { title: 'Flask de mana', rows: [
-        { path: 'manaThresholdPct', kind: 'pct', name: 'Usar com a mana abaixo de' },
-        { path: 'manaKey', kind: 'char', name: 'Tecla do flask de mana' },
-        { path: 'manaCooldownMs', ...num(0, 60, 0.1, 's'), factor: 1000, name: 'Espera entre dois flasks de mana' },
       ] },
     ],
   },
@@ -243,4 +225,4 @@ export const ROWS = [
 ];
 export const rowOf = path => ROWS.find(r => r.path === path);
 /** Page that receives a feature the panel doesn't know yet, by its FeatureToggles group. */
-export const GROUP_PAGE = { Overlay: 'mapa', Radar: 'mapa', Map: 'mapa', Monsters: 'monstros', Prices: 'precos', Expeditions: 'expedition', Atlas: 'atlas', Hideouts: 'atlas', Temple: 'templo', Input: 'flask' };
+export const GROUP_PAGE = { Overlay: 'mapa', Radar: 'mapa', Map: 'mapa', Monsters: 'monstros', Prices: 'precos', Expeditions: 'expedition', Atlas: 'atlas', Hideouts: 'atlas', Temple: 'templo' };

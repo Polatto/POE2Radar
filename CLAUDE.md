@@ -1,8 +1,8 @@
 # POE2Radar — Contributor Guide
 
 External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Windows, x64 only.
-Reads game state out of process (no injection) and draws an overlay; an opt-in auto-flask feature
-sends keystrokes. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
+Reads game state out of process (no injection) and draws an overlay; it never
+sends input to the game. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
 
 ## Non-negotiable rules
 
@@ -12,17 +12,15 @@ sends keystrokes. Forked from a PoE1 framework, since rewritten around the live 
 **Stay external.** Memory access via `OpenProcess` + `ReadProcessMemory`. **Never** inject into the
 PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 
-**Input/automation (opt-in).** The overlay may send keystrokes via `SendInput`
-(`Input/SendInputNative`) for auto-flask only. Rules: foreground-gated (only when PoE2 is focused),
-in-game-gated, per-action cooldowns, master kill-switch hotkey (F8). Keep automation minimal and
-clearly gated — a personal QoL tool, not a headless bot.
+**No input to the game.** Never send a key, a click or a window message to PoE2 (`SendInput`, `PostMessage`,
+…). The auto-flask that did was removed on 2026-12-23: too risky. The radar only shows information.
 
 **Offset discovery lives in Research.** The overlay just reads; reverse-engineering/probes live in
 `POE2Radar.Research`. When a patch breaks reads, run the Research probes, re-validate, commit.
 
 **Three-pillar layout.** Exactly three projects:
 - `src/POE2Radar.Core` — memory plumbing + the PoE2 offset table + the live read layer. Read-side.
-- `src/POE2Radar.Overlay` — tick loop, Direct2D overlay, HTTP API, opt-in input. The deliverable `.exe`.
+- `src/POE2Radar.Overlay` — tick loop, Direct2D overlay, HTTP API. The deliverable `.exe`.
 - `src/POE2Radar.Research` — dev-time discovery/validation tooling. Never linked into the overlay.
 
 ## Architecture
@@ -54,7 +52,7 @@ clearly gated — a personal QoL tool, not a headless bot.
 **Overlay** (`src/POE2Radar.Overlay/`):
 - `RadarApp.cs` — **two threads** (the render thread is never blocked by the heavy walk):
   - *Render loop* (`Tick`, ~`FpsCap` Hz): fast per-frame reads on its OWN reader stack (`_liveRender`) —
-    live player/vitals/camera/map + auto-flask + HP-bar live pos — then draws from the lock-free
+    live player/vitals/camera/map + HP-bar live pos — then draws from the lock-free
     published snapshots. Publishes `RadarState` for the API.
   - *World loop* (`WorldLoop`→`WorldTick`, ~30 Hz, own thread + reader `_live`): the heavy entity/terrain/
     landmark walk + mod catalog + HP-bar specs + item labels + atlas update + nav/route maintenance.
@@ -65,7 +63,7 @@ clearly gated — a personal QoL tool, not a headless bot.
     is internally locked, so it's shared. HP-bar live reads carry the mob's Render/Life component addresses
     in the spec (`Poe2Live.TryBarComponents`/`TryLiveBarAt`) so the render thread reads them with no shared
     cache. The render thread gates drawing of snapshot data on `snap.AreaHash == liveAreaHash` (zone-load
-    guard). `/state` exposes `worldMs`/`renderMs` timers. Auto-flask STAYS on the render thread.
+    guard). `/state` exposes `worldMs`/`renderMs` timers.
 - `Overlay/OverlayWindow.cs` — per-pixel-alpha layered window (`UpdateLayeredWindow`), tracks the
   game window. `Overlay/OverlayRenderer.cs` — Direct2D: terrain bitmap + entity dots + landmark
   markers + world-space HP bars + player blip + HUD. Drawn only when PoE2 is focused. Icon
@@ -90,6 +88,10 @@ clearly gated — a personal QoL tool, not a headless bot.
   `Overlay/TempleGuide.cs` writes the text and `OverlayRenderer.DrawTemple` draws. After a patch run Research `--temple-fields --span 0`
   with the console open: it prints the board and compares our rules (links, tiers, power) with the game's own values.
   `--ui-visible` dumps only what is on screen, to find where a new window lives.
+- Ritual guide (`groundItems.ritualGuide`): `Core/Game/Poe2Live.Ritual.cs` reads the Favours window by its buttons' element names (tribute, rerolls, exact
+  cost of each offer, deferred ones, hourglass on), `RitualPlanner.cs` is the rule (pure logic), `RadarApp.UpdateRitualRewards` prices and plans,
+  `Overlay/RitualGuide.cs` writes the text. Probes with the window open: Research `--ritual-shop` (what we read), `--ritual-cost N` (finds the cost field again
+  from one known cost), `--ritual-watch --out dir` (records every change).
 - `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).
@@ -106,7 +108,6 @@ clearly gated — a personal QoL tool, not a headless bot.
   (`RadarSettings.ToggleHotkeys`, polled in `RadarApp.HandleToggleHotkeys`). **Register every new bool
   setting there** (or add it to `NotFeatures` if it's a one-shot/debug flag); unregistered ones are logged at startup.
   One-shot actions (e.g. `expeditionPlanner.replan`) register with `IsAction: true` — bindable like a toggle, fire `Set(true)`.
-- `Input/SendInputNative.cs` — scancode `SendInput` for auto-flask.
 - `Diagnostics/RadarLog.cs` — tees Console.Out/Error into `logs\radar-<session>.log` (timestamp + thread
   tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes/snapshots/zip export behind
   `/api/diag/{status,note,snapshot,export}` (dashboard Diagnostics tab). Redacts profile path, user/machine
@@ -124,7 +125,7 @@ silently hides the very fields you are looking for.
 
 Other probes: `--hp` (value-scan), `--vitals`
 (dump the local player's Life component — what the configured Health/Mana/ES offsets read + every
-valid VitalStruct in the component; the per-patch re-validation for the auto-flask pools), `--chain`,
+valid VitalStruct in the component; the per-patch re-validation for the displayed pools), `--chain`,
 `--entity`, `--find`/`--find-entities`/`--find-terrain`/`--find-map`, `--tiles`, `--rarity`,
 `--info`, `--inventory` (player inventory + item structure: lists every inventory with box dims, dumps
 each item's slot/rarity/identified/art/stack/components, `--inv N` for one inventory by id, `--itemmods`

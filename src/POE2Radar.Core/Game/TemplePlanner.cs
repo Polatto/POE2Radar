@@ -7,6 +7,9 @@ public readonly record struct TempleCard(TempleRoom Room, TempleSide Exits = Tem
 public enum TempleMedal : byte { Unknown = 0, Juatalotli = 1, Hayoxi = 2, Quipolatl = 3, Uromoti = 4, Estazunti = 7, Puhuarte = 8, Zantipi = 9 }
 public readonly record struct TempleMedallion(TempleMedal Kind, TempleRoom Room = TempleRoom.None);
 
+/// <summary>What the temple is built for. Leveling covers the campaign's Lost Temple too: same rules, fewer rooms, no medallions.</summary>
+public enum TempleGoal { Currency, Atziri, Leveling }
+
 public enum TempleSkip { Unknown, OtherRule, Path, NotWorth }
 public enum TempleHold { None, Unknown, NotWorth, ConsoleOnly, NothingLeft, TempleOpen }
 
@@ -136,6 +139,68 @@ public static class TemplePlanner
             if (missing > 0 && free >= missing) s += Price[(int)t[i].Room] * (missing == 1 ? 0.35 : 0.15);
         }
         return s;
+    }
+
+    // ── leveling ──
+
+    /// <summary>Share of extra experience each room gives, by tier: the game's own percentages (ExileDB, 0.5.5), with Effectiveness
+    /// counted at half (2% of it grants 1% experience, poe2wiki) and weighed by a GUESS of how much of the experience comes from each
+    /// kind of monster: normal 35%, magic 30%, rare 30%; humanoid 50%, construct 25%. Rooms that boost others, the additional
+    /// minibosses and the loot useful on the way (equipment, quality, sockets, chests) are small guesses of our own.</summary>
+    private static readonly double[]?[] Xp = Experience();
+    private static double[]?[] Experience()
+    {
+        var e = new double[]?[256];
+        e[(int)TempleRoom.SynthfleshLab] = [0.1, 0.2, 0.3, 0.35]; e[(int)TempleRoom.Garrison] = [0.08, 0.137, 0.186, 0.23];
+        e[(int)TempleRoom.LegionBarracks] = [0.075, 0.075, 0.105, 0.12]; e[(int)TempleRoom.TranscendentBarracks] = [0.075, 0.075, 0.105, 0.12];
+        e[(int)TempleRoom.Commander] = [0.015, 0.038, 0.053, 0.06]; e[(int)TempleRoom.Armoury] = [0.045, 0.083, 0.108, 0.12];
+        e[(int)TempleRoom.Generator] = [0.013, 0.031, 0.064, 0.07]; e[(int)TempleRoom.GolemWorks] = [0.04, 0.06, 0.1, 0.11];
+        e[(int)TempleRoom.Spymaster] = [0.03, 0.06, 0.1, 0.11]; e[(int)TempleRoom.FleshSurgeon] = [0.005, 0.01, 0.015, 0.02];
+        e[(int)TempleRoom.Smithy] = [0.02, 0.03, 0.03, 0.03]; e[(int)TempleRoom.Thaumaturge] = [0.01, 0.01, 0.03, 0.03];
+        e[(int)TempleRoom.CorruptionChamber] = [0.01, 0.02, 0.04, 0.04]; e[(int)TempleRoom.SacrificialChamber] = [0.01, 0.01, 0.03, 0.03];
+        e[(int)TempleRoom.AlchemyLab] = [0.005, 0.01, 0.01, 0.01]; e[(int)TempleRoom.TreasureVault] = [0.03, 0.03, 0.03, 0.03];
+        return e;
+    }
+    /// <summary>The monsters a room or a corridor holds by itself, whatever its modifier: in a temple of some 20 rooms, about 5% each.</summary>
+    private const double RoomXp = 0.05, PathXp = 0.025, OpenCell = 0.015, NearArchitect = 0.008;
+    private const int OpenCells = 10;
+
+    /// <summary>A temple for experience: every reachable room counts, more of the same counts less from the 4th copy on, and there must
+    /// be room left to grow. Getting closer to the Architect is worth a little (monsters gain a level once a room connects to him).</summary>
+    private static double LevelScore(TempleCell[] board, int[] boosts, Tree tree)
+    {
+        var (t, tiers, _, loose) = TempleRules.Solve(board, boosts, tree.Cap);
+        Span<double> weight = stackalloc double[TempleRules.Cells];
+        double weights = 0, total = 0; var rooms = 0; var architect = -1; var gap = 16;
+        for (var i = 0; i < TempleRules.Cells; i++)
+        {
+            if (t[i].Room == TempleRoom.Architect) architect = i;
+            if (t[i].Empty || NotMine(t[i].Room)) continue;
+            weight[i] = FallWeight[TempleRules.Links(t, i)];
+            weights += weight[i]; rooms++;
+        }
+        var fall = tree.Fall * rooms; var open = 0;
+        Span<int> copies = stackalloc int[256]; copies.Clear();
+        for (var tier = 4; tier >= 1; tier--)                    // the game discounts the lower tiers first
+            for (var i = 0; i < TempleRules.Cells; i++)
+            {
+                if (weight[i] == 0 || loose[i] || Math.Clamp(tiers[i], 1, 4) != tier) continue;
+                var stays = 1 - Math.Min(0.9, fall * weight[i] / weights);
+                var worth = (Xp[(int)t[i].Room]?[tier - 1] ?? 0) * Math.Pow(0.9, Math.Max(0, ++copies[(int)t[i].Room] - 3));
+                total += (RoomXp + worth) * (0.5 + 0.5 * stays);  // this run counts in full, the next one only if the room stays
+            }
+        for (var i = 0; i < TempleRules.Cells; i++)
+        {
+            if (t[i].Empty)
+            {
+                foreach (var (_, v) in TempleRules.Neighbours[i]) if (t[v].Room == TempleRoom.Path && !loose[v]) { open++; break; }
+                continue;
+            }
+            if (loose[i]) continue;
+            if (t[i].Room == TempleRoom.Path) total += PathXp;
+            if (architect >= 0) gap = Math.Min(gap, Math.Abs(i % TempleRules.N - architect % TempleRules.N) + Math.Abs(i / TempleRules.N - architect / TempleRules.N));
+        }
+        return total + OpenCell * Math.Min(OpenCells, open) + (architect >= 0 ? NearArchitect * (16 - gap) : 0);
     }
 
     private static string BoardKey(TempleCell[] t) => string.Create(TempleRules.Cells, t, (s, b) => { for (var i = 0; i < s.Length; i++) s[i] = (char)((int)b[i].Room | (int)b[i].Exits << 8); });
@@ -316,7 +381,7 @@ public static class TemplePlanner
 
     /// <summary>From what was read to the guide. <paramref name="green"/>: the cells the game allows for the card in hand (null = not read;
     /// the rules decide). <paramref name="fullTree"/>: all Temple points of the Atlas tree taken (rooms up to IV).</summary>
-    public static TemplePlan Decide(TempleCell[] board, IReadOnlyList<TempleCard> cards, IReadOnlyList<TempleMedallion> medallions, bool atziri, bool fullTree, IReadOnlyList<int>? green = null)
+    public static TemplePlan Decide(TempleCell[] board, IReadOnlyList<TempleCard> cards, IReadOnlyList<TempleMedallion> medallions, TempleGoal aim, bool fullTree, IReadOnlyList<int>? green = null)
     {
         var tree = fullTree ? Tree.Full : Tree.Partial;
         var boosts = TempleRules.Boosts(board, tree.Cap);
@@ -339,12 +404,12 @@ public static class TemplePlanner
         var held = hand.FindIndex(p => p.Card >= 0 && cards[p.Card].InHand);
         if (held >= 0 && green.Count > 0) allowed[hand[held].Key] = new HashSet<int>(green);
 
-        double Coin(TempleCell[] t, int[] r) => Score(t, r, tree);
-        var route = atziri ? new TempleRoute(boosts, Coin) : null;
+        double Coin(TempleCell[] t, int[] r) => aim == TempleGoal.Leveling ? LevelScore(t, r, tree) : Score(t, r, tree);
+        var route = aim == TempleGoal.Atziri ? new TempleRoute(boosts, Coin) : null;
         var spend = route != null ? 50 : MinMedallion;
         double MinOf(Piece p)
         {
-            var min = route != null ? 1 : p.Room == TempleRoom.Path ? MinPath : MinRoom;
+            var min = route != null ? 1 : aim == TempleGoal.Leveling ? 0.01 : p.Room == TempleRoom.Path ? MinPath : MinRoom;
             return p.Medallion >= 0 && !full ? Math.Max(spend, min) : min;
         }
         var goal = new Goal(route != null ? route.Score : Coin, route != null ? 30 : Beam, spend, MinOf);

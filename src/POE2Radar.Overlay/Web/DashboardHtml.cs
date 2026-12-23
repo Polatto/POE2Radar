@@ -3,8 +3,7 @@ namespace POE2Radar.Overlay.Web;
 /// <summary>
 /// Self-contained web dashboard served at <c>GET /</c> by <see cref="ApiServer"/>. One inlined
 /// HTML/CSS/JS document — no external assets beyond Google Fonts. The Console tab reads/writes
-/// radar/visual settings via <c>/api/settings</c> (the only writes it makes — flags + calibration,
-/// never flask/automation); the Filters tab manages watched/hidden lists via <c>/api/watched</c> /
+/// radar/visual settings via <c>/api/settings</c> (the only writes it makes — flags + calibration); the Filters tab manages watched/hidden lists via <c>/api/watched</c> /
 /// <c>/api/hidden</c>; the Dashboard tab polls the same-origin read endpoints (<c>/state</c>,
 /// <c>/entities</c>, <c>/landmarks</c>, <c>/api/nav</c>).
 /// </summary>
@@ -387,7 +386,6 @@ internal static class DashboardHtml
       <div class="kv"><span>Area code</span><span id="kArea">—</span></div>
       <div class="kv"><span>Act / Level</span><span id="kAlvl">—</span></div>
       <div class="kv"><span>Map open</span><span id="kMap">—</span></div>
-      <div class="kv"><span>Auto-flask</span><span id="kFlask">—</span></div>
       <div id="zoneNotes" class="znotes" hidden></div>
 
       <div class="sect">Census</div>
@@ -602,7 +600,7 @@ internal static class DashboardHtml
               <label class="sw"><input type="checkbox" data-set="alwaysMarkRareUnique"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Remember rares &amp; bosses<small>keep a dimmed outline at the last-known spot of rare/unique monsters after they leave network range; cleared when seen dead, back in range and gone, or on area change</small></div>
               <label class="sw"><input type="checkbox" data-set="rememberRareUnique"><span class="track"></span><span class="knob"></span></label></div>
-            <div class="row"><div class="rl">Always show overlay<small>draw even when PoE2 isn&rsquo;t focused (e.g. while tweaking this dashboard); auto-flask stays focus-gated</small></div>
+            <div class="row"><div class="rl">Always show overlay<small>draw even when PoE2 isn&rsquo;t focused (e.g. while tweaking this dashboard)</small></div>
               <label class="sw"><input type="checkbox" data-set="alwaysShowOverlay"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Hide junk entities<small>suppress cosmetic / FX / daemon dots</small></div>
               <label class="sw"><input type="checkbox" data-set="hideJunk"><span class="track"></span><span class="knob"></span></label></div>
@@ -671,32 +669,6 @@ internal static class DashboardHtml
             <div class="row"><div class="rl">Offset X</div><input class="numin" type="number" step="1" data-set="offX"></div>
             <div class="row"><div class="rl">Offset Y</div><input class="numin" type="number" step="1" data-set="offY"></div>
             <div class="row"><div class="rl hint-row">Adjust here &mdash; changes apply live (no in-game hotkeys).</div></div>
-          </div>
-          <div class="card">
-            <h3>Auto-Flask</h3>
-            <div class="row"><div class="rl">Life flask triggers on<small>which pool the life flask key watches &mdash; ES is ignored if your build has none</small></div>
-              <select class="numin selin" data-set="lifeFlaskMode">
-                <option value="Health">Health %</option>
-                <option value="EnergyShield">Energy Shield %</option>
-                <option value="Either">Either (HP or ES)</option>
-              </select></div>
-            <div class="row"><div class="rl">Life threshold %<small>tap life flask below this Life %</small></div>
-              <input class="numin" type="number" step="1" min="0" max="100" data-set="lifeThresholdPct"></div>
-            <div class="row"><div class="rl">ES threshold %<small>tap life flask below this Energy Shield % (ES / Either modes)</small></div>
-              <input class="numin" type="number" step="1" min="0" max="100" data-set="esThresholdPct"></div>
-            <div class="row"><div class="rl">Mana threshold %<small>tap mana flask below this Mana %</small></div>
-              <input class="numin" type="number" step="1" min="0" max="100" data-set="manaThresholdPct"></div>
-            <div class="row"><div class="rl">Life flask key</div>
-              <input class="numin keyin" type="text" maxlength="1" data-set="lifeKey"></div>
-            <div class="row"><div class="rl">Mana flask key</div>
-              <input class="numin keyin" type="text" maxlength="1" data-set="manaKey"></div>
-            <div class="row"><div class="rl">Life cooldown<small>min ms between life taps</small></div>
-              <input class="numin" type="number" step="100" min="0" data-set="lifeCooldownMs"></div>
-            <div class="row"><div class="rl">Mana cooldown<small>min ms between mana taps</small></div>
-              <input class="numin" type="number" step="100" min="0" data-set="manaCooldownMs"></div>
-            <div class="row"><div class="rl">Auto-flask armed<small>read-only here &mdash; armed only from the keyboard in-game (F8, or a key bound in the Hotkeys tab)</small></div>
-              <label class="sw" style="opacity:.55"><input type="checkbox" id="flaskArmed" disabled><span class="track"></span><span class="knob"></span></label></div>
-            <div class="row"><div class="rl hint-row">F8 toggles auto-flask in-game. Status: <span id="flaskState">&mdash;</span></div></div>
           </div>
         </div>
         <div style="margin-top:18px; height:14px"><span class="saved" id="savedMsg">&#10003; saved to config</span></div>
@@ -797,7 +769,7 @@ internal static class DashboardHtml
             <div class="row"><div class="rl">Highlight threshold<small>emphasize the chip at or above this (stack) value (Ex)</small></div>
               <input class="numin" type="number" step="1" min="0" data-hv="highlightMinEx"></div>
             <div class="row"><div class="rl">Value unit<small>for every price chip (hover, loot tags, ground labels, ritual, runeforge). Auto = div when &ge; 1 div, else ex. Press <b>F11</b> in-game to cycle</small></div>
-              <select class="numin selin" data-hv="priceUnit"><option value="Auto">Auto</option><option value="Exalted">Exalted</option><option value="Divine">Divine</option></select></div>
+              <select class="numin selin" data-hv="priceUnit"><option value="Auto">Auto</option><option value="AutoChaos">Auto (chaos)</option><option value="Exalted">Exalted</option><option value="Chaos">Chaos</option><option value="Divine">Divine</option></select></div>
             <div class="row"><div class="rl">Hide on Ritual tiles<small>no hover chip over a Ritual tribute tile that already shows its own value chip</small></div>
               <label class="sw"><input type="checkbox" data-hv="suppressOnRitualTiles"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl hint-row">Hovering is explicit intent, so this ignores the ground category toggles &amp; value floors &mdash; any priced item shows. Stacks show the per-unit price and the stack total.</div></div>
@@ -880,14 +852,13 @@ async function tick(){
   }catch(e){ setConn(false); }
 }
 
-/* ── settings tab (writes radar/visual + flask via the loopback-gated /api/settings) ── */
+/* ── settings tab (writes radar/visual via the loopback-gated /api/settings) ── */
 async function loadSettings(){
   try{
     const s = await getJSON('/api/settings');
     $$('[data-set]').forEach(el=>{
       const k=el.dataset.set;
       if(el.type==='checkbox') el.checked=!!s[k];
-      else if(el.classList.contains('keyin')) el.value=vkToChar(s[k]);
       else if(s[k]!==undefined) el.value=s[k];
     });
     hpBars = s.hpBars || null;
@@ -1022,14 +993,10 @@ function wireSettings(){
   $$('[data-set]').forEach(el=>{
     const k=el.dataset.set;
     if(el.type==='checkbox') el.onchange=()=>saveSetting(k,el.checked);
-    else if(el.classList.contains('keyin')) el.onchange=()=>{ const vk=charToVk(el.value); if(vk) saveSetting(k,vk); el.value=vkToChar(vk); };
-    else if(el.tagName==='SELECT') el.onchange=()=>saveSetting(k,el.value); // string value (e.g. flask mode)
+    else if(el.tagName==='SELECT') el.onchange=()=>saveSetting(k,el.value); // string value
     else el.onchange=()=>{ const v=parseFloat(el.value); if(!isNaN(v)) saveSetting(k,v); };
   });
 }
-// Flask key inputs accept a single character ('1'-'9', letters) → Win32 VK (== ASCII of uppercase).
-const charToVk = s => { const c=(s||'').trim().toUpperCase().charCodeAt(0); return isNaN(c)?0:c; };
-const vkToChar = v => v ? String.fromCharCode(v) : '';
 
 /* ── icon / HP-bar / mechanics editors (nested objects: POST the whole {styles}/{hpBars}) ── */
 let styles=null, hpBars=null, terrain=null;
@@ -1797,9 +1764,6 @@ function renderState(){
   const act=s.areaAct||0;
   $('#kAlvl').textContent=(act?'Act '+act+' · ':'')+(s.areaLevel?('lvl '+s.areaLevel):'—');
   $('#kMap').textContent=s.mapVisible?'yes':'no';
-  $('#kFlask').textContent=(s.autoFlask?'on':'off')+(s.flask?' · '+s.flask:'');
-  const fs=$('#flaskState'); if(fs) fs.textContent=(s.autoFlask?'ON':'OFF')+(s.flask?' · '+s.flask:'');
-  const fa=$('#flaskArmed'); if(fa) fa.checked=!!s.autoFlask;
   $('#cEnt').textContent=s.entityCount||0;
   $('#cPoi').textContent=s.poiCount||0;
   $('#cMon').textContent=(s.counts&&s.counts.Monster)||0;
@@ -1903,14 +1867,12 @@ function hkWarnings(){
   const byCombo={};
   hkData.features.forEach(f=>{ if(f.binding){ const k=comboKey(f.binding); (byCombo[k]=byCombo[k]||[]).push(f); } });
   const builtin=new Map((hkData.builtins||[]).map(b=>[b.vk,b.label]));
-  const flask=new Set(hkData.flaskKeys||[]);
   hkData.features.forEach(f=>{
     const b=f.binding; if(!b) return;
     const msgs=[];
     const dup=byCombo[comboKey(b)].filter(o=>o.id!==f.id);
     if(dup.length) msgs.push('same key as '+dup.map(o=>o.name).join(', '));
     if(builtin.has(b.vk)) msgs.push('collides with built-in '+builtin.get(b.vk));
-    if(flask.has(b.vk)&&!b.ctrl&&!b.alt&&!b.shift) msgs.push('same key as a flask key');
     if(msgs.length) w[f.id]=msgs.join(' · ');
   });
   return w;
@@ -1948,7 +1910,7 @@ function renderFeatures(){
     box.innerHTML=groups.map(g=>'<div class="hkgroup">'+esc(g.name)+'</div>'+g.items.map(f=>
       '<div class="hkrow" data-id="'+esc(f.id)+'">'
       +'<div>'+esc(f.name)+'<small>'+esc(f.description||f.id)+'</small></div>'
-      +'<label class="sw"'+(f.writable?'':' style="opacity:.55" title="keyboard only (F8 or the bound key)"')+'><input type="checkbox" class="hk-en"'+(f.writable?'':' disabled')+'><span class="track"></span><span class="knob"></span></label>'
+      +'<label class="sw"'+(f.writable?'':' style="opacity:.55" title="keyboard only (the bound key)"')+'><input type="checkbox" class="hk-en"'+(f.writable?'':' disabled')+'><span class="track"></span><span class="knob"></span></label>'
       +'<button class="hkkey" type="button"></button>'
       +'<button class="delbtn hk-clr" type="button" title="clear key">&times;</button>'
       +'<span class="hkwarn"></span></div>').join('')).join('');

@@ -1,3 +1,4 @@
+using POE2Radar.Core.Game;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -82,7 +83,7 @@ public sealed class RadarSettings
     public float OffY { get; set; } = 0f;
 
     // Draw the overlay even when PoE2 isn't the foreground window (e.g. while tweaking the dashboard).
-    // Auto-flask stays foreground-gated regardless (safety). Default off (overlay hides when unfocused).
+    // Default off (overlay hides when unfocused).
     public bool AlwaysShowOverlay { get; set; } = false;
 
     // Master "Overlay visible" switch: false hides every overlay drawing (radar, atlas, price chips, panels) —
@@ -221,26 +222,6 @@ public sealed class RadarSettings
     // WaygateDevice waygate) into existing display_rules.json configs. Additive; set true after seeding so a
     // user who deletes the rule keeps it gone. Fresh configs get them via DisplayRules.BuildDefault.
     public bool BuiltInTileRulesSeeded { get; set; }
-
-    // ── Auto-flask master enable (the F8 in-game kill-switch persists here so a disabled state survives
-    //    a restart). Defaults off. This is
-    //    deliberately NOT writable via the HTTP API — automation is only ever armed from the local F8 key. ──
-    public bool AutoFlaskEnabled { get; set; }
-
-    // ── Auto-flask thresholds + per-flask cooldowns (milliseconds). ──
-    // What the (single) life-flask key triggers on: "Health" watches HP% only (default — unchanged
-    // behavior), "EnergyShield" watches ES% only (for CI / ES-stacking builds), "Either" fires when
-    // EITHER pool drops below its own threshold. ES is ignored when the build has no ES pool.
-    public string LifeFlaskMode { get; set; } = "Health";
-    public float LifeThresholdPct { get; set; } = 65f;
-    public float EsThresholdPct { get; set; } = 50f;
-    public float ManaThresholdPct { get; set; } = 30f;
-    public int LifeCooldownMs { get; set; } = 2500;
-    public int ManaCooldownMs { get; set; } = 2000;
-
-    // ── Flask key codes (Win32 virtual-key). Defaults: '1' = life, '2' = mana. ──
-    public int LifeKey { get; set; } = 0x31;
-    public int ManaKey { get; set; } = 0x32;
 
     // ── HTTP API. ──
     public int ApiPort { get; set; } = 7777;
@@ -387,6 +368,11 @@ public sealed class RadarSettings
             for (var i = 0; i < AutoNavPatterns.Count; i++)
                 if (IsStaleExp(AutoNavPatterns[i])) { AutoNavPatterns[i] = precise; changed = true; }
 
+        if (Temple.Atziri is { } atziri)
+        {
+            if (atziri) Temple.Goal = nameof(TempleGoal.Atziri);
+            Temple.Atziri = null; changed = true;
+        }
         return changed;
     }
 
@@ -638,8 +624,11 @@ public sealed class CurrencyExchangeSettings
 public sealed class TempleSettings
 {
     public bool Enabled { get; set; } = true;
-    public bool ShowPanel { get; set; } = true;   // the text panel; off = only the numbers on the board
-    public bool Atziri { get; set; } = false;     // goal: reach Atziri instead of farming currency
+    public bool ShowPanel { get; set; } = true;   // the text panel; off = only the arrows
+    public string Goal { get; set; } = nameof(TempleGoal.Currency);   // a TempleGoal name
+    /// <summary>Before the goal had three choices (2026-12-23): read once by Migrate, never written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Atziri { get; set; }
+    [JsonIgnore] public TempleGoal Aim => Enum.TryParse<TempleGoal>(Goal, out var g) && Enum.IsDefined(g) ? g : TempleGoal.Currency;
     public bool FullTree { get; set; } = false;   // every Temple point of the Atlas tree taken: rooms reach IV and fall less
 }
 
@@ -666,6 +655,7 @@ public sealed class GroundItemSettings
     // Enabled (the shared pricing switch). On by default (prior behavior).
     public bool ShowRuneforge { get; set; } = true;
     public bool ShowRitual { get; set; } = true;
+    public bool RitualGuide { get; set; } = true;   // take, defer, reroll or give to the king, while the Favours window is open
     // Which item-value category GROUPS get a ground label (see RadarApp.CategoryGroup). Default: uniques +
     // the high-value stackables. Empty list ⇒ nothing shows.
     public List<string> Categories { get; set; } = new()
@@ -685,9 +675,9 @@ public sealed class HoverPriceSettings
     public bool Enabled { get; set; } = true;
     public double HighlightMinEx { get; set; } = 10.0;   // emphasize the chip when the (stack) value ≥ this many Exalted
     // Display unit for EVERY price chip (hover, loot tags, ground labels, ritual, runeforge): "Auto" (div when
-    // ≥ 1 div, else ex — the original behaviour), "Exalted" or "Divine". Cycled in-game by UnitHotkey.
+    // ≥ 1 div, else ex — the original behaviour), "AutoChaos" (same over chaos), "Exalted", "Chaos" or "Divine". Cycled in-game by UnitHotkey.
     public string PriceUnit { get; set; } = "Auto";
-    // Virtual-key code that cycles PriceUnit (Auto → Exalted → Divine) while PoE2 is focused. 0x7A = F11; 0 = off.
+    // Virtual-key code that cycles PriceUnit while PoE2 is focused. 0x7A = F11; 0 = off.
     public int UnitHotkey { get; set; } = 0x7A;
     // Hide the hover chip while hovering a Ritual tribute-shop tile that already shows its own value chip.
     public bool SuppressOnRitualTiles { get; set; } = true;

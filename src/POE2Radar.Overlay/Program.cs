@@ -108,7 +108,7 @@ Console.WriteLine("Atlas: open it in-game; rings are auto-positioned. F10 over a
 Console.WriteLine("Ctrl+C to exit.");
 
 using (process)
-using (app = new RadarApp(process, reader, slot, inputEnabled: !args.Contains("--no-input"), panel: panel))
+using (app = new RadarApp(process, reader, slot, panel: panel))
 {
     if (quit.IsSet) app.RequestShutdown();
     app.Run();

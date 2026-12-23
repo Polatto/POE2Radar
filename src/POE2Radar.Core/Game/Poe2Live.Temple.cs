@@ -5,7 +5,7 @@ public sealed partial class Poe2Live
     /// <summary>The open Temple Console. Rects are screen pixels; <see cref="Entry"/> parallels <see cref="Board"/>.</summary>
     public sealed record TempleView(TempleCell[] Board, (float X, float Y)[] Entry, float CellHalfHeight,
         IReadOnlyList<TempleCard> Cards, IReadOnlyList<(float X, float Y, float W, float H)> CardRects, IReadOnlyList<TempleMedallion> Medallions,
-        (float X, float Y, float W, float H) CardsPanel, (float X, float Y, float W, float H) MedallionsPanel);
+        IReadOnlyList<(float X, float Y, float W, float H)> MedallionRects, (float X, float Y, float W, float H) CardsPanel, (float X, float Y, float W, float H) MedallionsPanel);
 
     private nint _templePanel;
 
@@ -89,13 +89,18 @@ public sealed partial class Poe2Live
                 TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h);
                 rects.Add((x, y, w, h));
             }
-        var medallions = new List<TempleMedallion>();
+        var medallions = new List<TempleMedallion>(); var medalRects = new List<(float, float, float, float)>();
         if (ChildSpan(Child(medalsBox, 2), out var mf, out var mn) && mn <= 12)
             for (var k = 0; k < mn; k++)
-                if (Ptr(mf + k * 8) is var el && UiVisible(el)) medallions.Add(ReadTempleMedallion(el));
+                if (Ptr(mf + k * 8) is var el && UiVisible(el))
+                {
+                    medallions.Add(ReadTempleMedallion(el));
+                    TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h);
+                    medalRects.Add((x, y, w, h));
+                }
         TryUiElementRect(cardsBox, winW, winH, out var px, out var py, out var pw, out var ph);
         TryUiElementRect(medalsBox, winW, winH, out var qx, out var qy, out var qw, out var qh);
-        return new TempleView(board, at, half, cards, rects, medallions, (px, py, pw, ph), (qx, qy, qw, qh));
+        return new TempleView(board, at, half, cards, rects, medallions, medalRects, (px, py, pw, ph), (qx, qy, qw, qh));
     }
 
     private bool IsTemplePanel(nint el)

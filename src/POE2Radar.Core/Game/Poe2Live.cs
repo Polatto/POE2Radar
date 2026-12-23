@@ -256,7 +256,7 @@ public sealed partial class Poe2Live
     // VitalStruct offsets WITHIN the Life component slide between patches (e.g. 2026-06-04: Health
     // 0x1A8→0x1B0, Mana 0x1F8→0x208, ES 0x230→0x248 — each by a different small amount). We validate
     // each configured offset against a live Life component once; if it doesn't read a valid pool we
-    // re-anchor it (see ResolveVitalOffset) so a minor layout shift degrades gracefully (auto-flask +
+    // re-anchor it (see ResolveVitalOffset) so a minor layout shift degrades gracefully (vitals +
     // HP bars keep working) instead of silently reading 0. The same offsets back the monster HP reads
     // (identical component layout). Logged loudly so the table still gets updated.
     //
@@ -340,7 +340,7 @@ public sealed partial class Poe2Live
 
     /// <summary>
     /// Local player HP/mana as current vs. *unreserved* max (auras reserve part of the pool, so
-    /// raw Max would understate the real % full). Drives the auto-flask thresholds. Returns null
+    /// raw Max would understate the real % full). Returns null
     /// when the Life component / vitals can't be read plausibly (Max &lt;= 0) — the caller MUST treat
     /// that as "unknown" and NOT fire flasks, rather than assuming full/empty.
     /// </summary>
@@ -1481,90 +1481,6 @@ public sealed partial class Poe2Live
         return (ppx + rel.X, ppy + rel.Y);
     }
 
-    /// <summary>One offered reward in the post-ritual TRIBUTE SHOP: the reward item's identity (for pricing —
-    /// uniques key off <see cref="Art"/>, everything else off the base-type <see cref="Name"/>) and its tile's
-    /// SCREEN rect (already scaled). Value lookup + drawing happen overlay-side.</summary>
-    public readonly record struct RitualReward(Rarity Rarity, string? Art, string? Name, bool Identified, float X, float Y, float W, float H);
-
-    /// <summary>Read the post-ritual tribute shop's offered rewards (full item entities) so the overlay can
-    /// price each. The reward tiles are item-slot UiElements carrying their item Entity at
-    /// <see cref="Poe2Offsets.Ritual.TileSlotItem"/> (+0x4F8); ALL are present with no hover. Returns empty
-    /// when the shop is closed — gated on a shop-signature text element, so it's cheap when not shopping.
-    /// World thread (resolves item components via the per-area cache). See the ritual-rewards RE notes.</summary>
-    public List<RitualReward> ReadRitualRewards(nint inGameState, float winW, float winH)
-    {
-        var result = new List<RitualReward>();
-        var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        if (uiRoot == 0) return result;
-        const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
-
-        // 1) Confirm the shop is open + find a signature text element. BFS the VISIBLE tree (invisible
-        //    subtrees pruned → cheap); the signature only renders while the tribute shop is up.
-        nint sigEl = 0;
-        var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
-        var visited = new HashSet<nint>();
-        while (queue.Count > 0 && visited.Count < 20000)
-        {
-            var el = queue.Dequeue();
-            if (el == 0 || !visited.Add(el)) continue;
-            var visible = _reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags) && (flags & visBit) != 0;
-            if (!visible && el != uiRoot) continue;             // prune invisible subtree
-            if (ChildSpan(el, out var f, out var nn))
-                for (long k = 0; k < nn; k++) queue.Enqueue(Ptr(f + (nint)(k * 8)));
-            if (sigEl == 0)
-            {
-                var t = ReadStdWString(el + Poe2.UiElement.Text);
-                if (t.Length >= 6 && (t.Contains("Rituals Remaining", StringComparison.OrdinalIgnoreCase)
-                                      || t.Contains("tribute to the king", StringComparison.OrdinalIgnoreCase)))
-                    sigEl = el;
-            }
-        }
-        if (sigEl == 0) return result;   // shop closed
-
-        // 2) Walk UP from the signature element; at each ancestor look among its DIRECT children for the
-        //    reward grid (a container of item-slot tiles). Grid + signature share the shop-window ancestor;
-        //    the flask bar — the only other multi-slot item grid — is NOT under that window, so it's excluded.
-        var cur = sigEl;
-        nint grid = 0;
-        for (var up = 0; up < 8 && grid == 0; up++)
-        {
-            grid = FindRewardGrid(cur);
-            var parent = Ptr(cur + Poe2.UiElement.Parent);
-            if (parent == 0) break;
-            cur = parent;
-        }
-        if (grid == 0 || !ChildSpan(grid, out var gf, out var gn)) return result;
-
-        // 3) Read each tile's item entity (+0x4F8) → identity, and its live screen rect.
-        for (long i = 0; i < gn; i++)
-        {
-            var tile = Ptr(gf + (nint)(i * 8));
-            var item = TileItem(tile);
-            if (item == 0) continue;
-            var (rarity, art, identified, name) = ReadIdentityFromItem(item);
-            if (!TryUiElementRect(tile, winW, winH, out var x, out var y, out var w, out var h)) continue;
-            result.Add(new RitualReward(rarity, art, name, identified, x, y, w, h));
-        }
-        return result;
-    }
-
-    /// <summary>A reward-grid container among <paramref name="parent"/>'s DIRECT children: the child whose
-    /// own children are mostly item-slot tiles (item entity at +0x4F8). Returns the best (≥2 tiles) or 0.</summary>
-    private nint FindRewardGrid(nint parent)
-    {
-        if (!ChildSpan(parent, out var first, out var n)) return 0;
-        nint best = 0; var bestItems = 0;
-        for (long i = 0; i < n; i++)
-        {
-            var c = Ptr(first + (nint)(i * 8));
-            if (!ChildSpan(c, out var cf, out var cn) || cn is < 1 or > 16) continue;
-            var items = 0;
-            for (long k = 0; k < cn; k++) if (TileItem(Ptr(cf + (nint)(k * 8))) != 0) items++;
-            if (items >= 2 && items > bestItems && items * 2 >= cn) { best = c; bestItems = items; }
-        }
-        return best;
-    }
-
     /// <summary>The item Entity held by an item-slot tile (+0x4F8), or 0 when empty / not an item element
     /// (validated by requiring a RenderItem component).</summary>
     private nint TileItem(nint tile)
@@ -1573,6 +1489,9 @@ public sealed partial class Poe2Live
         var item = Ptr(tile + Poe2.Ritual.TileSlotItem);
         return item != 0 && ResolveComponent(item, "RenderItem") != 0 ? item : 0;
     }
+
+    /// <summary>For the Research probes: is this element an item-slot tile holding an item?</summary>
+    public bool IsItemTile(nint el) => TileItem(el) != 0;
 
     private bool ChildSpan(nint el, out nint first, out long n)
     {

@@ -83,7 +83,7 @@ function chips(path, options, label) {
 // ── key capture ──
 let stopCapture = null;
 /** Listen for one key combo on `button`; Esc or a click elsewhere cancels. */
-function capture(button, done, { plain = false } = {}) {
+function capture(button, done) {
   stopCapture?.();
   const old = [...button.childNodes];
   button.replaceChildren('Aperte a tecla');
@@ -100,7 +100,7 @@ function capture(button, done, { plain = false } = {}) {
     const vk = toVk(e);
     if (!vk) return;
     end();
-    done(plain ? { vk } : { vk, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
+    done({ vk, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
   };
   document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', out, true);
   stopCapture = end;
@@ -110,7 +110,6 @@ function capture(button, done, { plain = false } = {}) {
 function conflict(id, b) {
   const fixed = store.builtins.find(x => x.vk === b.vk);
   if (fixed) return `${vkName(b.vk)} já é do radar: ${builtinName(fixed).toLowerCase()}`;
-  if (store.flaskKeys.includes(b.vk) && !b.ctrl && !b.alt && !b.shift) return `${vkName(b.vk)} já é a tecla de um flask`;
   const other = [...store.features.values()].find(f => f.id !== id && f.binding && sameCombo(f.binding, b));
   return other ? `${comboName(b)} já liga “${featureName(other.id)}”` : null;
 }
@@ -135,12 +134,6 @@ export function keyButton(id, say) {
   return box;
 }
 
-function charKey(path, label) {
-  const b = h('button', { type: 'button', class: 'key set', onclick: () => capture(b, ({ vk }) => set(path, vk), { plain: true }) });
-  live(() => { if (!b.classList.contains('listening')) { b.textContent = vkName(value(path) || 0); b.setAttribute('aria-label', `${label}: ${b.textContent}. Trocar`); } });
-  return b;
-}
-
 /** One setting: name and help on the left, control on the right. */
 export function row(r) {
   const warn = h('p', { class: 'warn', role: 'alert', hidden: true });
@@ -152,7 +145,6 @@ export function row(r) {
     tint: () => h('span', { class: 'tint' }, color(r.path, `Cor: ${r.name}`), percent(r.opacity, `Opacidade: ${r.name}`, 0.01)),
     select: () => select(r.path, r.options, r.name, r.cast),
     text: () => text(r.path, r.name),
-    char: () => charKey(r.path, r.name),
     chips: () => chips(r.path, r.options, r.name),
     action: () => h('button', { type: 'button', class: 'btn small', onclick: () => setFeature(r.path, true) }, r.label),
     hold: () => null,
