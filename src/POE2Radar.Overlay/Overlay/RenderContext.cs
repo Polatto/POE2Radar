@@ -46,7 +46,8 @@ public readonly record struct ItemLabel(Vector3 World, string Name, string Value
 /// "AtlasIconContentBreach") drawn in a row above the node (#5); null/empty = no icons. <see cref="Visible"/>
 /// is the node's live in-game visibility — icons are suppressed on visible nodes (the game draws its own
 /// there) and shown on fogged/off-screen ones.</summary>
-public readonly record struct AtlasMark(float X, float Y, bool Selected, bool HasContent, bool Visited, bool Unlocked, int Biome, int IconType, string? Label = null, string? Color = null, bool Arrow = false, bool Nav = false, nint Element = 0, IReadOnlyList<string>? ContentIcons = null, bool Visible = false, string? FogLabel = null, bool Rumour = false, int Focus = 0);
+public readonly record struct AtlasMark(float X, float Y, bool Selected, bool HasContent, bool Visited, bool Unlocked, int Biome, int IconType, string? Label = null, string? Color = null, bool Arrow = false, bool Nav = false, nint Element = 0, IReadOnlyList<string>? ContentIcons = null, bool Visible = false, string? FogLabel = null, bool Rumour = false, int Focus = 0, bool Star = false);
+// Star = a highlighted player hideout: gold, the largest ring, a gold chip.
 // Focus (AtlasNavNearestOnly): 0 = normal, 1 = a routed target, the nearest of its Nav rule (larger/brighter, route colour),
 // 2 = another Nav target that is NOT routed (ring/arrow dimmed so the routed ones stand out).
 

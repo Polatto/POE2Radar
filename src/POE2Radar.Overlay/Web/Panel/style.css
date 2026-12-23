@@ -162,6 +162,9 @@ kbd { display: inline-block; min-width: 44px; padding: 2px 8px; border-radius: v
 .table > .head { background: var(--plate); padding-right: 28px; border-bottom: 1px solid var(--rivet-2); } .off { opacity: .6; }
 .atlas-row { grid-template-columns: 10px minmax(0, 1fr) 96px 72px 72px 56px 56px; } .atlas-row > :nth-child(n+5) { justify-self: center; } .atlas-row.on { background: var(--blue-plate); }
 .hide-row { grid-template-columns: 18px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 72px; cursor: pointer; } .rumour-row { grid-template-columns: minmax(0, 1fr) 112px 36px; }
+.reward-row { grid-template-columns: minmax(0, 1fr) 128px 104px 60px 34px; } .reward-row .num { white-space: nowrap; } .reward-row > :nth-child(4) { justify-self: center; } .reward-row select { width: 100%; min-height: 32px; padding: 3px 8px; font-size: 15px; } .reward-row.off { opacity: 1; } .reward-row.off > :not(:first-child):not(:last-child) { opacity: .5; }
+.reward-row .mini[aria-pressed=true] { background: none; color: var(--wait); } .reward-row .mini[aria-pressed=true] .ico { fill: currentColor; } .column .rewards .scroll { max-height: 520px; }
+.starred { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; color: var(--wait); font-size: 14px; } .starred .ico { width: 14px; height: 14px; fill: currentColor; }
 .dot { width: 10px; height: 10px; border-radius: 50%; }
 .mini { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: var(--r); background: none; color: var(--edge); cursor: pointer; }
 .mini:hover:not(:disabled) { background: var(--plate-2); color: var(--ivory); } .mini[aria-pressed=true] { background: var(--blue); color: var(--on-blue); } .mini:disabled { opacity: .4; cursor: default; }

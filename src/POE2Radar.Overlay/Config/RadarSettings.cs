@@ -162,6 +162,11 @@ public sealed class RadarSettings
     // Public PLAYER hideouts (0.5.5 supporter-pack beacon, content tag "Player Hideout"): ring + "Owner · Reward"
     // label (also on fogged nodes) + an off-screen arrow on every player hideout matching the reward filter.
     public bool AtlasShowPlayerHideouts { get; set; } = true;
+    // Reward table: which rewards get marked, from what amount, and which are highlighted (gold, arrow, route).
+    public List<POE2Radar.Core.Game.HideoutRewardRule> AtlasHideoutRewards { get; set; } = POE2Radar.Core.Game.HideoutRewards.Defaults();
+    // A reward without a line in the table: marked (true, as before the table existed) or not.
+    public bool AtlasHideoutOthers { get; set; } = true;
+    // Older text filter, applied on top of the table while it is not blank (the panel only shows it then).
     // Comma-separated, case-insensitive substrings matched against the reward display text + reward id + owner
     // (e.g. "divine, exalted"). Empty = every player hideout.
     public string AtlasHideoutRewardFilter { get; set; } = "";

@@ -94,18 +94,55 @@ const flip = (path, key) => { const cur = value(path) || []; const at = cur.find
 const includes = (path, key) => (value(path) || []).some(x => norm(x) === norm(key));
 
 export function atlasHideouts() {
-  const list = h('div', { class: 'scroll' });
+  const list = h('div', { class: 'scroll' }), table = h('div', { class: 'scroll' }), old = h('div', {});
+  let catalog = new Map(), failed = false;
+
+  const rules = () => value('atlasHideoutRewards') || [];
+  const save = next => set('atlasHideoutRewards', next);
+  const edit = (name, change) => save(rules().map(r => r.name === name ? { ...r, ...change } : r));
+
   polled(d => {
     const words = norm(value('atlasHideoutRewardFilter')).split(',').map(x => x.trim()).filter(Boolean);
-    const rows = (d.list || []).filter(x => !words.length || words.some(w => norm(`${x.reward}|${x.rewardId}|${x.owner}`).includes(w)));
-    redraw(list, JSON.stringify([d, words, value('atlasHideoutUnselected'), isOn('atlasShowPlayerHideouts')]), () => !isOn('atlasShowPlayerHideouts') ? empty('Turn it on above to mark hideouts on the Atlas.') : closed(d) || (rows.length ? rows.map(x => {
+    const found = d.list || [], rows = found.filter(x => x.pick !== 'hidden' && (!words.length || words.some(w => norm(`${x.reward}|${x.rewardId}|${x.owner}`).includes(w))));
+    const off = found.length - rows.length;
+    redraw(list, JSON.stringify([d, words, value('atlasHideoutUnselected'), isOn('atlasShowPlayerHideouts')]), () => !isOn('atlasShowPlayerHideouts') ? empty('Turn it on above to mark hideouts on the Atlas.') : closed(d) || [rows.map(x => {
       const key = x.key || x.owner || '@' + (x.grid || []).join(',');
-      return h('label', { class: 'grid-row hide-row' }, h('input', { type: 'checkbox', checked: !includes('atlasHideoutUnselected', key), onchange: () => flip('atlasHideoutUnselected', key) }), h('span', { class: 'name' }, x.reward || 'Reward not read'), h('span', {}, x.owner || 'Unknown owner'), h('span', { class: 'help' }, x.map || ''), h('span', { class: 'help' }, x.fogged ? 'Fogged' : ''));
-    }) : empty(d.list?.length ? 'No hideout with that reward.' : 'No player hideouts on the Atlas right now.')));
+      return h('label', { class: 'grid-row hide-row' }, h('input', { type: 'checkbox', checked: !includes('atlasHideoutUnselected', key), onchange: () => flip('atlasHideoutUnselected', key) }), h('span', { class: 'name' }, x.reward || 'Reward not read', x.pick === 'star' && h('span', { class: 'starred' }, icon('star'), 'Highlighted')), h('span', {}, x.owner || 'Unknown owner'), h('span', { class: 'help' }, x.map || ''), h('span', { class: 'help' }, x.fogged ? 'Fogged' : ''));
+    }), off ? h('p', { class: 'grid-row help' }, `${off} more on the Atlas, left out by the rewards below.`) : !found.length && empty('No player hideouts on the Atlas right now.')]);
   });
+
+  const line = r => {
+    const c = catalog.get(norm(r.name)), amounts = c?.amounts || [r.min], at = Math.max(0, amounts.findIndex(n => n >= r.min));
+    const from = amounts.length > 1 ? h('select', { 'aria-label': `Smallest amount of ${r.name}`, disabled: !r.show, onchange: e => edit(r.name, { min: +e.target.value }) },
+      amounts.map((n, i) => h('option', { value: String(n), selected: i === at }, i ? `${n} or more` : 'Any amount'))) : h('span', { class: 'help' }, amounts[0] > 1 ? `Always ${amounts[0].toLocaleString('en-US')}` : 'Always 1');
+    return h('div', { class: 'grid-row reward-row' + (r.show ? '' : ' off') },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.show, onchange: e => edit(r.name, { show: e.target.checked }) }), r.name), from,
+      h('span', { class: 'help num' }, c?.worth?.[at] || 'no price'),
+      h('button', { type: 'button', class: 'mini', disabled: !r.show, 'aria-pressed': String(r.show && r.star), 'aria-label': `Highlight ${r.name}`, title: 'Highlight: gold, with an arrow and a route', onclick: () => edit(r.name, { star: !r.star }) }, icon('star')),
+      h('button', { type: 'button', class: 'mini', 'aria-label': `Remove ${r.name}`, title: 'Remove from the table', onclick: () => { const before = rules(); save(before.filter(x => x !== r && x.name !== r.name)); toast(`${r.name} removed.`, () => save(before)); } }, icon('x')));
+  };
+  const drawTable = () => redraw(table, JSON.stringify([rules(), catalog.size, failed]), () => rules().length ? rules().map(line) : empty('No rewards here. Add one above.'));
+  live(drawTable);
+  live(() => redraw(old, String(!!value('atlasHideoutRewardFilter')), () => value('atlasHideoutRewardFilter') ? row({ path: 'atlasHideoutRewardFilter', kind: 'text', name: 'Text filter', help: 'From an older version. It also has to match; clear it to use only the table.' }) : null));
+
+  const names = h('datalist', { id: 'reward-names' }), say = h('p', { class: 'warn', role: 'alert', hidden: true });
+  const input = h('input', { type: 'text', id: 'reward', list: 'reward-names', autocomplete: 'off', spellcheck: 'false', placeholder: 'Orb of Annulment, Headhunter…', oninput: () => { say.hidden = true; } });
+  get('/api/hideout-rewards').then(d => { catalog = new Map(d.rewards.map(x => [norm(x.name), x])); names.replaceChildren(...d.rewards.map(x => h('option', { value: x.name }, x.worth ? x.worth.at(-1) : ''))); }, () => { failed = true; }).then(drawTable);
+  const add = e => {
+    e.preventDefault();
+    const c = catalog.get(norm(input.value.trim())), warn = t => { say.textContent = t; say.hidden = false; input.focus(); };
+    if (!c) return warn(input.value.trim() ? 'No hideout gives that reward. Pick a name from the list.' : 'Write the name of a reward.');
+    if (rules().some(r => norm(r.name) === norm(c.name))) return warn(`${c.name} is already in the table.`);
+    input.value = ''; save([{ name: c.name, show: true, min: c.amounts[0], star: false }, ...rules()]);
+  };
+
   return h('div', { class: 'column' }, h('section', { class: 'section' }, h('h2', {}, 'Player hideouts'),
-    row({ path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', help: 'Shows the owner and the reward, even under the fog.' }),
-    row({ path: 'atlasHideoutRewardFilter', kind: 'text', name: 'Only with these rewards', help: 'Separate with commas, for example divine, exalted. Blank means all.' }), h('div', { class: 'table' }, list)));
+    row({ path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', help: 'Shows the owner and the reward, even under the fog.' }), old, h('div', { class: 'table' }, list)),
+  h('section', { class: 'section' }, h('h2', {}, 'Rewards to mark'),
+    h('p', { class: 'section-help' }, 'Tick what is worth the trip. A star highlights the hideout in gold, with an arrow and a route to it.'),
+    h('form', { class: 'toolbar', onsubmit: add }, h('label', { class: 'block grow', for: 'reward' }, 'Add a reward', input), names, h('button', { class: 'btn' }, icon('plus'), 'Add')), say,
+    h('div', { class: 'table rewards' }, h('div', { class: 'grid-row reward-row head' }, h('span', {}, 'Reward'), h('span', {}, 'Amount'), h('span', { class: 'num' }, 'Worth'), h('span', {}, 'Highlight'), h('span', {})), table),
+    row({ path: 'atlasHideoutOthers', name: 'Any other reward', help: 'Also marks hideouts whose reward is not in the table.' })));
 }
 
 export function rumours() {

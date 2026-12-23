@@ -88,15 +88,16 @@ public static class AtlasNav
     /// too-many-hops / is-source / not-nearest / capped). <paramref name="nearestPerRule"/> keeps, for EACH tag of
     /// <paramref name="navSet"/> on its own, only the nearest routable node (one node that is the nearest of two tags gives
     /// one route) and ignores <paramref name="cap"/>, which otherwise limits the "ok" results (view readability).
-    /// <paramref name="exclude"/> drops nodes from the goal set (e.g. player hideouts the user turned off).</summary>
+    /// <paramref name="exclude"/> drops nodes from the goal set (e.g. player hideouts the user turned off).
+    /// <paramref name="always"/> adds goals that match no tag and are never dropped by "nearest" (highlighted player hideouts).</summary>
     public static Plan Solve(Poe2Atlas atlas, IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, ISet<string> navSet,
         int maxHops, (int X, int Y)? curGrid, int cap = 30, Func<Poe2Atlas.AtlasNodeLive, bool>? exclude = null,
-        bool nearestPerRule = false)
+        bool nearestPerRule = false, Func<Poe2Atlas.AtlasNodeLive, bool>? always = null)
     {
         var goals = new List<(int X, int Y)>();
         var goalNodes = new Dictionary<(int X, int Y), Poe2Atlas.AtlasNodeLive>();
         foreach (var n in nodes)
-            if (!n.Completed && Match(navSet, n) != null && (exclude == null || !exclude(n))) { goals.Add(n.Grid); goalNodes[n.Grid] = n; }
+            if (!n.Completed && (Match(navSet, n) != null || always?.Invoke(n) == true) && (exclude == null || !exclude(n))) { goals.Add(n.Grid); goalNodes[n.Grid] = n; }
         var sources = goals.Count > 0 ? Sources(atlas, nodes, curGrid) : new List<(int X, int Y)>();
         var results = new List<GoalResult>(goals.Count);
         if (goals.Count == 0) return new Plan(sources, goals, results);
@@ -131,6 +132,7 @@ public static class AtlasNav
                     break;
                 }
             }
+            if (always != null) foreach (var (g, n) in goalNodes) if (always(n)) keep.Add(g);
             for (var i = 0; i < results.Count; i++)
                 if (results[i].Status == "ok" && !keep.Contains(results[i].Goal)) results[i] = results[i] with { Status = "not-nearest" };
             return new Plan(sources, goals, results);

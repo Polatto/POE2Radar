@@ -620,7 +620,8 @@ public sealed class RadarApp : IDisposable
         Console.WriteLine($"Hidden entities: {_hidden.Count} pattern(s); display rules: {_displayRules.Count}; known mods: {_modCatalog.Count}");
         _api = new ApiServer(() => _state, _settings, GetNavSelection, ToggleNavTarget, ClearNavSelection,
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
-                             SetAtlasHighlight, VersionJson, DiagHealthJson, _settings.ApiPort, AtlasHideoutsJson);
+                             SetAtlasHighlight, VersionJson, DiagHealthJson, _settings.ApiPort, AtlasHideoutsJson,
+                             () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format));
         try
         {
             _api.Start();
@@ -3711,6 +3712,7 @@ public sealed class RadarApp : IDisposable
                 el = ((long)n.Element).ToString(),
                 owner = n.HideoutOwner, map = n.MapName, reward = n.HideoutReward, rewardId = n.HideoutRewardId,
                 grid = new[] { n.GridX, n.GridY }, fogged = !n.Visible, matches = AtlasNav.MatchHideoutFilter(filter, n),
+                pick = HideoutRewards.Pick(_settings.AtlasHideoutRewards, _settings.AtlasHideoutOthers, n.HideoutReward).ToString().ToLowerInvariant(),   // hidden | shown | star
                 // Dashboard checkbox: key (owner, or "@x,y") + whether the user left it checked.
                 key = AtlasNav.HideoutKey(n), selected = !unselected.Contains(AtlasNav.HideoutKey(n)),
             }).ToArray();
@@ -3748,6 +3750,8 @@ public sealed class RadarApp : IDisposable
 
     // Ring/arrow colour of matched public player hideouts (magenta — distinct from the rule/group palette).
     private const string PlayerHideoutColor = "#FF4FD8";
+    // Highlighted ones (reward table): the gold of everything worth stopping for (Skin.Wait).
+    private const string StarHideoutColor = "#E0B15A";
     // Ring/arrow colour of islands whose rumour is ticked for an arrow (the teal of the rumour fog labels).
     private const string RumourArrowColor = "#40EBE0";
 
@@ -3929,6 +3933,8 @@ public sealed class RadarApp : IDisposable
         // Player hideouts: toggle + filter text + the hideouts' owner/reward (a reward read that resolves late, or
         // a hideout appearing/disappearing, must rebuild the frozen marks).
         var hideoutFilter = _settings.AtlasHideoutRewardFilter ?? "";
+        var hideoutRewards = _settings.AtlasHideoutRewards; var hideoutOthers = _settings.AtlasHideoutOthers;
+        sig = sig * 1000003L ^ HideoutRewards.Signature(hideoutRewards, hideoutOthers);
         sig = sig * 1000003L ^ (_settings.AtlasShowPlayerHideouts ? 1L : 0L) ^ ((long)StringComparer.OrdinalIgnoreCase.GetHashCode(hideoutFilter) << 2);
         if (_settings.AtlasShowPlayerHideouts)
             foreach (var n in nodes)
@@ -3984,13 +3990,15 @@ public sealed class RadarApp : IDisposable
         var trackedGrids = new List<(int, int)>();
         var gridColor = new Dictionary<(int, int), string?>();
         foreach (var n in nodes) gridToPoint[n.Grid] = new AtlasPoint(n.Element, n.X, n.Y);
-        // A PLAYER hideout is drawn/routed only when the "Player hideouts" toggle is on, it matches the reward
-        // filter AND the user hasn't unchecked it in the dashboard table. Any other player hideout is dropped
+        HideoutPick PickOf(in Poe2Atlas.AtlasNodeLive nd) => HideoutRewards.Pick(hideoutRewards, hideoutOthers, nd.HideoutReward);
+        // A PLAYER hideout is drawn/routed only when the "Player hideouts" toggle is on, the reward table and the text
+        // filter let it through AND the user hasn't unchecked it in the dashboard table. Any other player hideout is dropped
         // entirely (no ring/label/arrow/fog label, and never a route goal — even if a Track/Nav/Arrow rule such
         // as "Player Hideout" would match it), so the toggle + checkboxes fully control hideout markers.
         bool HideoutAllowed(in Poe2Atlas.AtlasNodeLive nd)
-            => _settings.AtlasShowPlayerHideouts && AtlasNav.MatchHideoutFilter(hideoutFilter, nd)
+            => _settings.AtlasShowPlayerHideouts && AtlasNav.MatchHideoutFilter(hideoutFilter, nd) && PickOf(nd) != HideoutPick.Hidden
                && !hideoutUnselected.Contains(AtlasNav.HideoutKey(nd));
+        bool StarHideout(Poe2Atlas.AtlasNodeLive nd) => nd.IsPlayerHideout && HideoutAllowed(nd) && PickOf(nd) == HideoutPick.Star;
         // Fog-label radius: hop distance from the accessible frontier, computed once per rebuild only when a
         // limit is set. Fogged nodes farther than the radius (or not in the graph) get no fog-only mark.
         Dictionary<(int X, int Y), int>? fogDist = null;
@@ -4007,6 +4015,7 @@ public sealed class RadarApp : IDisposable
             // off-screen arrow. Exempt from the declutter filters below (you're explicitly hunting it).
             var hideoutLabel = n.IsPlayerHideout ? AtlasNav.HideoutLabel(n) : null;   // (allowed — checked above)
             var isHideout = hideoutLabel != null;
+            var isStar = isHideout && PickOf(n) == HideoutPick.Star;
             // Rumour arrow: an UNREVEALED island whose rumour the user ticked "arrow" for (and didn't hide) → ring +
             // off-screen arrow labelled with the rumour, in the teal rumour colour.
             var isRumourArrow = !n.Revealed && !string.IsNullOrEmpty(n.Rumour) && rumourArrows.Contains(n.Rumour) && !rumourHidden.Contains(n.Rumour);
@@ -4067,11 +4076,11 @@ public sealed class RadarApp : IDisposable
             if (label != null && label.StartsWith(Poe2Atlas.AtlasNodeLive.AtlasIslandPrefix, StringComparison.OrdinalIgnoreCase))
                 label = label[Poe2Atlas.AtlasNodeLive.AtlasIslandPrefix.Length..];
             if (isRumourArrow && matched == null && !isHideout) { label = n.Rumour; color ??= RumourArrowColor; }
-            if (isHideout) { label = hideoutLabel; color = PlayerHideoutColor; }   // hideout label/colour win (it's what you filtered for)
+            if (isHideout) { label = hideoutLabel; color = isStar ? StarHideoutColor : PlayerHideoutColor; }   // hideout label/colour win (it's what you filtered for)
             // Route to NAV tiles that aren't already done — independent of the ring/arrow toggles. (The goal set
             // itself is recomputed by AtlasNav.Solve below; this just records the ring colour per goal.)
-            if (isNav && !n.Completed) { trackedGrids.Add(n.Grid); gridColor[n.Grid] = color; }
-            marks.Add(new AtlasMark(n.X, n.Y, isTracked, n.HasContent, n.Visited, n.Unlocked, n.Biome, n.IconType, label, color, isArrow, isNav, n.Element, contentIcons, n.Visible, fogLabel, rumourMark));
+            if ((isNav || isStar) && !n.Completed) { trackedGrids.Add(n.Grid); gridColor[n.Grid] = color; }
+            marks.Add(new AtlasMark(n.X, n.Y, isTracked, n.HasContent, n.Visited, n.Unlocked, n.Biome, n.IconType, label, color, isArrow, isNav, n.Element, contentIcons, n.Visible, fogLabel, rumourMark, Star: isStar));
             markGrids.Add(n.Grid);
             if ((rumourMark && label == null) || isRumourArrow) (rumourLabelled ??= new HashSet<nint>()).Add(n.Element);
         }
@@ -4111,7 +4120,7 @@ public sealed class RadarApp : IDisposable
             // "Nearest only" (AtlasNavNearestOnly) keeps the fewest-hops route of EACH Nav rule (nearest Matriarch Hall +
             // nearest Patriarch Hall). Player hideouts the toggle/filter/checkboxes disallow are never goals.
             var plan = AtlasNav.Solve(_atlas, nodes, hlNav, _settings.AtlasAutoRouteMaxHops, curGrid,
-                exclude: nd => nd.IsPlayerHideout && !HideoutAllowed(nd), nearestPerRule: _settings.AtlasNavNearestOnly);
+                exclude: nd => nd.IsPlayerHideout && !HideoutAllowed(nd), nearestPerRule: _settings.AtlasNavNearestOnly, always: StarHideout);
             var routed = new HashSet<(int X, int Y)>();
             foreach (var r in plan.Drawable)
             {

@@ -4,6 +4,11 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ## 0.24.0 (2026-12-23)
 
+### Added
+
+- **Choose which player hideouts to mark, by reward.** *Atlas*, *Hideouts* has a table with the currencies and the best uniques, what each one is worth now and the smallest amount you care about. Add any of the 1,249 rewards the game can offer, or turn off everything that is not in the table.
+- **Highlighted hideouts.** A star in that table draws the hideout in gold, larger, with an arrow and a route to it. Mirror of Kalandra, Mageblood, Headhunter and Hinekora's Lock start highlighted.
+
 ### Changed
 
 - **New name: PoE2 Round Radar Plus.** The repository, the exe, your settings and your hotkeys stay where they are, so updating is still just replacing the exe.

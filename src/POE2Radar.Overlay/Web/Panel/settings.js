@@ -221,6 +221,7 @@ export const ROWS = [
   ...PAGES.flatMap(p => (p.sections || []).flatMap(s => s.rows.map(r => ({ ...r, page: p.id, tab: s.tab, section: s.title })))),
   ...HP_BARS.map(b => ({ path: b.path, name: b.name, page: 'monsters', section: 'Health bar' })),
   { path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
+  { path: 'atlasHideoutOthers', name: 'Any other reward', help: 'Divine, Chaos, Mageblood, currency and unique rewards of a hideout', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
   { ...MASTER, page: 'home' },
 ];
 export const rowOf = path => ROWS.find(r => r.path === path);

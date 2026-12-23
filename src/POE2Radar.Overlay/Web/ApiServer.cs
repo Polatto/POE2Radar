@@ -70,6 +70,8 @@ public sealed class ApiServer : IDisposable
     private readonly Func<object>? _atlas;
     // Lightweight public player-hideout list (/api/atlas-hideouts) the dashboard polls while the Atlas tab is open.
     private readonly Func<object>? _atlasHideouts;
+    // Every reward a hideout can offer, with today's prices (/api/hideout-rewards), for the panel's reward table.
+    private readonly Func<object>? _hideoutRewards;
     // Atlas node selection (element addresses) to highlight in-game; draw-only, loopback-gated.
     private readonly Action<IReadOnlyList<long>>? _atlasSelect;
     // Atlas highlight rules (tag + colour + track/arrow) — only matching nodes draw in-game; loopback-gated.
@@ -101,11 +103,13 @@ public sealed class ApiServer : IDisposable
         Func<object>? versionProvider = null,
         Func<object>? diagHealthProvider = null,
         int port = 7777,
-        Func<object>? atlasHideoutsProvider = null)
+        Func<object>? atlasHideoutsProvider = null,
+        Func<object>? hideoutRewardsProvider = null)
     {
         _state = state;
         _atlas = atlasProvider;
         _atlasHideouts = atlasHideoutsProvider;
+        _hideoutRewards = hideoutRewardsProvider;
         _atlasSelect = atlasSelect;
         _atlasHighlight = atlasHighlight;
         _version = versionProvider;
@@ -447,6 +451,10 @@ public sealed class ApiServer : IDisposable
                 Write(ctx, 200, JsonSerializer.Serialize(_atlasHideouts?.Invoke() ?? new { open = false, list = Array.Empty<object>() }, Json));
                 break;
 
+            case "/api/hideout-rewards":
+                Write(ctx, 200, JsonSerializer.Serialize(_hideoutRewards?.Invoke() ?? new { rewards = Array.Empty<object>() }, Json));
+                break;
+
             case "/api/atlas-select":
             {
                 // Set which atlas nodes (by element address) to highlight in-game. Draw-only; loopback-gated.
@@ -611,6 +619,8 @@ public sealed class ApiServer : IDisposable
         atlasShowRumours = _settings.AtlasShowRumours,
         atlasShowBoatLinks = _settings.AtlasShowBoatLinks,
         atlasShowPlayerHideouts = _settings.AtlasShowPlayerHideouts,
+        atlasHideoutRewards = _settings.AtlasHideoutRewards ?? new List<HideoutRewardRule>(),
+        atlasHideoutOthers = _settings.AtlasHideoutOthers,
         atlasHideoutRewardFilter = _settings.AtlasHideoutRewardFilter,
         atlasHideoutUnselected = _settings.AtlasHideoutUnselected ?? new List<string>(),
         atlasRumourHidden = _settings.AtlasRumourHidden ?? new List<string>(),
@@ -728,6 +738,15 @@ public sealed class ApiServer : IDisposable
                 case "atlasShowRumours" when TryBool(p.Value, out var b): _settings.AtlasShowRumours = b; applied.Add(p.Name); break;
                 case "atlasShowBoatLinks" when TryBool(p.Value, out var b): _settings.AtlasShowBoatLinks = b; applied.Add(p.Name); break;
                 case "atlasShowPlayerHideouts" when TryBool(p.Value, out var b): _settings.AtlasShowPlayerHideouts = b; applied.Add(p.Name); break;
+                case "atlasHideoutOthers" when TryBool(p.Value, out var b): _settings.AtlasHideoutOthers = b; applied.Add(p.Name); break;
+                // The panel re-POSTs the whole reward table.
+                case "atlasHideoutRewards" when p.Value.ValueKind == JsonValueKind.Array:
+                    _settings.AtlasHideoutRewards = (p.Value.Deserialize<List<HideoutRewardRule>>(Json) ?? new())
+                        .Where(r => r is { Name: not null } && r.Name.Trim().Length is > 0 and <= 100)
+                        .Select(r => new HideoutRewardRule { Name = r.Name.Trim(), Show = r.Show, Star = r.Star, Min = Math.Clamp(r.Min, 1, 1_000_000) })
+                        .DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Take(300).ToList();
+                    applied.Add(p.Name);
+                    break;
                 case "atlasHideoutRewardFilter" when p.Value.ValueKind == JsonValueKind.String:
                     { var hf = (p.Value.GetString() ?? "").Trim(); _settings.AtlasHideoutRewardFilter = hf.Length > 200 ? hf[..200] : hf; applied.Add(p.Name); }
                     break;

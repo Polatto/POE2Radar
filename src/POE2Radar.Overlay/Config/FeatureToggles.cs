@@ -125,6 +125,7 @@ public static class FeatureToggles
 
         // ── Hideouts ──
         new("atlasShowPlayerHideouts", "Player hideouts", "Hideouts", s => s.AtlasShowPlayerHideouts, (s, v) => s.AtlasShowPlayerHideouts = v),
+        new("atlasHideoutOthers", "Other hideout rewards", "Hideouts", s => s.AtlasHideoutOthers, (s, v) => s.AtlasHideoutOthers = v),
     };
 
     /// <summary>Boolean settings that are deliberately NOT features: one-shot seed/migration guards, debug

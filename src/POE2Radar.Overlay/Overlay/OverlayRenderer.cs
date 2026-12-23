@@ -318,13 +318,13 @@ public sealed class OverlayRenderer : IDisposable
             // Nearest-only focus: the routed targets (one per Nav rule) are drawn larger with a white halo; the other
             // (un-routed) Nav targets are dimmed so it's obvious where the routes lead.
             var dim = n.Focus == 2;
-            var focus = n.Focus == 1;
+            var focus = n.Focus == 1 || n.Star;
             if (dim) col = new Color4(col.R, col.G, col.B, 0.32f);
 
             // OFF-SCREEN: if this map has the arrow rule, draw an edge arrow pointing toward it; else skip.
             if (!onScreen)
             {
-                if (n.Arrow || focus) DrawAtlasArrow(rt, sx, sy, ccx, ccy, W, H, col, n.Label, n.Focus);
+                if (n.Arrow || focus) DrawAtlasArrow(rt, sx, sy, ccx, ccy, W, H, col, n.Label, n.Focus, n.Star);
                 continue;
             }
 
@@ -335,7 +335,7 @@ public sealed class OverlayRenderer : IDisposable
                 // Biome (when enabled) is conveyed by the CENTRE-DOT colour rather than a second full ring,
                 // so a tracked node reads as a single target instead of a stack of concentric rings. Primary
                 // targets (ring/arrow rules) are drawn a touch larger than nav-only route endpoints.
-                var r = focus ? 16f : dim ? 8f : (n.Selected || n.Arrow) ? 12f : 9f;
+                var r = n.Star ? 20f : focus ? 16f : dim ? 8f : (n.Selected || n.Arrow) ? 12f : 9f;
                 if (focus)
                 {
                     _bStyle!.Color = new Color4(1f, 1f, 1f, 0.9f);
@@ -379,7 +379,7 @@ public sealed class OverlayRenderer : IDisposable
                 SmallChip(n.FogLabel!, sx, sy + 8f, n.Rumour ? ColRumour : Skin.Ivory2);
 
             var label = n.Label ?? (ctx.AtlasDrawAll && n.IconType > 0 ? n.IconType.ToString() : null);
-            if (label != null) _pen!.Chip(label, sx + 22f, sy - _pen.ChipHeight * 0.5f, Skin.Ivory);   // just right of the ring
+            if (label != null) _pen!.Chip(label, sx + (n.Star ? 30f : 22f), sy - _pen.ChipHeight * 0.5f, Skin.Ivory, n.Star);   // just right of the ring
         }
     }
 
@@ -547,7 +547,7 @@ public sealed class OverlayRenderer : IDisposable
     /// inset, coloured by the rule, labelled with the map/content.</summary>
     /// <para><paramref name="focus"/> (Nearest only): 1 = the routed target (1.6× arrow, white halo, "ROUTE"
     /// label), 2 = an un-routed Nav target (small, translucent — col already carries the low alpha — no label).</para>
-    private void DrawAtlasArrow(ID2D1RenderTarget rt, float sx, float sy, float cx, float cy, float W, float H, Color4 col, string? label, int focus = 0)
+    private void DrawAtlasArrow(ID2D1RenderTarget rt, float sx, float sy, float cx, float cy, float W, float H, Color4 col, string? label, int focus = 0, bool star = false)
     {
         float dx = sx - cx, dy = sy - cy;
         float len = MathF.Sqrt(dx * dx + dy * dy); if (len < 1f) return;
@@ -557,7 +557,7 @@ public sealed class OverlayRenderer : IDisposable
         float tY = MathF.Abs(uy) > 1e-4f ? (H * 0.5f - margin) / MathF.Abs(uy) : 1e9f;
         float t = MathF.Min(tX, tY);
         float ex = cx + ux * t, ey = cy + uy * t;     // point on the inset screen edge
-        float size = focus == 1 ? 14f : focus == 2 ? 8f : 11f;
+        float size = star ? 17f : focus == 1 ? 14f : focus == 2 ? 8f : 11f;
         Pointer(rt, new NumVec2(ex, ey), new NumVec2(ux, uy), size, col);
         if (focus == 2) return;                        // dimmed: no label chip (declutter)
         if (focus == 1 && label != null) label = "Route: " + label;
@@ -569,7 +569,7 @@ public sealed class OverlayRenderer : IDisposable
             var back = (size + 10f) * _pen.S + MathF.Abs(ux) * lw * 0.5f + MathF.Abs(uy) * lh * 0.5f;     // clear of the arrowhead
             var lx = Math.Clamp(ex - ux * back - lw * 0.5f, 2f, MathF.Max(2f, W - lw - 2f));
             var ly = Math.Clamp(ey - uy * back - lh * 0.5f, 2f, H - lh - 2f);
-            _pen.Chip(label, lx, ly, Skin.Ivory);
+            _pen.Chip(label, lx, ly, Skin.Ivory, star);
         }
     }
 

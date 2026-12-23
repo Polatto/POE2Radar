@@ -49,6 +49,9 @@ Fixes and additions so far:
   (comma-separated, case-insensitive, matched against reward, reward id and owner, e.g.
   `divine, exalted`; empty = all) and a live table of every player hideout (`/api/atlas-hideouts`,
   also `playerHideouts` in `/api/atlas`). The hideout's mechanic modifier is not read yet.
+- **Hideout reward table** — the panel's Atlas *Hideouts* tab picks which player hideouts are marked: one line per reward, with the smallest
+  amount, today's value and a star that highlights it (gold, arrow and route). *Any other reward* covers what has no line. It replaces the
+  text filter in the panel; a filter saved by an older version still applies until it is cleared.
 - **Atlas nav fix** — the atlas graph was read once and went stale as the atlas grew, so routes to
   fogged targets were missing. The graph is now rebuilt whenever the edge vector changes, and the
   new `Game/AtlasNav.cs` does a multi-source BFS from every accessible node to **every** matching
