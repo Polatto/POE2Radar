@@ -185,7 +185,8 @@ internal static class AtlasForkFields
             for (var off = 0x200; off <= 0x480; off += 8)
             {
                 var row = P(el + off); if (row == 0) continue;
-                var k = S(P(row), 16);
+                var k = S(P(row), 32);
+                if (k.EndsWith(Poe2.AtlasRegionButton.KindRowSuffix)) k = k[..^Poe2.AtlasRegionButton.KindRowSuffix.Length]; // 1.0: "Ocean_Reveal"
                 if (Array.IndexOf(kinds, k) >= 0) { btnHits[off] = btnHits.GetValueOrDefault(off) + 1; btnEls.Add((el, off, k)); }
             }
         foreach (var (off, n) in btnHits.OrderByDescending(k => k.Value).Take(3))
@@ -196,7 +197,7 @@ internal static class AtlasForkFields
             var btns = btnEls.Where(b => b.off == kOff).ToList();
             var nodeGrids = new HashSet<(int, int)>();
             foreach (var el in nodes) if (r.TryReadStruct<int>(el + Poe2.AtlasNode.GridPos, out var gx) && r.TryReadStruct<int>(el + Poe2.AtlasNode.GridPos + 4, out var gy)) nodeGrids.Add((gx, gy));
-            for (var off = kOff; off <= kOff + 0x40; off += 4)
+            for (var off = kOff - 0x20; off <= kOff + 0x40; off += 4)
             {
                 int enumOk = 0, gridOk = 0;
                 foreach (var (el, _, kind) in btns)
@@ -208,6 +209,12 @@ internal static class AtlasForkFields
                 if (gridOk >= btns.Count * 0.9) Console.WriteLine($"  GridPos  +0x{off:X3}  {gridOk}/{btns.Count} on a node grid{(off == Poe2.AtlasRegionButton.GridPos ? "   <= committed" : "")}");
             }
             Console.WriteLine($"  kinds: {string.Join(" ", btns.GroupBy(b => b.kind).Select(g => $"{g.Key}={g.Count()}"))}");
+            // 16x16 block check for Ocean buttons (boat -> islands): buttons per block + position inside the block
+            var gOff = Poe2.AtlasRegionButton.GridPos;
+            var oc = btns.Where(b => b.kind == "Ocean").Select(b => { r.TryReadStruct<int>(b.el + gOff, out var gx); r.TryReadStruct<int>(b.el + gOff + 4, out var gy); return (gx, gy); }).ToList();
+            var nodeBlocks = nodeGrids.GroupBy(g => (g.Item1 >> 4, g.Item2 >> 4)).ToDictionary(g => g.Key, g => g.Count());
+            foreach (var blk in oc.GroupBy(g => (g.gx >> 4, g.gy >> 4)).OrderBy(g => g.Key))
+                Console.WriteLine($"  ocean block {blk.Key}: {blk.Count()} buttons [{string.Join(" ", blk.Select(g => $"({g.gx},{g.gy})@{g.gx & 15},{g.gy & 15}{(nodeGrids.Contains(g) ? "" : "!")}"))}] loaded nodes in block {nodeBlocks.GetValueOrDefault(blk.Key)}");
         }
         else Console.WriteLine("  (no region buttons found)");
         return 0;

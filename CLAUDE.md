@@ -159,12 +159,23 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   `+0x00`, Slot `+0x08`. Item = Entity; Mods rarity `+0x94`/identified `+0x90`, affix vecs Implicit `+0xA0`/
   Explicit `+0xB8`/Enchant `+0xD0` (ModArrayStruct stride `0x40`, `+0x28` → Mods.dat row → first qword →
   UTF-16 internal mod id); Stack count `+0x18`; RenderItem art `+0x28`.
-- Player hideout atlas nodes (✓ live 2026-11-27, Research `--player-hideouts`): content tag
-  "Player Hideout" (plain claimable hideouts are tagged "Hideout" — excluded). Node `+0x3B0` = inline
-  MSVC std::wstring owner "Name#1234" (+0x10 size, +0x18 cap; cap ≥ 8 ⇒ heap ptr); `+0x3D0` = UNALIGNED
-  ptr to a reward .dat row (stride 0x4B): row `+0x00` → UTF-16 id ("CurrencyModValuesx1"), `+0x1E` →
-  UTF-16 display ("Divine Orb"). Read only for "Player Hideout" nodes (`Poe2Atlas.ReadPlayerHideout`);
-  reward rows cached by row ptr. Hideout mechanic modifier not decoded yet.
+- Player hideout atlas nodes (✓ live 2026-12-23 on 1.0, Research `--player-hideouts` / `--fog-hideouts`): the
+  "Player Hideout" content tag is GONE on 1.0 — identify by EndgameMaps row id `PlayerAtlasHideout`
+  (`AtlasNode.PlayerHideoutRowId`; map codes HideoutDivine/HideoutFelled/…; plain claimable "Hideout" nodes excluded).
+  Node `+0x3D8` = inline MSVC std::wstring owner "Name#1234" (+0x10 size, +0x18 cap; cap ≥ 8 ⇒ heap ptr); `+0x3F8` =
+  UNALIGNED ptr to a reward .dat row (stride 0x4B): row `+0x00` → UTF-16 id ("CurrencyModValuesx3"), `+0x1E` → display
+  ("3x Divine Orb"). ONLY read these on hideout nodes: atlas node elements are POOLED UiElements, so ordinary maps can
+  carry STALE owner/reward/text residue (seen: reward on neighbour maps; a "Name#1234" wstring at `+0x598` and tooltip
+  text — pure garbage that vanished on atlas reopen). Fog: no fogged player hideout observed yet (3/3 were revealed), so
+  whether fog nodes expose them is still open. Fog nodes DO expose map name/code (all loaded) and content tags (only
+  within ~20 grid cells of the explored frontier). The loaded node window varies with camera (716..2966 nodes).
+- Vision (fog-revealing) towers (✓ live 2026-12-23): EndgameMaps row `+0x3C` (`AtlasMapRow.MapType`, unaligned) → type
+  row `+0x00` → UTF-16 "DefaultTower" on exactly MapLostTowers/MapBluff/MapMesa/MapAlpineRidge/MapSwampTower ("DefaultMap"
+  on normal maps, "BreachTower*" on Hive Fortress/Colony). `Classify(code, mapType)` → "Tower"; `ChayulaLeague_*` → "Breach".
+- Region quick-action buttons / Expedition boats (✓ live 2026-12-23, Research `--boat-links`): .dat is now
+  `EndgameQuickActionButtons`, row ids "<Kind>_Reveal" (suffix stripped). KindRow `+0x310`, Kind enum `+0x308`
+  (0 Breach, 1 Forest, 2 Ocean, 3 Tower, 5 View_Conqueors_Castle), GridPos `+0x320`. ~5450 buttons (5320 Tower, invisible)
+  cost ~10 ms per node read. Boat → unrevealed islands of its 16×16 block still holds (4 boats per block, one per edge).
 - Grand Expedition (✓ live 2026-12-19, Research `--expedition-probe [--brief]`): RuneStation `+0x40` StdVector<int32>
   propagate hole indices, `+0x5C` byte fixed (Liquid Verisium reroll), `+0x60` unaligned ptr → Expedition2Recipes row
   (`+0x00` UTF-16 id, `+0x08` {u64 count, ptr} of 16-byte rune FKs, `+0x3C` reward count) — all in `Poe2Live.ReadMonolith`.

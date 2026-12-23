@@ -809,6 +809,20 @@ if (HasFlag(args, "--fog-census"))
     return 0;
 }
 
+if (TryGetStrArg(args, "--node-block") is { } nbGrids)
+{
+    var (_, igsNB, _, _) = ResolveChain(process, reader);
+    if (igsNB == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.NodeBlock.Run(reader, igsNB, nbGrids, (int)(TryGetHexArg(args, "--from") ?? 0x4C0), (int)(TryGetHexArg(args, "--to") ?? 0x620));
+}
+
+if (HasFlag(args, "--fog-hideouts"))
+{
+    var (_, igsFC, _, _) = ResolveChain(process, reader);
+    if (igsFC == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    return POE2Radar.Research.FogCensus.Run(reader, igsFC, TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "fog-census.tsv"));
+}
+
 // --atlas-hideout-hunt: locate PLAYER hideouts without the "Player Hideout" tag (tag census + Hideout codes + owner strings).
 if (HasFlag(args, "--atlas-hideout-hunt"))
 {

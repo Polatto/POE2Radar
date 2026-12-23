@@ -641,6 +641,12 @@ public static class Poe2
         /// 0xF1 bytes, packed/unaligned): +0xE3 → UTF-16 Expedition "island rumour" (e.g. "Warm but risky..." on
         /// ExpeditionLogBook_Prairie). Null/empty for normal maps. ✓ live 2026-11-25 (pre-1.0, --atlas-rumours).</summary>
         public const int Rumour = 0xE3; // ✓ 2026-12-13 PoE2 1.0 (--atlas-islands core path: 25/25 islands carry a rumour, 0 false positives over 1208 nodes; e.g. "Endless cliffs...")
+        /// <summary>✓ live 2026-12-23 PoE2 1.0 (Research --tower-rows, 136 codes): EndgameMaps row +0x3C → (unaligned) ptr to a
+        /// map-TYPE row whose +0x00 → UTF-16 id. "DefaultTower" on exactly the five fog-revealing (vision) tower maps
+        /// MapLostTowers / MapBluff / MapMesa / MapAlpineRidge / MapSwampTower; "DefaultMap" on normal maps,
+        /// "BreachTower"/"BreachTowerBoss" on the Hive Fortress/Colony.</summary>
+        public const int MapType = 0x3C;
+        public const string VisionTowerType = "DefaultTower";
     }
 
     public static class AtlasNode
@@ -670,6 +676,9 @@ public static class Poe2
         // el+0x300 → +0 = the hideout area id, e.g. "HideoutSummit"). Plain claimable hideouts carry the tag
         // "Hideout" instead and have none of the fields below. Only read for "Player Hideout" nodes.
         public const string PlayerHideoutTag = "Player Hideout";
+        /// <summary>✓ 2026-12-23 PoE2 1.0: the "Player Hideout" content tag is gone; player hideouts are the nodes whose
+        /// EndgameMaps row → WorldAreas id is "PlayerAtlasHideout" (map code HideoutDivine/HideoutFelled/…; 3/3 live, owner +0x3D8).</summary>
+        public const string PlayerHideoutRowId = "PlayerAtlasHideout";
         /// <summary>✓ live 2026-11-27 — inline MSVC <c>std::wstring</c> owner "Name#1234": 16-byte SSO buffer /
         /// heap ptr, +0x10 size, +0x18 capacity (capacity ≥ 8 ⇒ heap ptr). Size seen as chars+1 — read
         /// <c>size</c> chars and cut at the first NUL.</summary>
@@ -727,9 +736,13 @@ public static class Poe2
     public static class AtlasRegionButton
     {
         public const nint VtableRva = 0x30F8918; // reference only (2026-11-25); detection is structural
-        public const int KindRow    = 0x308;     // ptr → EndgameRegionActionButtons.dat row; row+0x00 → UTF-16 "Ocean"/"Forest"/"Breach"/"Tower"
-        public const int GridPos    = 0x318;     // int x, y — grid of the node the button sits on (same space as AtlasNode.GridPos)
-        public const int Kind       = 0x320;     // int enum: 0 Breach, 1 Forest, 2 Ocean (Expedition boat), 3 Tower
+        // ✓ 2026-12-23 1.0 (--atlas-fork-fields BOAT_HUNT=1, 2365 loaded nodes, 5415 buttons on the node canvas):
+        // the .dat is now EndgameQuickActionButtons and row ids carry a "_Reveal" suffix ("Ocean_Reveal",
+        // "Tower_Reveal", ...; also "View_Conqueors_Castle" = enum 5). Pre-1.0: KindRow 0x308, GridPos 0x318, Kind 0x320.
+        public const int KindRow    = 0x310;     // ptr → EndgameQuickActionButtons.dat row; row+0x00 → UTF-16 "Ocean_Reveal"/"Forest_Reveal"/"Breach_Reveal"/"Tower_Reveal"
+        public const int GridPos    = 0x320;     // int x, y — grid of the node the button sits on (5135/5415 on a loaded AtlasNode.GridPos)
+        public const int Kind       = 0x308;     // int enum: 0 Breach, 1 Forest, 2 Ocean (Expedition boat), 3 Tower, 5 View_Conqueors_Castle (5415/5415 consistent with KindRow)
+        public const string KindRowSuffix = "_Reveal"; // 1.0 row-id suffix stripped to get the kind name
         public const int KindOcean  = 2;
         public const int BlockShift = 4;         // 16×16 grid blocks
     }
