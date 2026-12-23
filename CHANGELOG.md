@@ -13,6 +13,10 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 - The whole interface is in English now: the control panel, the temple and ritual guides, the Expedition planner, the tray menu and the notices in the game.
 - Numbers use the English format (0.39 and 1,000), whatever the region of your Windows.
 
+### Fixed
+
+- **Works with the December 23 game patch.** Atlas routes and the owner and reward of player hideouts had stopped working.
+
 ## 0.23.0 (2026-12-23)
 
 ### Added

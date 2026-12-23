@@ -689,10 +689,10 @@ public static class Poe2
         /// <summary>✓ live 2026-11-27 — inline MSVC <c>std::wstring</c> owner "Name#1234": 16-byte SSO buffer /
         /// heap ptr, +0x10 size, +0x18 capacity (capacity ≥ 8 ⇒ heap ptr). Size seen as chars+1 — read
         /// <c>size</c> chars and cut at the first NUL.</summary>
-        public const int PlayerHideoutOwner  = 0x3D8; // ✓ 1.0 (2026-12-17, --player-hideouts / --atlas-hideout-hunt): 0x3B0→0x3D8 (+0x28). Stored lowercase ("durzogavin#0793"); the game UI capitalizes it
+        public const int PlayerHideoutOwner  = 0x3E0; // ✓ 2026-12-23 patch: 0x3D8→0x3E0 (+0x08), one node read. 1.0 (2026-12-17, --player-hideouts / --atlas-hideout-hunt): 0x3B0→0x3D8 (+0x28). Stored lowercase ("durzogavin#0793"); the game UI capitalizes it
         /// <summary>✓ live 2026-11-27 — pointer (NOT 8-aligned) to the reward row of a .dat table (row stride
         /// 0x4B; pre-1.0 el+0x3D8 = the dat table object — on 1.0 presumably +0x400, not checked). See <see cref="HideoutRewardRowId"/> / <see cref="HideoutRewardRowText"/>.</summary>
-        public const int PlayerHideoutReward = 0x3F8; // ✓ 1.0 (2026-12-17): 0x3D0→0x3F8 (+0x28); row +0x00 "CurrencyRerollRarex1", +0x1E "Chaos Orb"
+        public const int PlayerHideoutReward = 0x400; // ✓ 2026-12-23 patch: 0x3F8→0x400 (+0x08), one node read. 1.0 (2026-12-17): 0x3D0→0x3F8 (+0x28); row +0x00 "CurrencyRerollRarex1", +0x1E "Chaos Orb"
         /// <summary>✓ live 2026-11-27 — reward row +0x00 → UTF-16 reward id ("CurrencyAddModToRarex20", "UniqueBelt").</summary>
         public const int HideoutRewardRowId   = 0x00;
         /// <summary>✓ live 2026-11-27 — reward row +0x1E → UTF-16 display text ("20x Exalted Orb", "Divine Orb").
@@ -763,7 +763,9 @@ public static class Poe2
         // ✓ 2026-12-17: 0x5F8 (begin@+0x5F8, end@+0x600, cap@+0x608). Live 845 loaded nodes: 1260 edges, 100% (2520/2520)
         // endpoints == loaded node GridPos, avg degree 2.99. The old 0x5E8 was misaligned (+0x5E0 is a 68-byte
         // neighbour-list vector; +0x5E8 read its end/cap pair) and +0x5C8 (20280 B) matches only 16.7%.
-        public const int ConnectionsVec = 0x5F8; // Steam 1.0 canvas StdVector<edge> (begin,end,cap)
+        // ✓ 2026-12-23 patch (Steam build 27615557): 0x5F8→0x648 (+0x50). 2692 edges for 1844 nodes, sampled endpoints 100% on node GridPos.
+        // Same patch: PlayerHideoutOwner/Reward +0x08. The other AtlasNode fields did not move.
+        public const int ConnectionsVec = 0x648; // canvas StdVector<edge> (begin,end,cap)
         public const int EdgeStride     = 20;
         public const int EdgeSourceOff  = 0x04;  // StdTuple2D<int>
         public const int EdgeTargetOff  = 0x0C;  // StdTuple2D<int>
