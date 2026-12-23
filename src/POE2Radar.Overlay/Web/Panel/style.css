@@ -1,19 +1,19 @@
-/* Same family as Cavaleiros do Redondo: brushed steel, ivory, pale blue enamel. Colours and sizes come only from here. */
-@font-face { font-family: Grenze; font-weight: 600; font-display: block; src: url(/panel/fonts/grenze-latin-600-normal.woff2) format("woff2"); }
+/* Same identity as PoE2 Round Radar: a dark visor with a single light. Blue is only for action, selection and focus. Colours and sizes come only from here. */
+@font-face { font-family: Jost; font-weight: 600; font-display: block; src: url(/panel/fonts/jost-latin-600-normal.woff2) format("woff2"); }
 @font-face { font-family: "Fira Sans Condensed"; font-weight: 400; font-display: block; src: url(/panel/fonts/fira-sans-condensed-latin-400-normal.woff2) format("woff2"); }
 @font-face { font-family: "Fira Sans Condensed"; font-weight: 500; font-display: block; src: url(/panel/fonts/fira-sans-condensed-latin-500-normal.woff2) format("woff2"); }
 @font-face { font-family: "Fira Sans Condensed"; font-weight: 600; font-display: block; src: url(/panel/fonts/fira-sans-condensed-latin-600-normal.woff2) format("woff2"); }
 
 :root {
-  --steel: #15181c; --plate: #1d2126; --plate-2: #272c33; --rivet: #39414b; --rivet-2: #2b3138; --edge: #6b7682;
-  --ivory: #ede8dc; --ivory-2: #cfccc3; --mail: #a7abb0;
-  --blue: #86bed8; --blue-light: #a9d4e8; --on-blue: #0d1a21;
+  --steel: #0e1114; --plate: #151a1e; --plate-2: #1f262b; --rivet: #38424a; --rivet-2: #232a30; --edge: #6a7881; --pit: #07090b;
+  --ivory: #e7ebec; --ivory-2: #c4cbce; --mail: #98a2a8;
+  --blue: #6fc1d6; --blue-light: #a0dceb; --on-blue: #07171d;
   --blue-plate: color-mix(in srgb, var(--blue) 13%, var(--plate));
   --good: #83c995; --wait: #e0b15a; --bad: #ee8476;
-  --normal: #cfccc3; --magic: #9d9dff; --rare: #f3ea7a; --unique: #e08f4c;
-  --display: Grenze, Georgia, serif; --body: "Fira Sans Condensed", "Segoe UI", system-ui, sans-serif;
+  --normal: #c4cbce; --magic: #9d9dff; --rare: #f3ea7a; --unique: #d98a4a;
+  --display: Jost, "Segoe UI", system-ui, sans-serif; --body: "Fira Sans Condensed", "Segoe UI", system-ui, sans-serif;
   --r: 4px; --r-card: 8px;
-  --out: cubic-bezier(.23, 1, .32, 1);
+  --out: cubic-bezier(.22, 1, .36, 1); --pass: cubic-bezier(.45, 0, .15, 1);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -35,9 +35,11 @@ button { font: inherit; color: inherit; }
 /* ── frame ── */
 .shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100dvh; }
 .side { display: flex; flex-direction: column; min-height: 0; background: var(--plate); border-right: 1px solid var(--rivet-2); }
-.brand { display: flex; align-items: center; gap: 12px; padding: 20px 16px 16px; font: 600 22px/1 var(--display); }
+.brand { display: flex; align-items: center; gap: 12px; padding: 20px 16px 20px; font: 600 18px/1.15 var(--display); } .brand span span { display: block; }
+/* The newest stretch of the trail is lit while the radar is reading the game. */
+#mark { flex: none; } #mark .fresh { fill: var(--mail); transition: fill 600ms ease; } #mark.lit .fresh { fill: var(--blue); }
 #nav { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px; display: flex; flex-direction: column; }
-#nav button { display: flex; align-items: center; gap: 12px; flex: none; min-height: 38px; padding: 0 12px; border: 0; border-radius: var(--r); background: none; color: var(--ivory-2); text-align: left; cursor: pointer; }
+#nav button { display: flex; align-items: center; gap: 12px; flex: none; min-height: 38px; padding: 0 12px; border: 0; border-radius: var(--r); background: none; color: var(--ivory-2); text-align: left; cursor: pointer; transition: background 180ms ease, color 180ms ease; }
 #nav button .ico { color: var(--mail); }
 #nav button:hover { background: var(--plate-2); }
 #nav button[aria-current] { background: var(--blue-plate); color: var(--ivory); font-weight: 500; }
@@ -67,9 +69,11 @@ h1 { font-size: 28px; } #lead { color: var(--mail); text-wrap: pretty; }
 #hits li[aria-selected=true] small, #hits li:hover small { color: var(--ivory-2); }
 .banner { display: flex; align-items: center; gap: 12px; margin: 0 32px 16px; padding: 10px 16px; border: 1px solid var(--rivet); border-radius: var(--r-card); background: var(--plate); }
 .banner a { display: inline-flex; align-items: center; gap: 6px; color: var(--blue); text-underline-offset: 3px; }
-#tabs { display: flex; gap: 24px; padding: 0 32px; border-bottom: 1px solid var(--rivet-2); }
-#tabs button { padding: 8px 0 10px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--mail); font-weight: 500; cursor: pointer; }
-#tabs button:hover { color: var(--ivory); } #tabs button[aria-selected=true] { color: var(--ivory); border-color: var(--blue); }
+#tabs { position: relative; display: flex; gap: 24px; padding: 0 32px; border-bottom: 1px solid var(--rivet-2); }
+/* One line for all the tabs: it slides from one to the other (placed by app.js). */
+#tab-line { position: absolute; left: 0; top: 0; width: 100px; height: 2px; background: var(--blue); transform-origin: 0 0; transition: transform 320ms var(--pass); pointer-events: none; }
+#tabs button { padding: 8px 0 10px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--mail); font-weight: 500; cursor: pointer; transition: color 180ms ease; }
+#tabs button:hover { color: var(--ivory); } #tabs button[aria-selected=true] { color: var(--ivory); }
 
 #content { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 16px 32px 48px; outline: none; }
 #content.wide { overflow: hidden; padding-bottom: 24px; display: flex; flex-direction: column; }
@@ -144,13 +148,13 @@ kbd { display: inline-block; min-width: 44px; padding: 2px 8px; border-radius: v
 
 /* ── sample map ── */
 .sample { position: sticky; top: 0; display: flex; flex-direction: column; gap: 12px; } .sample h2 { font-size: 21px; }
-.pv-map, .pv-bars { border: 1px solid var(--rivet-2); border-radius: var(--r-card); background: #0e1013; overflow: hidden; }
+.pv-map, .pv-bars { border: 1px solid var(--rivet-2); border-radius: var(--r-card); background: var(--pit); overflow: hidden; }
 .sample svg:not(.shape) { display: block; width: 100%; height: auto; } .pv-map { padding: 8px; }
 .pv-label { font: 500 11px var(--body); fill: var(--ivory); } .pv-name { font: 400 12px var(--body); fill: var(--mail); }
 
 /* ── lists ── */
 .scroll { overflow-y: auto; min-height: 0; scrollbar-gutter: stable; overscroll-behavior: contain; }
-.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } .toolbar input[type=search] { flex: 1 1 200px; max-width: 360px; } .push { flex: 1; } .grow { flex: 1; min-width: 0; }
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } form.toolbar { align-items: flex-end; } .toolbar input[type=search] { flex: 1 1 200px; max-width: 360px; } .push { flex: 1; } .grow { flex: 1; min-width: 0; }
 .empty { display: grid; justify-items: start; gap: 12px; padding: 24px 0; color: var(--mail); max-width: 52ch; } .scroll > .empty { padding: 24px 16px; }
 .table { border: 1px solid var(--rivet-2); border-radius: var(--r-card); overflow: hidden; display: flex; flex-direction: column; min-height: 0; margin-top: 8px; }
 .column .table .scroll { max-height: 420px; }
@@ -194,9 +198,6 @@ fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: colu
 
 .dialog { width: min(720px, 92vw); height: min(680px, 86dvh); padding: 0; border: 1px solid var(--rivet); border-radius: var(--r-card); background: var(--steel); color: var(--ivory); } .dialog::backdrop { background: rgb(8 10 12 / 70%); } .dialog-in { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 20px 24px; } .dialog .scroll { flex: 1; }
 #toast { position: fixed; left: 50%; bottom: 24px; z-index: 60; display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 16px; border: 1px solid var(--rivet); border-radius: var(--r-card); background: var(--plate-2); box-shadow: 0 12px 32px rgb(0 0 0 / 45%); opacity: 0; visibility: hidden; transform: translate(-50%, 6px); transition: opacity 160ms ease, transform 200ms var(--out), visibility 160ms; } #toast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
-
-/* After the `font:` shorthands above, which would reset it: Grenze's default 2 reads as a z. */
-h1, h2, h3, legend, .brand, .zone, .title-input, .steps li::before { font-variant-numeric: lining-nums; }
 
 @media (max-height: 700px) { #nav button { min-height: 34px; } #nav .new-group { margin-top: 12px; } #nav .new-group::before { top: -6px; } .brand { padding: 14px 16px 10px; } #status { padding-block: 8px 10px; } }
 @media (max-width: 1120px) {

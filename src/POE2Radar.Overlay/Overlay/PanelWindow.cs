@@ -20,9 +20,9 @@ namespace POE2Radar.Overlay;
 public sealed class PanelWindow : IDisposable
 {
     private const string ClassName = "POE2RadarPanel";
-    private const string Title = "POE2Radar";
+    private const string Title = "PoE2 Round Radar Plus";
     private const int MinWidth = 960, MinHeight = 620, DefaultWidth = 1280, DefaultHeight = 840;
-    private static readonly Color Background = Color.FromArgb(0x15, 0x18, 0x1C);   // same as --steel in Web/Panel/style.css
+    private static readonly Color Background = Color.FromArgb(0x0E, 0x11, 0x14);   // same as --steel in Web/Panel/style.css
 
     private const uint WM_SETFOCUS = 0x0007, WM_CLOSE = 0x0010, WM_GETMINMAXINFO = 0x0024, WM_ERASEBKGND = 0x0014,
                        WM_MOVE = 0x0003, WM_DPICHANGED = 0x02E0, WmRunQueued = OverlayNative.WM_APP + 1;

@@ -10,14 +10,14 @@ namespace POE2Radar.Overlay;
 /// <summary>The control panel's palette (Web/Panel/style.css), for what is drawn over the game.</summary>
 internal static class Skin
 {
-    public static readonly Color4 Steel = Hex(0x15181c), Plate = Hex(0x1d2126), Plate2 = Hex(0x272c33), Rivet = Hex(0x39414b), Edge = Hex(0x6b7682);
-    public static readonly Color4 Ivory = Hex(0xede8dc), Ivory2 = Hex(0xcfccc3), Mail = Hex(0xa7abb0);
-    public static readonly Color4 Blue = Hex(0x86bed8), OnBlue = Hex(0x0d1a21);
+    public static readonly Color4 Steel = Hex(0x0e1114), Plate = Hex(0x151a1e), Plate2 = Hex(0x1f262b), Rivet = Hex(0x38424a), Edge = Hex(0x6a7881);
+    public static readonly Color4 Ivory = Hex(0xe7ebec), Ivory2 = Hex(0xc4cbce), Mail = Hex(0x98a2a8);
+    public static readonly Color4 Blue = Hex(0x6fc1d6), OnBlue = Hex(0x07171d);
     public static readonly Color4 Good = Hex(0x83c995), Wait = Hex(0xe0b15a), Bad = Hex(0xee8476);
-    public static readonly Color4 Rare = Hex(0xf3ea7a), Unique = Hex(0xe08f4c);
+    public static readonly Color4 Rare = Hex(0xf3ea7a), Unique = Hex(0xd98a4a);
     /// <summary>Route colours, by selection order: same lightness, hues far apart.</summary>
     public static readonly Color4[] Routes =
-        { Hex(0x86bed8), Hex(0xe0b15a), Hex(0x83c995), Hex(0xe89ac0), Hex(0xf3ea7a), Hex(0xb3a1ee), Hex(0x6fd3c4), Hex(0xee8476) };
+        { Hex(0x6fc1d6), Hex(0xe0b15a), Hex(0x83c995), Hex(0xe89ac0), Hex(0xf3ea7a), Hex(0xb3a1ee), Hex(0x5b9bf5), Hex(0xee8476) };
 
     private static Color4 Hex(uint c) => new(((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f, 1f);
     public static Color4 Fade(this Color4 c, float a) => new(c.R, c.G, c.B, c.A * a);
@@ -69,11 +69,11 @@ internal sealed class OverlayPen : IDisposable
         Add(Face.Strong, "Fira Sans", FontWeight.SemiBold, 15f);
         Add(Face.Small, "Fira Sans", FontWeight.Normal, 13f);
         Add(Face.SmallStrong, "Fira Sans", FontWeight.SemiBold, 13f);
-        Add(Face.Title, "Grenze", FontWeight.SemiBold, 19f);
+        Add(Face.Title, "Jost", FontWeight.SemiBold, 19f);
 
         void Add(Face face, string family, FontWeight weight, float size)
         {
-            var f = _dw.CreateTextFormat(_fonts is null ? "Segoe UI" : family, _fonts!, weight, FontStyle.Normal, family == "Grenze" ? FontStretch.Normal : FontStretch.Condensed, size * s, "en-us");
+            var f = _dw.CreateTextFormat(_fonts is null ? "Segoe UI" : family, _fonts!, weight, FontStyle.Normal, family == "Jost" ? FontStretch.Normal : FontStretch.Condensed, size * s, "en-us");
             f.WordWrapping = WordWrapping.NoWrap;
             _formats[face] = (f, _dw.CreateEllipsisTrimmingSign(f));
         }
@@ -176,6 +176,22 @@ internal sealed class OverlayPen : IDisposable
         _rt.DrawLine(m + p1, m + p2, _brush, w);
     }
 
+    private const string MarkTrail = "M238.32 163.85A116 116 0 0 1 96.03 239.51L105.95 204.90A80 80 0 0 0 204.08 152.72ZM57.29 212.26A110 110 0 0 1 32.74 73.00L51.79 84.00A88 88 0 0 0 71.43 195.41Z";
+    private const string MarkLit = "M128.00 6.00A122 122 0 0 1 249.33 115.25L193.64 121.10A66 66 0 0 0 128.00 62.00ZM112 84h32v28h28v32h-28v28h-32v-28h-28v-32h28Z";
+    private ID2D1PathGeometry? _trail, _lit;
+
+    /// <summary>The app's mark (the small drawing, same as Web/Panel/index.html) in a square of side <paramref name="size"/>.</summary>
+    public void Mark(float x, float y, float size)
+    {
+        _trail ??= SvgPath.Geometry((ID2D1Factory)_rt.Factory, new[] { MarkTrail }, p => p);
+        _lit ??= SvgPath.Geometry((ID2D1Factory)_rt.Factory, new[] { MarkLit }, p => p);
+        var before = _rt.Transform;
+        _rt.Transform = System.Numerics.Matrix3x2.CreateTranslation(-6f, -6f) * System.Numerics.Matrix3x2.CreateScale(size / 244f) * System.Numerics.Matrix3x2.CreateTranslation(x, y) * before;
+        _brush.Color = Skin.Ivory; if (_trail != null) _rt.FillGeometry(_trail, _brush);
+        _brush.Color = Skin.Blue; if (_lit != null) _rt.FillGeometry(_lit, _brush);
+        _rt.Transform = before;
+    }
+
     public float ChipHeight => U(22);
     public float ChipWidth(string text) => MathF.Round(Width(text, Face.Strong) + U(14));
 
@@ -196,6 +212,7 @@ internal sealed class OverlayPen : IDisposable
         ClearText();
         foreach (var (f, e) in _formats.Values) { e.Dispose(); f.Dispose(); }
         _formats.Clear();
+        _trail?.Dispose(); _lit?.Dispose();
         _brush.Dispose(); _digits.Dispose(); _fonts?.Dispose();
         foreach (var p in _fontParts) p.Dispose();
         foreach (var m in _fontData) Marshal.FreeHGlobal(m);

@@ -895,7 +895,7 @@ public sealed class RadarApp : IDisposable
                 // "Skill Level 20: Bitter Dead" — no poe.ninja market; official trade API (lazy/throttled/cached).
                 var tp = _tradeGems.TryGet(gem, out var pending);
                 if (tp is { Found: true } t) { totalEx = t.Exalted * count; text = _priceBook.Format(totalEx) + " trade"; }
-                else if (pending) { labels.Add(new RuneLabel(r.X, r.Y, r.W, r.H, "… trade", 0xFFA7ABB0u)); continue; }
+                else if (pending) { labels.Add(new RuneLabel(r.X, r.Y, r.W, r.H, "… trade", 0xFF98A2A8u)); continue; }
                 else continue;                                            // no listings → no label
             }
             else continue;                                                // unknown reward → no label
@@ -2012,10 +2012,10 @@ public sealed class RadarApp : IDisposable
 
     private static uint EssenceColor(double ex, double threshold)
     {
-        if (ex <= 0 || threshold <= 0) return 0xFF86BED8u;        // cyan (stock Essence colour)
+        if (ex <= 0 || threshold <= 0) return 0xFF6FC1D6u;        // cyan (stock Essence colour)
         if (ex >= threshold) return 0xFF83C995u;                  // green
         if (ex >= 0.6 * threshold) return 0xFFE0B15Au;            // amber
-        return 0xFF86BED8u;
+        return 0xFF6FC1D6u;
     }
 
     /// <summary>Value tier for a monolith's best reward (packed 0xAARRGGBB): green at/above the threshold,

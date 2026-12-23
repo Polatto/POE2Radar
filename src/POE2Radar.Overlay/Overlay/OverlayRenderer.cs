@@ -411,7 +411,7 @@ public sealed class OverlayRenderer : IDisposable
         }
     }
 
-    private static readonly Color4 ColRumour = new(0.44f, 0.83f, 0.77f, 1f);   // Expedition island rumours and boat links
+    private static readonly Color4 ColRumour = new(0.25f, 0.88f, 0.72f, 1f);   // green enough to tell from Skin.Blue. Expedition island rumours and boat links
 
     /// <summary>Small tag centred under an Atlas node.</summary>
     private void SmallChip(string text, float cx, float y, Color4 color)
@@ -1324,32 +1324,7 @@ public sealed class OverlayRenderer : IDisposable
         float scale = 2f / MathF.Max(def.VbW, def.VbH);
         NumVec2 N(NumVec2 p) => new((p.X - cx) * scale, (p.Y - cy) * scale);
 
-        var factory = (ID2D1Factory)_window.RenderTarget.Factory;
-        var geo = factory.CreatePathGeometry();
-        bool any = false;
-        using (var sink = geo.Open())
-        {
-            foreach (var d in def.Paths)
-                foreach (var fig in SvgPath.Parse(d))
-                {
-                    sink.BeginFigure(N(fig.Start), FigureBegin.Filled);
-                    foreach (var seg in fig.Segs)
-                    {
-                        switch (seg.Kind)
-                        {
-                            case SvgPath.SegKind.Line: sink.AddLine(N(seg.End)); break;
-                            case SvgPath.SegKind.Cubic: sink.AddBezier(new BezierSegment { Point1 = N(seg.C1), Point2 = N(seg.C2), Point3 = N(seg.End) }); break;
-                            case SvgPath.SegKind.Quad: sink.AddQuadraticBezier(new QuadraticBezierSegment { Point1 = N(seg.C1), Point2 = N(seg.End) }); break;
-                        }
-                    }
-                    sink.EndFigure(fig.Closed ? FigureEnd.Closed : FigureEnd.Open);
-                    any = true;
-                }
-            sink.Close();
-        }
-        if (any) return geo;
-        geo.Dispose();
-        return null;
+        return SvgPath.Geometry((ID2D1Factory)_window.RenderTarget.Factory, def.Paths, N);
     }
 
     /// <summary>Draw a named library icon at screen point p with radius r, by stamping its cached unit
@@ -1666,7 +1641,7 @@ public sealed class OverlayRenderer : IDisposable
     private static readonly string[] NavCorners = { "TopLeft", "TopRight", "BottomLeft", "BottomRight" };
 
     /// <summary>
-    /// The collapsible, corner-pinnable "POE2Radar" navigation menu. Always drawn (map open or not)
+    /// The collapsible, corner-pinnable navigation menu. Always drawn (map open or not)
     /// while the overlay is Active + InGame; replaces the old status line AND the bottom-left legend.
     ///
     /// <para>COLLAPSED: the title plus one dot per active route, in the route's color. EXPANDED: four corner
@@ -1685,7 +1660,9 @@ public sealed class OverlayRenderer : IDisposable
         float margin = pen.U(8), pad = pen.U(12), head = pen.U(34), rowH = pen.U(28), arrow = pen.U(16), icon = pen.U(22), dot = pen.U(8);
 
         var expanded = ctx.NavMenuExpanded;
-        const string title = "POE2Radar";
+        // The full name would cover the game: the mark says which app it is.
+        const string title = "Radar Plus";
+        var mark = pen.U(20);
         var titleW = pen.Width(title, Face.Title);
         var selected = 0;
         foreach (var row in ctx.Legend) if (row.IsSelected) selected++;
@@ -1695,7 +1672,7 @@ public sealed class OverlayRenderer : IDisposable
         var shown = !expanded ? 0 : ctx.Legend.Count <= fit ? ctx.Legend.Count : fit - 1;
         var extraRow = expanded && shown < Math.Max(1, ctx.Legend.Count) ? 1 : 0;     // "and N more", or the empty notice
 
-        var panelW = expanded ? pen.U(264) : MathF.Round(pad + arrow + pen.U(4) + titleW + (selected > 0 ? pen.U(6) + selected * (dot + pen.U(4)) : 0f) + pad);
+        var panelW = expanded ? pen.U(264) : MathF.Round(pad + arrow + pen.U(4) + mark + pen.U(6) + titleW + (selected > 0 ? pen.U(6) + selected * (dot + pen.U(4)) : 0f) + pad);
         var panelH = head + (expanded ? (shown + extraRow) * rowH + pen.U(8) : 0f);
 
         // Anchor at the chosen corner, then clamp so the whole panel (incl. dropdown) is on-screen.
@@ -1713,7 +1690,8 @@ public sealed class OverlayRenderer : IDisposable
         // Header row: when pinned to a Bottom corner the dropdown grows UPWARD, so the header sits at
         // the BOTTOM of the panel and rows stack above it; otherwise it is at the top.
         var headerY = isBottom ? top + panelH - head : top;
-        var tx = left + pad + arrow + pen.U(4);
+        var tx = left + pad + arrow + pen.U(4) + mark + pen.U(6);
+        pen.Mark(tx - mark - pen.U(6), headerY + MathF.Round((head - mark) * 0.5f), mark);
         pen.Chevron(left + pad - pen.U(3), headerY + (head - arrow) * 0.5f, arrow, expanded, Skin.Mail);
         pen.Text(title, Face.Title, tx, headerY, head, Skin.Ivory);
         if (!expanded)

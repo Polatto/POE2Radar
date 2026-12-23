@@ -158,7 +158,7 @@ async function fromGame(add) {
 
 /** Hard cull: gone from the map, the lists and the routes, before any rule runs. */
 export function hidden() {
-  const list = h('div', { class: 'chips' });
+  const list = h('div', { class: 'chips pad' });
   let patterns = null;
   const draw = () => list.replaceChildren(...(!patterns ? [] : patterns.length ? patterns.map(p => h('button', { type: 'button', class: 'chip', 'aria-label': `Show ${p} again`, onclick: () => send({ remove: p }) }, p, icon('x'))) : [empty('Nothing hidden.')]));
   const load = () => get('/api/hidden').then(d => { patterns = d.patterns || []; draw(); }, () => list.replaceChildren(empty('Could not read the list.')));

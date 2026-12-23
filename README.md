@@ -1,4 +1,4 @@
-# POE2Radar
+# PoE2 Round Radar Plus
 
 An external, read-only **map/radar overlay for Path of Exile 2**.
 
@@ -10,6 +10,8 @@ information: it never sends a key or a click to the game.
 > Terms of Service and could put your account at risk. This is a personal/educational tool — you are responsible for how you use it.
 
 ## About this fork
+
+**PoE2 Round Radar Plus** is the new name of this fork, since 0.24.0. The repository, the exe and the zip keep the name POE2Radar.
 
 This repository is a fork of [Sikaka/POE2Radar](https://github.com/Sikaka/POE2Radar). All credit
 for the original overlay goes to its authors; this fork keeps the upstream history and tracks it as
@@ -154,7 +156,7 @@ src\POE2Radar.Overlay\bin\Debug\net10.0-windows\POE2Radar.Overlay.exe
 
 Reading another process generally requires running the overlay **as Administrator**.
 
-To **exit**: right-click the **POE2Radar system-tray icon → Exit POE2Radar**, or press **F9**.
+To **exit**: right-click the **system-tray icon → Exit PoE2 Round Radar Plus**, or press **F9**.
 
 Hotkeys: **F9** quits; **F12** opens the control panel; **F6** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the

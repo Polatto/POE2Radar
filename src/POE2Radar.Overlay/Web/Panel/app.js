@@ -31,14 +31,16 @@ function open(pageId, tabId, path) {
   leavePage();
   at = { page: page.id, tab }; lastTab[page.id] = tab;
   history.replaceState(null, '', '#' + page.id + (tab ? '/' + tab : ''));
-  document.title = `${page.title} - POE2Radar`;
+  document.title = `${page.title} - PoE2 Round Radar Plus`;
+  const moved = at.page !== page.id || at.tab !== tab, samePage = at.page === page.id;
   $('title').textContent = page.title; $('lead').textContent = page.lead;
   document.querySelectorAll('#nav button').forEach(b => b.dataset.page === page.id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
 
   const tabs = $('tabs');
   tabs.hidden = !page.tabs;
   tabs.replaceChildren(...(page.tabs || []).map(([id, name]) => h('button', { type: 'button', role: 'tab', id: 'tab-' + id, 'aria-selected': String(id === tab), 'aria-controls': 'content',
-    tabindex: id === tab ? '0' : '-1', onclick: () => open(page.id, id) }, name)));
+    tabindex: id === tab ? '0' : '-1', onclick: () => open(page.id, id) }, name)), tabLine);
+  placeTabLine(samePage);
 
   const box = $('content');
   const view = VIEWS[page.id] || VIEWS[`${page.id}/${tab}`];
@@ -48,7 +50,25 @@ function open(pageId, tabId, path) {
   box.className = view && !plain.length ? 'wide' : page.preview ? 'with-sample' : '';
   box.replaceChildren(...(view && !plain.length ? [view()] : [h('div', { class: 'column' }, plain, view?.()), page.preview && sample({ bars: page.id === 'monsters' })].filter(Boolean)));
   box.scrollTop = 0;
+  if (moved) enter(box, samePage);
   if (path) focusRow(path);
+}
+
+const tabLine = h('span', { id: 'tab-line', 'aria-hidden': 'true' });
+/** Puts the line under the open tab. It only slides between tabs of the same page. */
+function placeTabLine(slide) {
+  const tab = $('tabs').querySelector('[aria-selected=true]');
+  if (!tab) return;
+  const w = tab.offsetWidth, to = `translate(${tab.offsetLeft}px, ${tab.offsetTop + tab.offsetHeight - 2}px) scaleX(${w / 100})`;
+  if (!slide) { tabLine.style.transition = 'none'; tabLine.style.transform = to; void tabLine.offsetWidth; tabLine.style.transition = ''; }
+  else tabLine.style.transform = to;
+}
+
+/** The new page settles in; with reduced motion it only fades. */
+function enter(box, sameHeader) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const from = calm ? { opacity: 0 } : { opacity: 0, transform: 'translateY(8px)' };
+  for (const el of [...box.children, ...(sameHeader ? [] : [document.querySelector('.top-title')])]) el.animate([from, { opacity: 1, transform: 'none' }], { duration: calm ? 120 : 280, easing: 'cubic-bezier(.22, 1, .36, 1)' });
 }
 
 function focusRow(path) {
@@ -86,6 +106,7 @@ function buildStatus() {
     dot.textContent = !store.online ? 'Radar closed' : s?.inGame ? 'In game' : 'Not in an area';
     dot.dataset.on = !store.online ? 'off' : s?.inGame ? 'yes' : 'idle';
     where.textContent = store.online ? (s?.inGame ? s.areaName || s.areaCode : 'Enter an area so the radar can read the map.') : 'Open the program again to change settings.';
+    $('mark').classList.toggle('lit', !!(store.online && s?.inGame && isOn(MASTER.path)));
     master.checked = isOn(MASTER.path); master.disabled = !store.online;
   };
   watch(draw); draw();
@@ -152,6 +173,7 @@ async function start() {
   catch { $('content').replaceChildren(h('div', { class: 'empty' }, h('p', {}, "Could not read the radar's settings."), h('button', { class: 'btn', onclick: () => location.reload() }, 'Try again'))); return; }
   const go = () => { const [p, tb] = location.hash.slice(1).split('/'); open(p || 'home', tb); };
   addEventListener('hashchange', go);
+  addEventListener('resize', () => placeTabLine(false)); document.fonts.ready.then(() => placeTabLine(false));
   go();
 
   // A hidden panel asks for nothing. Settings are re-read because in-game hotkeys change them too.

@@ -4,7 +4,7 @@ import { QUICK, rowOf } from '../settings.js';
 import { toggle, live, onLeave } from '../controls.js';
 
 // Same order as Skin.Routes in OverlayPen.cs: the swatch matches the line drawn in the game.
-const ROUTE = ['#86bed8', '#e0b15a', '#83c995', '#e89ac0', '#f3ea7a', '#b3a1ee', '#6fd3c4', '#ee8476'];
+const ROUTE = ['#6fc1d6', '#e0b15a', '#83c995', '#e89ac0', '#f3ea7a', '#b3a1ee', '#5b9bf5', '#ee8476'];
 
 export default function home() {
   const zone = h('div', {}), plan = h('div', {}), monos = h('div', {}), notes = h('div', {});

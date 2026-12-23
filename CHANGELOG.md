@@ -2,10 +2,14 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
-## 0.23.1 (2026-12-23)
+## 0.24.0 (2026-12-23)
 
 ### Changed
 
+- **New name: PoE2 Round Radar Plus.** The repository, the exe, your settings and your hotkeys stay where they are, so updating is still just replacing the exe.
+- **New look**, in the panel and over the game: darker, with a single light blue, a new title font and a new icon. The mark in the panel lights up while the radar is reading the game.
+- Tabs and pages of the panel change smoothly. With reduced motion turned on in Windows, they only fade.
+- The seventh route color and the Expedition rumour lines on the Atlas changed, so they are easy to tell from the new blue.
 - The whole interface is in English now: the control panel, the temple and ritual guides, the Expedition planner, the tray menu and the notices in the game.
 - Numbers use the English format (0.39 and 1,000), whatever the region of your Windows.
 

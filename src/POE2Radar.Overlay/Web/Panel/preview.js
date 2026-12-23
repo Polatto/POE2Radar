@@ -71,13 +71,13 @@ function mapSvg() {
       svg('path', { d: walls.join(''), stroke: value('terrain.edgeColor'), 'stroke-opacity': value('terrain.edgeOpacity'), 'stroke-width': 1.6, 'stroke-linecap': 'round' }));
   }
   const boss = isOn('mapBossLandmarks');
-  if (isOn('showNavPaths')) g.push(svg('path', { d: smooth(ROUTE.map(([x, y]) => at(x + 0.5, y + 0.5))), fill: 'none', stroke: '#86bed8', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
+  if (isOn('showNavPaths')) g.push(svg('path', { d: smooth(ROUTE.map(([x, y]) => at(x + 0.5, y + 0.5))), fill: 'none', stroke: '#6fc1d6', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
   const mark = (e, r, dim) => {
     const art = store.rules.includes(r) ? ruleIcon(r) : isOn('gameIcons') && { Rare: 'RareMonsterAlive', Unique: 'UniqueMonsterAlive' }[e.rarity];
     if (art) {   // sizes follow OverlayRenderer.IconSide / DrawBadge
       const [x, y] = at(e.x + 0.5, e.y + 0.5), skull = /^(Rare|Unique)MonsterAlive$/.test(art);
       const side = (14 + r.size * 2.7) * (value('gameIconScale') ?? 1) * (art === 'UniqueMonsterAlive' ? 1.25 : 1), alpha = dim ? 0.5 : r.opacity ?? 1;
-      return svg('g', {}, !skull && svg('circle', { cx: x, cy: y, r: side * 0.58, fill: '#15181c', 'fill-opacity': 0.82 * alpha, stroke: '#39414b' }), gameIconSvg(art, x, y, side, alpha));
+      return svg('g', {}, !skull && svg('circle', { cx: x, cy: y, r: side * 0.58, fill: '#0e1114', 'fill-opacity': 0.82 * alpha, stroke: '#38424a' }), gameIconSvg(art, x, y, side, alpha));
     }
     const [x, y] = at(e.x + 0.5, e.y + 0.5), s = r.size * SCALE;
     const pic = shape(r.shape, dim ? 'none' : r.color, { x: x - s, y: y - s, width: s * 2, height: s * 2, opacity: dim ? 0.6 : r.opacity });
@@ -99,7 +99,7 @@ function mapSvg() {
     }
   }
   if (boss) { const [x, y] = at(16.5, 9.5); g.push(svg('text', { x, y: y + 34, class: 'pv-label', 'text-anchor': 'middle' }, document.createTextNode('Boss Arena'))); }
-  if (isOn('showPlayerBlip')) { const [x, y] = at(ME[0] + 0.5, ME[1] + 0.5); g.push(svg('circle', { cx: x, cy: y, r: 5, fill: '#86bed8', stroke: '#0d1a21', 'stroke-width': 1.5 })); }
+  if (isOn('showPlayerBlip')) { const [x, y] = at(ME[0] + 0.5, ME[1] + 0.5); g.push(svg('circle', { cx: x, cy: y, r: 5, fill: '#6fc1d6', stroke: '#07171d', 'stroke-width': 1.5 })); }
   return svg('svg', { viewBox: '-126 14 330 266', role: 'img', 'aria-label': 'Sample map with the current settings' }, g);
 }
 
@@ -107,7 +107,7 @@ function barsSvg() {
   const g = [], y = 62;
   HP_BARS.forEach((b, i) => {
     const cx = 48 + i * 82;
-    g.push(svg('circle', { cx, cy: y, r: 9, fill: '#39414b' }), svg('text', { x: cx, y: y + 28, 'text-anchor': 'middle', class: 'pv-name' }, document.createTextNode(b.rarity)));
+    g.push(svg('circle', { cx, cy: y, r: 9, fill: '#38424a' }), svg('text', { x: cx, y: y + 28, 'text-anchor': 'middle', class: 'pv-name' }, document.createTextNode(b.rarity)));
     if (!isOn(b.path)) return;
     const r = resolve(mob(b.rarity, 0, 0)), w = value(b.width), bh = value('hpBars.height'), line = value(b.border);
     const x = cx - w / 2 + value('hpBars.offsetX'), top = y + value('hpBars.offsetY');

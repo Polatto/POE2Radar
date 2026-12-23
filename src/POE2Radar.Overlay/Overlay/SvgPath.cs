@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Vortice.Direct2D1;
 
 namespace POE2Radar.Overlay;
 
@@ -7,8 +8,7 @@ namespace POE2Radar.Overlay;
 /// Minimal, dependency-free SVG path (<c>d</c> attribute) parser. Produces a flat list of
 /// <see cref="SvgFigure"/> in the SVG's own user/viewBox coordinate space — callers normalize.
 /// Supports the M/L/H/V/C/S/Q/T/Z and A commands (absolute + relative); arcs are flattened into
-/// cubic Béziers so consumers only ever see line/cubic/quadratic segments. No Direct2D types here,
-/// so the parser is rendering-agnostic (the overlay turns figures into geometry; nothing else needs to).
+/// cubic Béziers so consumers only ever see line/cubic/quadratic segments. <see cref="Geometry"/> turns them into Direct2D.
 /// </summary>
 internal static class SvgPath
 {
@@ -28,6 +28,36 @@ internal static class SvgPath
         public Vector2 Start;
         public readonly List<Seg> Segs = new();
         public bool Closed;
+    }
+
+    /// <summary>One filled geometry for a set of paths, each point mapped by <paramref name="map"/>. Null when nothing parses.</summary>
+    public static ID2D1PathGeometry? Geometry(ID2D1Factory factory, IEnumerable<string> paths, Func<Vector2, Vector2> map)
+    {
+        var geo = factory.CreatePathGeometry();
+        var any = false;
+        using (var sink = geo.Open())
+        {
+            foreach (var d in paths)
+                foreach (var fig in Parse(d))
+                {
+                    sink.BeginFigure(map(fig.Start), FigureBegin.Filled);
+                    foreach (var seg in fig.Segs)
+                    {
+                        switch (seg.Kind)
+                        {
+                            case SegKind.Line: sink.AddLine(map(seg.End)); break;
+                            case SegKind.Cubic: sink.AddBezier(new BezierSegment { Point1 = map(seg.C1), Point2 = map(seg.C2), Point3 = map(seg.End) }); break;
+                            case SegKind.Quad: sink.AddQuadraticBezier(new QuadraticBezierSegment { Point1 = map(seg.C1), Point2 = map(seg.End) }); break;
+                        }
+                    }
+                    sink.EndFigure(fig.Closed ? FigureEnd.Closed : FigureEnd.Open);
+                    any = true;
+                }
+            sink.Close();
+        }
+        if (any) return geo;
+        geo.Dispose();
+        return null;
     }
 
     /// <summary>Parse a path <c>d</c> string. Returns an empty list on null/garbage (never throws).</summary>

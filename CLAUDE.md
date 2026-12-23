@@ -1,4 +1,8 @@
-# POE2Radar — Contributor Guide
+# PoE2 Round Radar Plus (POE2Radar) — Contributor Guide
+
+**Name.** Everything the user reads says "PoE2 Round Radar Plus" ("Radar Plus" next to the mark in the in-game menu, where the full name
+would cover the game). The repository, exe, zip, namespaces, window classes, settings folder and User-Agents stay `POE2Radar`: the update
+check and existing installs depend on them.
 
 External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Windows, x64 only.
 Reads game state out of process (no injection) and draws an overlay; it never
@@ -78,13 +82,17 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 - `Overlay/OverlayPen.cs` — **the look of everything drawn over the game**: `Skin` (the panel's palette) and `OverlayPen` (embedded
   fonts from `Assets/Fonts`, measured text, `Plate`, `Chip`, `Chevron`). Sizes are written for 1080p through `U()` and scale with the
   window height. New panel or tag: use these, never a raw color or a width guessed from the character count.
+  The look is shared with PoE2 Round Radar: near-black, one light blue (action, selection, focus), Jost for titles, Fira Sans Condensed for
+  text. The palette lives in two places that must match: `Skin` here and `:root` in `Web/Panel/style.css`. Copies that can't import it:
+  `WaitingPage.cs`, `PanelWindow.Background`, `Web/Panel/preview.js`, `ROUTE` in `pages/home.js`, the value colors in `RadarApp.cs`.
+  The mark is drawn in `OverlayPen.Mark`, `index.html` (small drawing) and `WaitingPage.cs` (large drawing); `radar.ico` and `icon.svg` are the icon.
 - `Overlay/GameIcons.cs` — the game's own map icons (848, `Assets/GameIcons`, rebuilt after a patch by
   `tools/game-icons/regenerate.py` from the installed game). `EntityDot.IconId` (the MinimapIcons.dat id) picks the exact art; the
   `Terms` table covers what the game leaves unmarked; `DisplayRule.Icon` overrides it (null = automatic, a name, or "none" = the
   rule's drawn shape). Settings `gameIcons`, `gameIconScale`, `showIconLabels`. Markers draw through `OverlayRenderer.DrawMark`.
 - Temple guide (`temple.*` settings): `Core/Game/Poe2Live.Temple.cs` reads the console (`Poe2Offsets.Temple`; returns null, never a
   guess, when the layout doesn't match), `TempleRules.cs` / `TemplePlanner.cs` / `TempleRoute.cs` are pure logic ported from the
-  Cavaleiros do Redondo overlay (same tie-breaking order: keep it when editing), `RadarApp.UpdateTemple` plans on a worker task,
+  PoE2 Round Radar overlay (same tie-breaking order: keep it when editing), `RadarApp.UpdateTemple` plans on a worker task,
   `Overlay/TempleGuide.cs` writes the text and `OverlayRenderer.DrawTemple` draws. After a patch run Research `--temple-fields --span 0`
   with the console open: it prints the board and compares our rules (links, tiers, power) with the game's own values.
   `--ui-visible` dumps only what is on screen, to find where a new window lives.

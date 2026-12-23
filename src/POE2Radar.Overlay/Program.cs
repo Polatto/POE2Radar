@@ -15,7 +15,7 @@ if (args.Contains("--console")) AllocConsole();
 // Tee console output into logs\radar-<session>.log (+ crash hooks) for bug reports — see README "Diagnostics".
 RadarLog.Init();
 
-Console.WriteLine("POE2Radar — map/radar overlay");
+Console.WriteLine("PoE2 Round Radar Plus: map and radar overlay");
 Console.WriteLine("=============================");
 
 var pidIndex = Array.IndexOf(args, "--pid");
