@@ -146,7 +146,7 @@ kbd { display: inline-block; min-width: 44px; padding: 2px 8px; border-radius: v
 .sample { position: sticky; top: 0; display: flex; flex-direction: column; gap: 12px; } .sample h2 { font-size: 21px; }
 .pv-map, .pv-bars { border: 1px solid var(--rivet-2); border-radius: var(--r-card); background: #0e1013; overflow: hidden; }
 .sample svg:not(.shape) { display: block; width: 100%; height: auto; } .pv-map { padding: 8px; }
-.pv-label { font: 500 11px var(--body); fill: #f259f2; } .pv-name { font: 400 12px var(--body); fill: var(--mail); }
+.pv-label { font: 500 11px var(--body); fill: var(--ivory); } .pv-name { font: 400 12px var(--body); fill: var(--mail); }
 
 /* ── lists ── */
 .scroll { overflow-y: auto; min-height: 0; scrollbar-gutter: stable; overscroll-behavior: contain; }
@@ -212,3 +212,11 @@ h1, h2, h3, legend, .brand, .zone, .title-input, .steps li::before { font-varian
   .row { flex-wrap: wrap; gap: 8px; } .lm, .group { display: flex; flex-wrap: wrap; } .lm input, .group textarea { width: 100%; } .atlas-row { grid-template-columns: 10px minmax(0, 1fr) 34px 34px 34px; gap: 6px; } .atlas-row > :nth-child(3), .atlas-row > :nth-child(4) { display: none; } .atlas-row.head > :nth-child(n+5) { font-size: 12px; } .hide-row { grid-template-columns: 18px 1fr 1fr; } .bars { overflow-x: auto; } .slider input[type=range] { width: 112px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 1ms !important; } }
+
+/* ── game icons ── */
+.game-icon { display: block; width: 100%; height: 100%; background-image: url(/api/game-icons.png); background-repeat: no-repeat; }
+.mark .game-icon { width: 24px; height: 24px; margin: -1px; }
+.picker { display: flex; flex-direction: column; gap: 8px; } .look > .chips { margin-bottom: 4px; } .look > .help:empty, .picker > .help:empty { display: none; }
+.game-icons { display: grid; grid-template-columns: repeat(auto-fill, 44px); gap: 4px; max-height: 240px; overflow-y: auto; }
+.game-icons button { width: 44px; height: 44px; padding: 4px; border: 1px solid transparent; border-radius: var(--r); background: none; cursor: pointer; }
+.game-icons button:hover { background: var(--plate-2); } .game-icons button[aria-pressed=true] { border-color: var(--blue); background: var(--blue-plate); } .game-icons button:focus-visible { outline-offset: -2px; }

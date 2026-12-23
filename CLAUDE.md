@@ -77,6 +77,13 @@ clearly gated — a personal QoL tool, not a headless bot.
   (single/multi `<path>`) overrides a built-in or adds a new icon. `Overlay/SvgPath.cs` parses each
   path `d` (M/L/H/V/C/S/Q/T/Z + A→cubic) into figures the renderer normalizes (viewBox→unit) and
   caches as an `ID2D1PathGeometry` per name.
+- `Overlay/OverlayPen.cs` — **the look of everything drawn over the game**: `Skin` (the panel's palette) and `OverlayPen` (embedded
+  fonts from `Assets/Fonts`, measured text, `Plate`, `Chip`, `Chevron`). Sizes are written for 1080p through `U()` and scale with the
+  window height. New panel or tag: use these, never a raw color or a width guessed from the character count.
+- `Overlay/GameIcons.cs` — the game's own map icons (848, `Assets/GameIcons`, rebuilt after a patch by
+  `tools/game-icons/regenerate.py` from the installed game). `EntityDot.IconId` (the MinimapIcons.dat id) picks the exact art; the
+  `Terms` table covers what the game leaves unmarked; `DisplayRule.Icon` overrides it (null = automatic, a name, or "none" = the
+  rule's drawn shape). Settings `gameIcons`, `gameIconScale`, `showIconLabels`. Markers draw through `OverlayRenderer.DrawMark`.
 - `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).

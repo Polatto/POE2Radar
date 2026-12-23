@@ -860,12 +860,12 @@ public sealed class RadarApp : IDisposable
                 // "Skill Level 20: Bitter Dead" — no poe.ninja market; official trade API (lazy/throttled/cached).
                 var tp = _tradeGems.TryGet(gem, out var pending);
                 if (tp is { Found: true } t) { totalEx = t.Exalted * count; text = _priceBook.Format(totalEx) + " trade"; }
-                else if (pending) { labels.Add(new RuneLabel(r.X, r.Y, r.W, r.H, "… trade", 0xFFB0B0B0u)); continue; }
+                else if (pending) { labels.Add(new RuneLabel(r.X, r.Y, r.W, r.H, "… trade", 0xFFA7ABB0u)); continue; }
                 else continue;                                            // no listings → no label
             }
             else continue;                                                // unknown reward → no label
             // Value tier (absolute Exalted): ≥5 ex green, <0.5 ex dim red, else amber.
-            var color = totalEx >= 5.0 ? 0xFF66E066u : totalEx < 0.5 ? 0xFFE06666u : 0xFFE6C84Du;
+            var color = totalEx >= 5.0 ? 0xFF83C995u : totalEx < 0.5 ? 0xFFEE8476u : 0xFFE0B15Au;
             labels.Add(new RuneLabel(r.X, r.Y, r.W, r.H, text, color));
         }
         _runeRender = new RuneRender(labels.Count > 0, labels);
@@ -961,7 +961,7 @@ public sealed class RadarApp : IDisposable
         {
             if (haveQty <= 0)
             {
-                fillNote = $"best @ {bestOfferedRatio:0.##}:1  ·  set 'I have' to size it";
+                fillNote = $"Melhor taxa {bestOfferedRatio:0.##}:1. Preencha o I Have.";
             }
             else
             {
@@ -979,7 +979,7 @@ public sealed class RadarApp : IDisposable
                 {
                     // not even one whole want-unit fills — show the fractional result + effective rate
                     var eff = received > 0 ? (haveQty - remaining) / received : bestOfferedRatio;
-                    fillNote = $"{haveQty:N0} → {received:0.##}  @ {eff:0.##}:1";
+                    fillNote = $"{haveQty:N0} dá {received:0.##} ({eff:0.##}:1)";
                 }
                 else
                 {
@@ -996,8 +996,8 @@ public sealed class RadarApp : IDisposable
                     var effRate = payForWhole / (double)whole;
                     var leftover = haveQty - payForWhole;
                     fillNote = leftover > 0
-                        ? $"spend {payForWhole:N0} → get {whole:N0}  @ {effRate:0.##}:1  ·  {leftover:N0} left"
-                        : $"spend {payForWhole:N0} → get {whole:N0}  @ {effRate:0.##}:1";
+                        ? $"Gaste {payForWhole:N0}, receba {whole:N0} ({effRate:0.##}:1), sobram {leftover:N0}"
+                        : $"Gaste {payForWhole:N0}, receba {whole:N0} ({effRate:0.##}:1)";
                 }
             }
         }
@@ -1040,7 +1040,7 @@ public sealed class RadarApp : IDisposable
             if (pr is not { } p) continue;                       // unknown reward → no label
             var text = _priceBook.Format(p.Exalted);
             // Value tier (absolute Exalted): ≥5 ex green, <0.5 ex dim red, else amber (same palette as runeforge).
-            var color = p.Exalted >= 5.0 ? 0xFF66E066u : p.Exalted < 0.5 ? 0xFFE06666u : 0xFFE6C84Du;
+            var color = p.Exalted >= 5.0 ? 0xFF83C995u : p.Exalted < 0.5 ? 0xFFEE8476u : 0xFFE0B15Au;
             labels.Add(new RitualLabel(r.X, r.Y, r.W, r.H, text, color, p.Exalted >= cfg.HighlightMinEx));
         }
         _ritualRender = new RitualRender(labels.Count > 0, labels);
@@ -1961,10 +1961,10 @@ public sealed class RadarApp : IDisposable
 
     private static uint EssenceColor(double ex, double threshold)
     {
-        if (ex <= 0 || threshold <= 0) return 0xFF33E0FFu;        // cyan (stock Essence colour)
-        if (ex >= threshold) return 0xFF66E066u;                  // green
-        if (ex >= 0.6 * threshold) return 0xFFE6C84Du;            // amber
-        return 0xFF33E0FFu;
+        if (ex <= 0 || threshold <= 0) return 0xFF86BED8u;        // cyan (stock Essence colour)
+        if (ex >= threshold) return 0xFF83C995u;                  // green
+        if (ex >= 0.6 * threshold) return 0xFFE0B15Au;            // amber
+        return 0xFF86BED8u;
     }
 
     /// <summary>Value tier for a monolith's best reward (packed 0xAARRGGBB): green at/above the threshold,
@@ -1972,8 +1972,8 @@ public sealed class RadarApp : IDisposable
     private static uint MonolithColor(double bestEx, double threshold)
     {
         if (bestEx <= 0 || threshold <= 0) return 0xFFFFFFFFu;
-        if (bestEx >= threshold) return 0xFF66E066u;          // green
-        if (bestEx >= 0.6 * threshold) return 0xFFE6C84Du;    // amber
+        if (bestEx >= threshold) return 0xFF83C995u;          // green
+        if (bestEx >= 0.6 * threshold) return 0xFFE0B15Au;    // amber
         return 0xFFFFFFFFu;                                   // neutral
     }
 
@@ -2277,6 +2277,9 @@ public sealed class RadarApp : IDisposable
             ExchangeCollapsed: ex.Open && ex.Collapsed,
             OverlayHidden: !_settings.OverlayEnabled,
             ShowNavPaths: _settings.ShowNavPaths,
+            GameIcons: _settings.GameIcons,
+            GameIconScale: _settings.GameIconScale,
+            ShowIconLabels: _settings.ShowIconLabels,
             Toast: DateTime.UtcNow < _toastUntilUtc ? _toastText : null);
         // The overlay is only visible while PoE2 is foreground (Render draws nothing otherwise). Skip
         // the whole draw + UpdateLayeredWindow blit when unfocused — but render once on the focus-loss
@@ -2781,7 +2784,7 @@ public sealed class RadarApp : IDisposable
             _settings.HoverPrice.PriceUnit = next;
             _priceBook.Unit = next;
             _settings.Save();
-            _toastText = $"Price unit: {next}";
+            _toastText = $"Preço em {next}";
             _toastUntilUtc = DateTime.UtcNow.AddMilliseconds(1600);
             Console.WriteLine($"\nPrice unit: {next}");
         }
@@ -3048,7 +3051,7 @@ public sealed class RadarApp : IDisposable
             if (e.Rarity != Poe2Live.Rarity.Unique && !nav) continue;
             var id = "e:" + e.Id;
             if (!seen.Add(id)) continue;
-            targets.Add(new NavTarget(id, EntityLabel(e.Metadata) + " (last seen)", e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
+            targets.Add(new NavTarget(id, EntityLabel(e.Metadata) + " (visto antes)", e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
         }
 
         return targets;

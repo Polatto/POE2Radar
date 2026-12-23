@@ -31,6 +31,11 @@ public sealed class RadarSettings
     public bool ShowTerrain { get; set; } = true;
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.
     public bool ShowPlayerBlip { get; set; } = true;
+    // Map markers use the game's own icons (Overlay/GameIcons.cs); off = the drawn shapes of the display rules.
+    public bool GameIcons { get; set; } = true;
+    public float GameIconScale { get; set; } = 1f;
+    // Text of a display rule next to a game icon (the drawn shapes always keep theirs).
+    public bool ShowIconLabels { get; set; } = true;
     // Always mark alive hostile RARE and UNIQUE (boss) monsters on the map: one with no enabled display rule
     // still draws with the Monster·Rare / Monster·Unique icon style, and one restyled by a non-rarity rule
     // (e.g. a mechanic rule) gets a rarity-coloured ring (double ring for uniques) so it stays distinct.

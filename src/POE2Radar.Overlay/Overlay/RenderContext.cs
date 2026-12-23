@@ -340,5 +340,9 @@ public sealed record RenderContext(
     bool OverlayHidden = false,
     // Draw the A* guidance routes to the selected nav targets (RadarSettings.ShowNavPaths).
     bool ShowNavPaths = true,
+    // Map markers: the game's own icons (RadarSettings.GameIcons), their scale, and rule texts next to them.
+    bool GameIcons = true,
+    float GameIconScale = 1f,
+    bool ShowIconLabels = true,
     // Brief on-screen notice (e.g. "Price unit: Divine" after the unit hotkey); null = none.
     string? Toast = null);

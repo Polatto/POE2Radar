@@ -1,7 +1,7 @@
 // The sample map: a small made-up room drawn with the user's real colours, icons, rules and HP bars, so a change
 // can be judged here before going back to the game. Sizes match the overlay (1 px here = 1 px there, times SCALE).
-import { h, svg, shape } from './dom.js';
-import { store, value, isOn } from './store.js';
+import { h, svg, shape, gameIconSvg } from './dom.js';
+import { store, value, isOn, ruleIcon } from './store.js';
 import { live } from './controls.js';
 import { HP_BARS } from './settings.js';
 
@@ -35,6 +35,11 @@ const THINGS = [
 ];
 const ROUTE = [ME, [5, 8], [6.5, 9], [14.5, 9]];
 
+/** Same rounding as OverlayRenderer.Stroke: each corner is cut by a curve. */
+function smooth(p, bend = 28) {
+  const toward = (a, b, d) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = Math.min(d, l / 2) / l; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; };
+  return `M${p[0]}` + p.slice(1, -1).map((c, i) => `L${toward(c, p[i], bend)}Q${c} ${toward(c, p[i + 2], bend)}`).join('') + `L${p.at(-1)}`;
+}
 const term = (t, s) => /[*?]/.test(t)
   ? new RegExp('^' + t.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i').test(s)
   : s.toLowerCase().includes(t.toLowerCase());
@@ -66,8 +71,14 @@ function mapSvg() {
       svg('path', { d: walls.join(''), stroke: value('terrain.edgeColor'), 'stroke-opacity': value('terrain.edgeOpacity'), 'stroke-width': 1.6, 'stroke-linecap': 'round' }));
   }
   const boss = isOn('mapBossLandmarks');
-  if (isOn('showNavPaths')) g.push(svg('polyline', { points: ROUTE.map(([x, y]) => at(x + 0.5, y + 0.5)).join(' '), fill: 'none', stroke: '#33e666', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  if (isOn('showNavPaths')) g.push(svg('path', { d: smooth(ROUTE.map(([x, y]) => at(x + 0.5, y + 0.5))), fill: 'none', stroke: '#86bed8', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
   const mark = (e, r, dim) => {
+    const art = store.rules.includes(r) ? ruleIcon(r) : isOn('gameIcons') && { Rare: 'RareMonsterAlive', Unique: 'UniqueMonsterAlive' }[e.rarity];
+    if (art) {   // sizes follow OverlayRenderer.IconSide / DrawBadge
+      const [x, y] = at(e.x + 0.5, e.y + 0.5), skull = /^(Rare|Unique)MonsterAlive$/.test(art);
+      const side = (14 + r.size * 2.7) * (value('gameIconScale') ?? 1) * (art === 'UniqueMonsterAlive' ? 1.25 : 1), alpha = dim ? 0.5 : r.opacity ?? 1;
+      return svg('g', {}, !skull && svg('circle', { cx: x, cy: y, r: side * 0.58, fill: '#15181c', 'fill-opacity': 0.82 * alpha, stroke: '#39414b' }), gameIconSvg(art, x, y, side, alpha));
+    }
     const [x, y] = at(e.x + 0.5, e.y + 0.5), s = r.size * SCALE;
     const pic = shape(r.shape, dim ? 'none' : r.color, { x: x - s, y: y - s, width: s * 2, height: s * 2, opacity: dim ? 0.6 : r.opacity });
     if (dim) pic?.querySelectorAll('path').forEach(p => { p.setAttribute('stroke', r.color); p.setAttribute('stroke-width', '2.4'); });
@@ -82,13 +93,13 @@ function mapSvg() {
     if (!r && monster && top && isOn('alwaysMarkRareUnique')) r = value(`styles.monster${e.rarity}`);
     if (!r) continue;
     g.push(mark(e, r, e.remembered));
-    if (e.rarity === 'Unique' && isOn('alwaysMarkRareUnique')) {
+    if (e.rarity === 'Unique' && isOn('alwaysMarkRareUnique') && !(store.rules.includes(r) ? ruleIcon(r) : isOn('gameIcons'))) {
       const [x, y] = at(e.x + 0.5, e.y + 0.5);
       for (const k of [1.35, 1.7]) g.push(svg('circle', { cx: x, cy: y, r: r.size * SCALE * k, fill: 'none', stroke: r.color, 'stroke-width': 1.2 }));
     }
   }
   if (boss) { const [x, y] = at(16.5, 9.5); g.push(svg('text', { x, y: y + 34, class: 'pv-label', 'text-anchor': 'middle' }, document.createTextNode('Boss Arena'))); }
-  if (isOn('showPlayerBlip')) { const [x, y] = at(ME[0] + 0.5, ME[1] + 0.5); g.push(svg('circle', { cx: x, cy: y, r: 5, fill: '#4df2ff', stroke: '#0d1a21', 'stroke-width': 1.5 })); }
+  if (isOn('showPlayerBlip')) { const [x, y] = at(ME[0] + 0.5, ME[1] + 0.5); g.push(svg('circle', { cx: x, cy: y, r: 5, fill: '#86bed8', stroke: '#0d1a21', 'stroke-width': 1.5 })); }
   return svg('svg', { viewBox: '-126 14 330 266', role: 'img', 'aria-label': 'Amostra do mapa com os ajustes atuais' }, g);
 }
 
@@ -113,7 +124,7 @@ export function sample({ bars = false } = {}) {
   const note = h('p', { class: 'help' });
   let sig = '';
   live(() => {
-    const next = JSON.stringify([store.settings.terrain, store.settings.hpBars, store.rules, store.icons.size, [...store.features.values()].map(f => f.enabled)]);
+    const next = JSON.stringify([store.settings.terrain, store.settings.hpBars, store.settings.gameIconScale, store.rules, store.auto, store.icons.size, [...store.features.values()].map(f => f.enabled)]);
     if (next === sig) return;
     sig = next;
     map.replaceChildren(mapSvg());

@@ -233,6 +233,20 @@ public sealed class ApiServer : IDisposable
                 break;
             }
 
+            case "/api/game-icons":     // names in sheet order; the art is /api/game-icons.png, a grid of `columns` cells
+                Write(ctx, 200, JsonSerializer.Serialize(new { columns = GameIcons.Columns, names = GameIcons.Names }, Json));
+                break;
+
+            case "/api/game-icons.png":
+            {
+                using var sheet = GameIcons.OpenSheet();
+                ctx.Response.ContentType = "image/png";
+                ctx.Response.ContentLength64 = sheet.Length;
+                sheet.CopyTo(ctx.Response.OutputStream);
+                ctx.Response.OutputStream.Close();
+                break;
+            }
+
             case "/landmarks":
             {
                 var list = s.Landmarks
@@ -514,7 +528,7 @@ public sealed class ApiServer : IDisposable
             {
                 if (ctx.Request.HttpMethod == "GET")
                 {
-                    Write(ctx, 200, JsonSerializer.Serialize(new { rules = _displayRules.All }, Json));
+                    Write(ctx, 200, JsonSerializer.Serialize(new { rules = _displayRules.All, auto = _displayRules.All.Select(GameIcons.ForRule) }, Json));
                 }
                 else if (ctx.Request.HttpMethod == "POST")
                 {
@@ -524,7 +538,7 @@ public sealed class ApiServer : IDisposable
                         break;
                     }
                     ApplyDisplayRules(ReadBody(ctx));
-                    Write(ctx, 200, JsonSerializer.Serialize(new { ok = true, rules = _displayRules.All }, Json));
+                    Write(ctx, 200, JsonSerializer.Serialize(new { ok = true, rules = _displayRules.All, auto = _displayRules.All.Select(GameIcons.ForRule) }, Json));
                 }
                 else
                 {
@@ -565,6 +579,9 @@ public sealed class ApiServer : IDisposable
         showMonsters = _settings.ShowMonsters,
         showTerrain = _settings.ShowTerrain,
         showPlayerBlip = _settings.ShowPlayerBlip,
+        gameIcons = _settings.GameIcons,
+        gameIconScale = _settings.GameIconScale,
+        showIconLabels = _settings.ShowIconLabels,
         alwaysMarkRareUnique = _settings.AlwaysMarkRareUnique,
         rememberRareUnique = _settings.RememberRareUnique,
         fpsCap = _settings.FpsCap,
@@ -700,6 +717,9 @@ public sealed class ApiServer : IDisposable
                 case "showMonsters" when TryBool(p.Value, out var b): _settings.ShowMonsters = b; applied.Add(p.Name); break;
                 case "showTerrain" when TryBool(p.Value, out var b): _settings.ShowTerrain = b; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
+                case "gameIcons" when TryBool(p.Value, out var b): _settings.GameIcons = b; applied.Add(p.Name); break;
+                case "gameIconScale" when TryFloat(p.Value, out var f): _settings.GameIconScale = Math.Clamp(f, 0.5f, 2.5f); applied.Add(p.Name); break;
+                case "showIconLabels" when TryBool(p.Value, out var b): _settings.ShowIconLabels = b; applied.Add(p.Name); break;
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;
                 case "rememberRareUnique" when TryBool(p.Value, out var b): _settings.RememberRareUnique = b; applied.Add(p.Name); break;
                 case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = n <= 0 ? 0 : Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
@@ -1146,6 +1166,7 @@ public sealed class ApiServer : IDisposable
         r.Poi       = OneOf(r.Poi, "Yes", "No");
         r.Encounter = OneOf(r.Encounter, "Active", "Complete");
         r.Shape = SanitizeShape(r.Shape);
+        r.Icon = r.Icon == GameIcons.None || GameIcons.Has(r.Icon) ? r.Icon : null;
         r.Color = SanitizeColor(r.Color);
         r.Opacity = Math.Clamp(r.Opacity, 0f, 1f);
         r.Size = Math.Clamp(r.Size, 0.5f, 40f);

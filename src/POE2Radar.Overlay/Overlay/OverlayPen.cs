@@ -1,0 +1,203 @@
+using System.Runtime.InteropServices;
+using Vortice.Direct2D1;
+using Vortice.DirectWrite;
+using Vortice.Mathematics;
+using NumVec2 = System.Numerics.Vector2;
+using RawRectF = Vortice.RawRectF;
+
+namespace POE2Radar.Overlay;
+
+/// <summary>The control panel's palette (Web/Panel/style.css), for what is drawn over the game.</summary>
+internal static class Skin
+{
+    public static readonly Color4 Steel = Hex(0x15181c), Plate = Hex(0x1d2126), Plate2 = Hex(0x272c33), Rivet = Hex(0x39414b), Edge = Hex(0x6b7682);
+    public static readonly Color4 Ivory = Hex(0xede8dc), Ivory2 = Hex(0xcfccc3), Mail = Hex(0xa7abb0);
+    public static readonly Color4 Blue = Hex(0x86bed8), OnBlue = Hex(0x0d1a21);
+    public static readonly Color4 Good = Hex(0x83c995), Wait = Hex(0xe0b15a), Bad = Hex(0xee8476);
+    public static readonly Color4 Rare = Hex(0xf3ea7a), Unique = Hex(0xe08f4c);
+    /// <summary>Route colours, by selection order: same lightness, hues far apart.</summary>
+    public static readonly Color4[] Routes =
+        { Hex(0x86bed8), Hex(0xe0b15a), Hex(0x83c995), Hex(0xe89ac0), Hex(0xf3ea7a), Hex(0xb3a1ee), Hex(0x6fd3c4), Hex(0xee8476) };
+
+    private static Color4 Hex(uint c) => new(((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f, 1f);
+    public static Color4 Fade(this Color4 c, float a) => new(c.R, c.G, c.B, c.A * a);
+}
+
+internal enum Face { Body, Strong, Small, SmallStrong, Title }
+
+/// <summary>
+/// Text, plates and chips in the panel's look. Sizes are written for a 1080p window and grow with it (<see cref="U"/>);
+/// text is measured, never estimated. Render thread only.
+/// </summary>
+internal sealed class OverlayPen : IDisposable
+{
+    private readonly ID2D1RenderTarget _rt;
+    private readonly IDWriteFactory _dw;
+    private readonly ID2D1SolidColorBrush _brush;
+    private readonly IDWriteTypography _digits;
+    private readonly IDWriteFontCollection? _fonts;
+    private readonly List<IDisposable> _fontParts = new();
+    private readonly List<nint> _fontData = new();
+    private readonly Dictionary<Face, (IDWriteTextFormat Format, IDWriteInlineObject Ellipsis)> _formats = new();
+    private readonly Dictionary<(string, Face, int), (IDWriteTextLayout Layout, float W, float H)> _layouts = new();
+
+    /// <summary>Scale over 1080p.</summary>
+    public float S { get; private set; }
+
+    public OverlayPen(ID2D1RenderTarget rt, IDWriteFactory dw)
+    {
+        _rt = rt; _dw = dw;
+        _brush = rt.CreateSolidColorBrush(Skin.Ivory);
+        _digits = dw.CreateTypography();
+        _digits.AddFontFeature(new FontFeature { NameTag = FontFeatureTag.TabularFigures, Parameter = 1 });
+        _digits.AddFontFeature(new FontFeature { NameTag = FontFeatureTag.LiningFigures, Parameter = 1 });
+        try { _fonts = LoadFonts(); }
+        catch (Exception ex) { Console.Error.WriteLine($"Overlay fonts failed to load (using Segoe UI): {ex.Message}"); }
+    }
+
+    /// <summary>Call once per frame: follows the game window's height.</summary>
+    public void Fit(int windowHeight)
+    {
+        var s = Math.Clamp(windowHeight / 1080f, 0.85f, 2.5f);
+        if (s == S) return;
+        S = s;
+        ClearText();
+        foreach (var (f, e) in _formats.Values) { e.Dispose(); f.Dispose(); }
+        _formats.Clear();
+        // DirectWrite files "Fira Sans Condensed" under family "Fira Sans", stretch Condensed.
+        Add(Face.Body, "Fira Sans", FontWeight.Normal, 15f);
+        Add(Face.Strong, "Fira Sans", FontWeight.SemiBold, 15f);
+        Add(Face.Small, "Fira Sans", FontWeight.Normal, 13f);
+        Add(Face.SmallStrong, "Fira Sans", FontWeight.SemiBold, 13f);
+        Add(Face.Title, "Grenze", FontWeight.SemiBold, 19f);
+
+        void Add(Face face, string family, FontWeight weight, float size)
+        {
+            var f = _dw.CreateTextFormat(_fonts is null ? "Segoe UI" : family, _fonts!, weight, FontStyle.Normal, family == "Grenze" ? FontStretch.Normal : FontStretch.Condensed, size * s, "pt-br");
+            f.WordWrapping = WordWrapping.NoWrap;
+            _formats[face] = (f, _dw.CreateEllipsisTrimmingSign(f));
+        }
+    }
+
+    /// <summary>A 1080p measure in this window's whole pixels.</summary>
+    public float U(float v) => MathF.Round(v * S);
+
+    private unsafe IDWriteFontCollection LoadFonts()
+    {
+        var f5 = _dw.QueryInterface<IDWriteFactory5>();
+        _fontParts.Add(f5);
+        var loader = f5.CreateInMemoryFontFileLoader();
+        _dw.RegisterFontFileLoader(loader);
+        _fontParts.Add(loader);
+        using IDWriteFontSetBuilder1 set = f5.CreateFontSetBuilder();
+        var asm = typeof(OverlayPen).Assembly;
+        foreach (var res in asm.GetManifestResourceNames().Where(n => n.StartsWith("fonts/", StringComparison.Ordinal)))
+        {
+            using var s = asm.GetManifestResourceStream(res)!;
+            var mem = Marshal.AllocHGlobal((int)s.Length);    // DirectWrite reads from it for as long as the font lives
+            _fontData.Add(mem);
+            s.ReadExactly(new Span<byte>((void*)mem, (int)s.Length));
+            using var file = loader.CreateInMemoryFontFileReference(_dw, mem, (uint)s.Length, null!);
+            set.AddFontFile(file);
+        }
+        using var fonts = set.CreateFontSet();
+        return f5.CreateFontCollectionFromFontSet(fonts);
+    }
+
+    private (IDWriteTextLayout Layout, float W, float H) Lay(string text, Face face, float max)
+    {
+        var key = (text, face, max >= 4000f ? 4000 : Math.Max(1, (int)max));
+        if (_layouts.TryGetValue(key, out var hit)) return hit;
+        if (_layouts.Count > 1500) ClearText();               // numbers change all the time: start over now and then
+        var (format, dots) = _formats[face];
+        var l = _dw.CreateTextLayout(text, format, key.Item3, 200f * S);
+        l.SetTypography(_digits, new TextRange(0, (uint)text.Length));
+        l.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, dots);
+        var m = l.Metrics;
+        return _layouts[key] = (l, MathF.Min(m.WidthIncludingTrailingWhitespace, key.Item3), m.Height);
+    }
+
+    public float Width(string text, Face face) => Lay(text, face, 4000f).W;
+
+    /// <summary>One line, centred in a row of height <paramref name="h"/>, cut with "…" at <paramref name="max"/>. Returns its width.</summary>
+    public float Text(string text, Face face, float x, float y, float h, Color4 color, float max = 4000f)
+    {
+        var (l, w, lh) = Lay(text, face, max);
+        _brush.Color = color;
+        _rt.DrawTextLayout(new NumVec2(MathF.Round(x), MathF.Round(y + (h - lh) * 0.5f)), l, _brush);
+        return w;
+    }
+
+    public void TextRight(string text, Face face, float right, float y, float h, Color4 color) => Text(text, face, right - Width(text, face), y, h, color);
+
+    /// <summary>Text straight on the game (no plate): a dark edge keeps it readable over any ground.</summary>
+    public void Loose(string text, Face face, float x, float midY, Color4 color)
+    {
+        var (l, _, lh) = Lay(text, face, 4000f);
+        float px = MathF.Round(x), py = MathF.Round(midY - lh * 0.5f);
+        _brush.Color = Skin.Steel.Fade(0.8f * color.A);
+        foreach (var (dx, dy) in Around) _rt.DrawTextLayout(new NumVec2(px + dx, py + dy), l, _brush);
+        _brush.Color = color;
+        _rt.DrawTextLayout(new NumVec2(px, py), l, _brush);
+    }
+    private static readonly (float, float)[] Around = { (-1, 0), (1, 0), (0, -1), (0, 1), (1, 1), (0, 2) };
+
+    public void Fill(RawRectF r, Color4 color, float radius = 0f)
+    {
+        _brush.Color = color;
+        if (radius <= 0f) _rt.FillRectangle(r, _brush);
+        else _rt.FillRoundedRectangle(Round(r, radius), _brush);
+    }
+
+    public void Frame(RawRectF r, Color4 color, float radius, float width = 1f)
+    {
+        _brush.Color = color;
+        var i = width * 0.5f;
+        _rt.DrawRoundedRectangle(Round(new RawRectF(r.Left + i, r.Top + i, r.Right - i, r.Bottom - i), radius), _brush, width);
+    }
+
+    private static RoundedRectangle Round(RawRectF r, float radius)
+        => new() { Rect = new System.Drawing.RectangleF(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top), RadiusX = radius, RadiusY = radius };
+
+    /// <summary>Background of a panel.</summary>
+    public void Plate(RawRectF r) { Fill(r, Skin.Plate.Fade(0.93f), U(6)); Frame(r, Skin.Rivet, U(6)); }
+
+    public void Rule(float x0, float x1, float y) => Fill(new RawRectF(x0, y, x1, y + 1f), Skin.Rivet);
+
+    /// <summary>Open/closed arrow of a collapsible header, in a square of side <paramref name="size"/>.</summary>
+    public void Chevron(float x, float y, float size, bool open, Color4 color)
+    {
+        _brush.Color = color;
+        float c = size * 0.5f, a = size * 0.26f, b = size * 0.14f;
+        var m = new NumVec2(x + c, y + c);
+        NumVec2 p0 = open ? new(-a, -b) : new(-b, -a), p1 = open ? new(0, b) : new(b, 0), p2 = open ? new(a, -b) : new(-b, a);
+        var w = MathF.Max(1.5f, 1.6f * S);
+        _rt.DrawLine(m + p0, m + p1, _brush, w);
+        _rt.DrawLine(m + p1, m + p2, _brush, w);
+    }
+
+    public float ChipHeight => U(22);
+    public float ChipWidth(string text) => MathF.Round(Width(text, Face.Strong) + U(14));
+
+    /// <summary>A price or name tag. <paramref name="gold"/> marks what is worth stopping for.</summary>
+    public void Chip(string text, float x, float y, Color4 color, bool gold = false)
+    {
+        x = MathF.Round(x); y = MathF.Round(y);
+        var r = new RawRectF(x, y, x + ChipWidth(text), y + ChipHeight);
+        Fill(r, Skin.Plate.Fade(0.93f), U(4));
+        Frame(r, gold ? Skin.Wait : Skin.Rivet, U(4), gold ? MathF.Max(1.5f, 1.5f * S) : 1f);
+        Text(text, Face.Strong, x + U(7), y, ChipHeight, gold ? Skin.Wait : color);
+    }
+
+    private void ClearText() { foreach (var l in _layouts.Values) l.Layout.Dispose(); _layouts.Clear(); }
+
+    public void Dispose()
+    {
+        ClearText();
+        foreach (var (f, e) in _formats.Values) { e.Dispose(); f.Dispose(); }
+        _formats.Clear();
+        _brush.Dispose(); _digits.Dispose(); _fonts?.Dispose();
+        foreach (var p in _fontParts) p.Dispose();
+        foreach (var m in _fontData) Marshal.FreeHGlobal(m);
+    }
+}

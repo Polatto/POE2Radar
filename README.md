@@ -107,6 +107,9 @@ Fixes and additions so far:
   smoothed A* route to it: on the in-game map when it's open, or as waypoints on the world ground
   when it's closed. Multi-select (each route its own color). Auto-nav patterns (e.g. the expedition
   encounter) re-acquire their target automatically in each new zone.
+- **The game's own map icons** — whatever Path of Exile 2 marks on its map is drawn with the same art (848 icons), plus
+  skulls for rares and bosses. Each display rule can keep it, pick another game icon or use a drawn shape. Turn it off or resize
+  it under *Mapa*.
 - **Customizable icons & display rules** — per-rule icon shape/color/size/opacity, editable live in
   the dashboard; drop your own `*.svg` into the `icons/` folder next to the exe to add or override
   any icon.

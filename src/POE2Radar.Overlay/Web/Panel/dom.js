@@ -32,6 +32,21 @@ export function shape(name, color, attrs = {}) {
     d.paths.map(p => svg('path', { d: p, fill: color || 'currentColor' })));
 }
 
+/** One of the game's map icons, cut from the sheet. Fills its box. */
+export function gameIcon(name) {
+  const { columns, names, at } = store.gameIcons, i = at.get(name) ?? -1, rows = Math.ceil(names.length / columns);
+  if (i < 0) return null;
+  return h('span', { class: 'game-icon', 'aria-hidden': 'true', style: { 'background-size': `${columns * 100}% ${rows * 100}%`,
+    'background-position': `${i % columns / (columns - 1) * 100}% ${Math.floor(i / columns) / (rows - 1) * 100}%` } });
+}
+/** The same icon inside an SVG, centred at x, y. */
+export function gameIconSvg(name, x, y, side, opacity = 1) {
+  const { columns, names, at } = store.gameIcons, i = at.get(name) ?? -1;
+  if (i < 0) return null;
+  return svg('svg', { x: x - side / 2, y: y - side / 2, width: side, height: side, viewBox: `${i % columns * 64} ${Math.floor(i / columns) * 64} 64 64`, opacity },
+    svg('image', { href: '/api/game-icons.png', width: columns * 64, height: Math.ceil(names.length / columns) * 64 }));
+}
+
 const toastBox = () => document.getElementById('toast');
 let toastTimer;
 /** Short message; with `undo`, offers to take the action back. */

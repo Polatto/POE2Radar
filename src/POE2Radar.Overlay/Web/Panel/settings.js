@@ -11,6 +11,9 @@ export const PAGES = [
     sections: [
       { title: 'O que aparece', rows: [
         { path: 'showTerrain', name: 'Terreno', help: 'Pinta o chão por onde dá para andar, mesmo onde você ainda não passou.' },
+        { path: 'gameIcons', name: 'Ícones do jogo', help: 'Usa os desenhos do próprio Path of Exile 2. Desligado, valem as formas de Ícones e regras.' },
+        { path: 'gameIconScale', ...num(0.5, 2.5, 0.05, '×'), name: 'Tamanho dos ícones do jogo' },
+        { path: 'showIconLabels', name: 'Nomes ao lado dos ícones', help: 'O texto de cada regra, como Waypoint ou Strongbox.' },
         { path: 'showPlayerBlip', name: 'Minha posição', help: 'O ponto no meio do mapa, onde está o seu personagem.' },
         { path: 'showNavPaths', name: 'Rotas', help: 'A linha até os destinos escolhidos, no mapa e no chão.' },
         { path: 'mapBossLandmarks', name: 'Arena do boss', help: 'Marca a arena assim que o mapa carrega.' },

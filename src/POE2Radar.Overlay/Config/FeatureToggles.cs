@@ -45,6 +45,8 @@ public static class FeatureToggles
         // ── Radar ──
         new("showTerrain", "Terrain", "Radar", s => s.ShowTerrain, (s, v) => s.ShowTerrain = v, "Walkable-terrain bitmap"),
         new("showPlayerBlip", "Player blip", "Radar", s => s.ShowPlayerBlip, (s, v) => s.ShowPlayerBlip = v, "Dot marking your own position"),
+        new("gameIcons", "Game icons", "Radar", s => s.GameIcons, (s, v) => s.GameIcons = v, "Use the game's own map icons instead of drawn shapes"),
+        new("showIconLabels", "Icon names", "Radar", s => s.ShowIconLabels, (s, v) => s.ShowIconLabels = v, "Text next to the game icons"),
         new("hideJunk", "Hide junk entities", "Radar", s => s.HideJunk, (s, v) => s.HideJunk = v, "Suppress cosmetic / FX / daemon dots"),
         new("showNavPaths", "Navigation paths", "Radar", s => s.ShowNavPaths, (s, v) => s.ShowNavPaths = v,
             "Draw the A* routes to selected nav targets (map + ground)"),

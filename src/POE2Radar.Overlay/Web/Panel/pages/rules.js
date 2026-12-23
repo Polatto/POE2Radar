@@ -1,5 +1,5 @@
-import { h, icon, shape, empty, toast, norm } from '../dom.js';
-import { store, get, post, write, saveRules } from '../store.js';
+import { h, icon, shape, gameIcon, empty, toast, norm } from '../dom.js';
+import { store, get, post, write, saveRules, ruleIcon, isOn } from '../store.js';
 import { live } from '../controls.js';
 
 const TYPES = { Monster: 'Monstro', Chest: 'Baú', Npc: 'NPC', Object: 'Objeto', Other: 'Outro', Transition: 'Saída', Player: 'Jogador', Tile: 'Ponto do mapa' };
@@ -25,7 +25,7 @@ export function rules() {
   const save = () => saveRules([...store.rules]);
   const pick = r => { current = r; drawList(); drawEditor(); };
 
-  const mark = r => r.hide ? icon('eyeOff') : shape(r.shape, r.color);
+  const mark = r => r.hide ? icon('eyeOff') : gameIcon(ruleIcon(r)) || shape(r.shape, r.color);
   function drawList() {
     const top = list.scrollTop, shown = store.rules.filter(r => norm(`${r.name} ${summary(r)}`).includes(words));
     list.replaceChildren(...(shown.length ? shown.map(r => {
@@ -50,16 +50,43 @@ export function rules() {
     const remove = () => { const a = [...store.rules], i = a.indexOf(r); a.splice(i, 1); saveRules(a); pick(a[i] || a[i - 1] || null); toast(`Regra “${r.name}” apagada.`, () => { const b = [...store.rules]; b.splice(i, 0, r); saveRules(b); pick(r); }); };
     const i = store.rules.indexOf(r);
 
-    const look = h('fieldset', { class: 'look', disabled: r.hide }, h('legend', {}, 'Aparência'),
+    // Where the picture comes from: the game's own icon (automatic or picked) or a drawn shape.
+    const SOURCES = [[null, 'O mesmo do jogo'], ['pick', 'Outro ícone do jogo'], ['none', 'Forma desenhada']];
+    const source = h('div', { class: 'chips', role: 'group', 'aria-label': 'Desenho' }), note = h('p', { class: 'help' });
+    const query = h('input', { type: 'search', placeholder: 'Buscar pelo nome em inglês: boss, chest, breach', 'aria-label': 'Buscar ícone do jogo', oninput: () => drawPicker() });
+    const grid = h('div', { class: 'game-icons', role: 'group', 'aria-label': 'Ícones do jogo' }), found = h('p', { class: 'help' });
+    const picker = h('div', { class: 'picker' }, query, grid, found);
+    let picking = !!r.icon && r.icon !== 'none';
+    const SHOW = 60;
+    const drawPicker = () => {
+      const words = norm(query.value), all = store.gameIcons.names.filter(n => norm(n).includes(words) && !/(Inactive|Deactivated|Deactive|Dead)$/i.test(n));
+      const first = r.icon && !words ? [r.icon, ...all.filter(n => n !== r.icon)] : all;
+      grid.replaceChildren(...first.slice(0, SHOW).map(n => h('button', { type: 'button', title: n, 'aria-label': n, 'aria-pressed': String(n === r.icon), onclick: () => { edit('icon', n); drawLook(); } }, gameIcon(n))));
+      found.textContent = !all.length ? 'Nenhum ícone com esse nome.' : all.length > SHOW ? `Mostrando ${SHOW} de ${all.length}. Busque para achar os outros.` : '';
+    };
+    const drawLook = () => {
+      const now = picking ? 'pick' : r.icon === 'none' ? 'none' : null, art = ruleIcon(r);
+      source.replaceChildren(...SOURCES.map(([k, name]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === now), onclick: () => { picking = k === 'pick'; if (!picking) edit('icon', k); drawLook(); } }, icon('check'), name)));
+      picker.hidden = !picking; if (picking) drawPicker();
+      shapes.hidden = picking ? !!r.icon : !!art;
+      note.textContent = !isOn('gameIcons') ? 'Os ícones do jogo estão desligados em Mapa: no momento vale a forma desenhada.'
+        : now === null && !art ? 'O jogo não tem um ícone para esta regra, então vale a forma abaixo.' : '';
+      if (!isOn('gameIcons')) shapes.hidden = false;
+      redrawMark();
+    };
+    const look = h('fieldset', { class: 'look', disabled: r.hide }, h('legend', {}, 'Aparência'), source, note, picker,
       h('div', { class: 'shapes', role: 'group', 'aria-label': 'Forma' }, [...store.icons.values()].map(d => {
         const b = h('button', { type: 'button', title: d.name, 'aria-label': d.name, 'aria-pressed': String(d.name.toLowerCase() === (r.shape || '').toLowerCase()), onclick: () => { b.parentNode.querySelectorAll('[aria-pressed=true]').forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); edit('shape', d.name); redrawMark(); } }, shape(d.name));
         return b;
       })),
       h('div', { class: 'fields' },
-        field('Cor', h('input', { type: 'color', value: (r.color || '#ffffff').toLowerCase(), oninput: e => { r.color = e.target.value; redrawMark(); }, onchange: e => edit('color', e.target.value) })),
+        field('Cor da forma e da barra de vida', h('input', { type: 'color', value: (r.color || '#ffffff').toLowerCase(), oninput: e => { r.color = e.target.value; redrawMark(); }, onchange: e => edit('color', e.target.value) })),
         field('Tamanho', h('input', { type: 'number', min: '0.5', max: '40', step: '0.5', value: String(r.size), onchange: e => { const v = e.target.valueAsNumber; if (v >= 0.5) edit('size', Math.min(40, v)); else e.target.value = r.size; } })),
         field('Opacidade', h('span', { class: 'slider' }, h('input', { type: 'range', min: '0', max: '100', 'aria-label': 'Opacidade', value: String(Math.round((r.opacity ?? 1) * 100)), oninput: e => { e.target.nextSibling.value = e.target.value + '%'; }, onchange: e => edit('opacity', e.target.value / 100) }), h('output', {}, `${Math.round((r.opacity ?? 1) * 100)}%`))),
         field('Texto ao lado do ícone', h('input', { type: 'text', value: r.label || '', placeholder: 'Nenhum', onchange: e => edit('label', e.target.value.trim() || null) }))));
+
+    const shapes = look.querySelector('.shapes');
+    drawLook();
 
     const vocab = h('datalist', { id: 'mods' });
     get('/api/mods').then(d => vocab.replaceChildren(...d.mods.map(m => h('option', { value: m }))), () => {});

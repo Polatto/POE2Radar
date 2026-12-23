@@ -1,5 +1,5 @@
 // State + every call to the local API. Pages read from `store` and write through set()/setFeature().
-export const store = { settings: {}, features: new Map(), builtins: [], flaskKeys: [], state: null, zone: null, rules: [], icons: new Map(), online: false };
+export const store = { settings: {}, features: new Map(), builtins: [], flaskKeys: [], state: null, zone: null, rules: [], icons: new Map(), gameIcons: { columns: 1, names: [], at: new Map() }, auto: [], online: false };
 
 const listeners = new Set();
 /** Run fn after every refresh or edit, until the returned function is called. */
@@ -88,11 +88,18 @@ export async function refreshState() {
   changed();
 }
 export async function loadStatic() {
-  const [icons, rules] = await Promise.all([get('/api/icons'), get('/api/display-rules')]);
+  const [icons, rules, game] = await Promise.all([get('/api/icons'), get('/api/display-rules'), get('/api/game-icons')]);
+  store.gameIcons = { ...game, at: new Map(game.names.map((n, i) => [n, i])) };
   store.icons = new Map(icons.map(i => [i.name.toLowerCase(), i]));
-  store.rules = rules.rules;
+  store.rules = rules.rules; store.auto = rules.auto;
+}
+/** The game icon a rule draws with, or null when it uses its own shape. */
+export function ruleIcon(r) {
+  if (!isOn('gameIcons') || r.icon === 'none') return null;
+  return r.icon || store.auto[store.rules.indexOf(r)] || null;
 }
 export function saveRules(rules) {
+  store.auto = rules.map(r => store.auto[store.rules.indexOf(r)] ?? null);
   store.rules = rules; changed();
-  return write(() => post('/api/display-rules', { rules }));
+  return write(async () => { const r = await post('/api/display-rules', { rules }); if (pending <= 1) { store.auto = r.auto; changed(); } return r; });
 }
