@@ -113,7 +113,10 @@ Fixes and additions so far:
 - **Auto-flask** (opt-in input) — presses the life/mana flask key below a Life, Energy Shield, or
   mana threshold (selectable). Hard-gated: only when PoE2 is the foreground window, with cooldowns
   and an **F8 kill-switch**.
-- **Web dashboard** (`http://localhost:7777`, or **F12** in-game) — a local control panel: a
+- **Control panel** — its own app window (**F12** in-game, or the tray icon). It opens with the exe and
+  waits for the game; closing it only hides it. The same page is served at `http://localhost:7777`, and
+  the previous dashboard stays at `/classic`. `--no-panel` skips the window, `--console` shows the live
+  log. Without the WebView2 runtime (built into Windows 11) it opens in the browser instead. It has a
   searchable list of every entity/landmark you can click to navigate to, plus settings tabs (radar
   display + icon styling, monster HP bars, atlas tracking, loot-value pricing/league, monster-mod
   rules, auto-flask tuning). Served same-origin only; setting/navigation writes are loopback-gated.
@@ -144,10 +147,9 @@ src\POE2Radar.Overlay\bin\Debug\net10.0-windows\POE2Radar.Overlay.exe
 
 Reading another process generally requires running the overlay **as Administrator**.
 
-To **exit**: right-click the **POE2Radar system-tray icon → Exit**, or press **F9** (or close the
-console window).
+To **exit**: right-click the **POE2Radar system-tray icon → Fechar o POE2Radar**, or press **F9**.
 
-Hotkeys: **F8** toggles auto-flask; **F9** quits; **F12** opens the web dashboard; **F6** routes to
+Hotkeys: **F8** toggles auto-flask; **F9** quits; **F12** opens the control panel; **F6** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
 hovered tile and sets a route start/end. All other settings live in the dashboard (no calibration
 hotkeys, to avoid accidental presses).

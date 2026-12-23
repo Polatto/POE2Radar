@@ -80,6 +80,14 @@ clearly gated — a personal QoL tool, not a headless bot.
 - `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).
+- `Overlay/PanelWindow.cs` — the control panel's window: raw Win32 + WebView2 (Core only, no WinForms/WPF) on its own
+  STA thread. `Program.cs` opens it first and waits for the game (`WaitingPage.cs`); the X hides it once the radar runs.
+  The exe is `WinExe`: use `--console` for live output, `--no-panel` for the old exit-if-no-game behaviour.
+- `Web/Panel/` — the control panel (plain HTML/CSS/ES modules, no build step), embedded and served by `Web/PanelAssets.cs`.
+  **`settings.js` lists every setting** (page, section, name, help, limits): rows, search and key binding come from it. A
+  feature registered in `FeatureToggles.cs` but not listed there shows up by itself under "Novidades"; a new number needs a
+  row in `settings.js` plus the usual `/api/settings` support. UI text is Portuguese, game terms stay in English. Set
+  `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
 - `Config/FeatureToggles.cs` — **registry of every on/off feature** (id = settings JSON path, name, group,
   getter/setter): drives the dashboard Hotkeys tab, `GET/POST /api/features` and the user toggle hotkeys
   (`RadarSettings.ToggleHotkeys`, polled in `RadarApp.HandleToggleHotkeys`). **Register every new bool
@@ -211,4 +219,5 @@ The workflow publishes a self-contained single-file win-x64 exe, zips it, and cr
 GitHub Release. **Don't push a release tag unless asked** — tagging is what ships a build to users.
 
 ## Dependencies
+- `Microsoft.Web.WebView2` (control-panel window; Core assembly only).
 - `Vortice.Direct2D1` (overlay rendering). Targets `net10.0-windows`, x64.

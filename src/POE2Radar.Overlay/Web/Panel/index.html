@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>POE2Radar</title>
+<link rel="icon" href="/panel/mark.svg">
+<link rel="stylesheet" href="/panel/style.css">
+<script type="module" src="/panel/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Pular para o conteúdo</a>
+<div class="shell">
+  <nav class="side" aria-label="Páginas">
+    <div class="brand"><img src="/panel/mark.svg" width="28" height="28" alt=""><span>POE2Radar</span></div>
+    <div id="nav"></div>
+    <div id="status"></div>
+  </nav>
+  <main>
+    <header class="top">
+      <div class="top-title"><h1 id="title"></h1><p id="lead"></p></div>
+      <p id="saved" role="status" aria-live="polite"></p>
+      <div id="search"></div>
+    </header>
+    <div id="notice"></div>
+    <div id="tabs" role="tablist" hidden></div>
+    <div id="content" tabindex="-1"></div>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

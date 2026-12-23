@@ -12,7 +12,9 @@ namespace POE2Radar.Overlay.Web;
 /// latest <see cref="RadarState"/> published by <see cref="RadarApp"/> each world tick.
 ///
 /// Endpoints (localhost:7777, read-only — no CORS header, so only the same-origin dashboard can read them):
-///   GET /                         — the web dashboard (see <see cref="DashboardHtml"/>)
+///   GET /                         — the control panel (files in Web/Panel, see <see cref="PanelAssets"/>)
+///   GET /panel/*                  — its scripts, styles and fonts
+///   GET /classic                  — the previous dashboard (see <see cref="DashboardHtml"/>)
 ///   GET /health                   — liveness probe
 ///   GET /state                    — player, area, map visibility, entity counts by category
 ///   GET /entities                 — all entities (id, category, metadata, pos, hp, dist)
@@ -150,6 +152,11 @@ public sealed class ApiServer : IDisposable
         switch (path)
         {
             case "/":
+                PanelAssets.Serve(ctx, "index.html");
+                break;
+
+            case "/classic":
+                // The previous single-page dashboard, kept while the new panel (Web/Panel) settles in.
                 WriteHtml(ctx, DashboardHtml.Page);
                 break;
 
@@ -526,6 +533,10 @@ public sealed class ApiServer : IDisposable
                 break;
             }
 
+            case not null when path.StartsWith(PanelAssets.Prefix, StringComparison.Ordinal)
+                               && PanelAssets.Serve(ctx, path[PanelAssets.Prefix.Length..]):
+                break;
+
             default:
                 Write(ctx, 404, JsonSerializer.Serialize(new { error = "not found", path }, Json));
                 break;
@@ -691,7 +702,7 @@ public sealed class ApiServer : IDisposable
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;
                 case "rememberRareUnique" when TryBool(p.Value, out var b): _settings.RememberRareUnique = b; applied.Add(p.Name); break;
-                case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
+                case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = n <= 0 ? 0 : Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
                 case "hpBarNormal" when TryBool(p.Value, out var b): _settings.HpBarNormal = b; applied.Add(p.Name); break;
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;
                 case "hpBarRare" when TryBool(p.Value, out var b): _settings.HpBarRare = b; applied.Add(p.Name); break;

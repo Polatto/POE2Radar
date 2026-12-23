@@ -312,8 +312,11 @@ public sealed class RadarApp : IDisposable
 
     public void RequestShutdown() => _shutdown = true;
 
-    public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, bool inputEnabled = true)
+    private readonly PanelWindow? _panel;   // the control panel's own window; null = open the dashboard in the browser
+
+    public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, bool inputEnabled = true, PanelWindow? panel = null)
     {
+        _panel = panel;
         _process = process;
         _reader = reader;
         _settings = RadarSettings.Load();
@@ -337,6 +340,7 @@ public sealed class RadarApp : IDisposable
         // Clicking a legend row toggles that landmark in the path selection. Purely local UI — the
         // click lands on our own overlay window (never forwarded to the game). See UpdateClickThrough.
         _window.OnClientClick = OnOverlayClick;
+        _window.OnOpenPanel = OpenDashboard;
         _hidden = new HiddenEntities(Path.Combine(ConfigDir, "hidden_entities.json"));
         _watched = new WatchedEntities(Path.Combine(ConfigDir, "watched_entities.json"));
         _landmarkPatterns = new LandmarkPatterns(Path.Combine(ConfigDir, "landmark_patterns.json"));
@@ -627,8 +631,18 @@ public sealed class RadarApp : IDisposable
         _api = new ApiServer(() => _state, _settings, GetNavSelection, ToggleNavTarget, ClearNavSelection,
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
                              SetAtlasHighlight, VersionJson, DiagHealthJson, _settings.ApiPort, AtlasHideoutsJson);
-        try { _api.Start(); Console.WriteLine($"API on http://localhost:{_settings.ApiPort} (dashboard at /)"); }
-        catch (Exception ex) { Console.Error.WriteLine($"API server disabled: {ex.Message}"); }
+        try
+        {
+            _api.Start();
+            Console.WriteLine($"API on http://localhost:{_settings.ApiPort} (dashboard at /)");
+            _panel?.Navigate($"http://localhost:{_settings.ApiPort}/");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"API server disabled: {ex.Message}");
+            _panel?.ShowWaiting("O painel não abriu", $"A porta {_settings.ApiPort} já está em uso por outro programa. O radar funciona no jogo, mas os ajustes ficam sem tela até ela ser liberada.");
+        }
+        if (_panel != null) _panel.HideOnClose = true;   // from here on the X only hides it; F12 / tray bring it back
         Console.WriteLine("Hotkeys: F6=add nearest path target  F7=clear path targets  "
                           + "F8=auto-flask  F9=quit  F11=cycle price unit  F12=open dashboard");
         Console.WriteLine("         F10 (Atlas open) = inspect hovered tile (dumps map name + code + content"
@@ -2745,8 +2759,8 @@ public sealed class RadarApp : IDisposable
         // F9 quits the overlay (besides the tray-icon Exit).
         if (Down(0x78)) { Console.WriteLine("\nF9 — exiting."); RequestShutdown(); }
 
-        // F12 opens the web dashboard in the default browser — only while PoE2 is the foreground
-        // window (debounced). Purely launches a browser; sends nothing to the game.
+        // F12 brings the control panel to the front — only while PoE2 is the foreground window (debounced).
+        // Purely shows a window; sends nothing to the game.
         if (Down(0x7B) && DateTime.UtcNow >= _nextBrowserAt
             && _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd)
         {
@@ -4205,10 +4219,11 @@ public sealed class RadarApp : IDisposable
         _settings.Save();
     }
 
-    /// <summary>Open the web dashboard in the user's default browser (F12). Launches a browser only —
-    /// nothing is sent to the game.</summary>
+    /// <summary>Show the control panel (F12 / tray): its own window, or the default browser when WebView2 is
+    /// missing or the radar runs with --no-panel. Nothing is sent to the game.</summary>
     private void OpenDashboard()
     {
+        if (_panel is { Available: true }) { _panel.Show(); return; }
         var url = $"http://localhost:{_settings.ApiPort}/";
         try
         {
