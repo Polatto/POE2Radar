@@ -100,8 +100,8 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   The exe is `WinExe`: use `--console` for live output, `--no-panel` for the old exit-if-no-game behaviour.
 - `Web/Panel/` — the control panel (plain HTML/CSS/ES modules, no build step), embedded and served by `Web/PanelAssets.cs`.
   **`settings.js` lists every setting** (page, section, name, help, limits): rows, search and key binding come from it. A
-  feature registered in `FeatureToggles.cs` but not listed there shows up by itself under "Novidades"; a new number needs a
-  row in `settings.js` plus the usual `/api/settings` support. UI text is Portuguese, game terms stay in English. Set
+  feature registered in `FeatureToggles.cs` but not listed there shows up by itself under "New"; a new number needs a
+  row in `settings.js` plus the usual `/api/settings` support. All UI text is in English, in the panel and over the game (numbers too: `Program.cs` sets the invariant culture). Set
   `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
 - `Config/FeatureToggles.cs` — **registry of every on/off feature** (id = settings JSON path, name, group,
   getter/setter): drives the dashboard Hotkeys tab, `GET/POST /api/features` and the user toggle hotkeys
@@ -198,7 +198,7 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   (feature `expeditionPlanner.enabled`). Objective (v2.2) = Σ remnant value + Σ chest/marker weight: remnant value = best
   offered reward in div × `RemnantWeightPerDiv` (20) + rune tier + 1; ≥ `HighValueDiv` (1 div) = PRIORITY (dropped for budget
   only when nothing cheaper can go; cheap remnants are traded for chests only if the alternative is worth more); an
-  uncovered high-value remnant is shown red "⚠ fora da rota: …" (panel top + map). Replans log WHICH input component changed
+  uncovered high-value remnant is shown red "⚠ off route: …" (panel top + map). Replans log WHICH input component changed
   (remnants/recipes/fixed/propagate/values/chests/markers/detonator/range/budget/settings/terrain). First plan waits for
   settled inputs (≥1.5 s, terrain loaded or 4 s, same state twice); Preparation re-plans on any change but recipes, debounced
   (2 checks); Placement is FROZEN — only deviation / chain illegal / explosive removed (2 missed checks) / NEW remnant / NEW

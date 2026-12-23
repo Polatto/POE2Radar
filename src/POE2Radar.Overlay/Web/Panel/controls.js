@@ -86,7 +86,7 @@ let stopCapture = null;
 function capture(button, done) {
   stopCapture?.();
   const old = [...button.childNodes];
-  button.replaceChildren('Aperte a tecla');
+  button.replaceChildren('Press the key');
   button.classList.add('listening');
   const end = () => {
     document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', out, true);
@@ -109,26 +109,26 @@ function capture(button, done) {
 /** Why a combo can't be used, or null. */
 function conflict(id, b) {
   const fixed = store.builtins.find(x => x.vk === b.vk);
-  if (fixed) return `${vkName(b.vk)} já é do radar: ${builtinName(fixed).toLowerCase()}`;
+  if (fixed) return `${vkName(b.vk)} already belongs to the radar: ${builtinName(fixed).toLowerCase()}`;
   const other = [...store.features.values()].find(f => f.id !== id && f.binding && sameCombo(f.binding, b));
-  return other ? `${comboName(b)} já liga “${featureName(other.id)}”` : null;
+  return other ? `${comboName(b)} already toggles “${featureName(other.id)}”` : null;
 }
 
 /** Key button of a feature: shows the combo, or an invitation that appears with the row under the mouse. */
 export function keyButton(id, say) {
   const main = h('button', { type: 'button', class: 'key', onclick: () => capture(main, b => {
     const why = conflict(id, b);
-    if (why) { say(why + '. Escolha outra.'); return; }
+    if (why) { say(why + '. Pick another one.'); return; }
     say(''); bindKey(id, b);
   }) });
-  const clear = h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Tirar a tecla de ${featureName(id)}`, title: 'Tirar a tecla', onclick: () => { say(''); bindKey(id, null); } }, icon('x'));
+  const clear = h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Remove the key of ${featureName(id)}`, title: 'Remove the key', onclick: () => { say(''); bindKey(id, null); } }, icon('x'));
   const box = h('span', { class: 'key-box' }, clear, main);
   live(() => {
     if (main.classList.contains('listening')) return;
     const b = store.features.get(id)?.binding;
     box.classList.toggle('bound', !!b);
-    main.textContent = b ? comboName(b) : 'Pôr tecla';
-    main.setAttribute('aria-label', b ? `Tecla de ${featureName(id)}: ${comboName(b)}. Trocar` : `Pôr tecla em ${featureName(id)}`);
+    main.textContent = b ? comboName(b) : 'Set key';
+    main.setAttribute('aria-label', b ? `Key of ${featureName(id)}: ${comboName(b)}. Change` : `Set a key for ${featureName(id)}`);
     clear.hidden = !b;
   });
   return box;
@@ -142,13 +142,13 @@ export function row(r) {
   const control = {
     num: () => number(r.path, { ...r, label: r.name }),
     pct: () => percent(r.path, r.name),
-    tint: () => h('span', { class: 'tint' }, color(r.path, `Cor: ${r.name}`), percent(r.opacity, `Opacidade: ${r.name}`, 0.01)),
+    tint: () => h('span', { class: 'tint' }, color(r.path, `Color: ${r.name}`), percent(r.opacity, `Opacity: ${r.name}`, 0.01)),
     select: () => select(r.path, r.options, r.name, r.cast),
     text: () => text(r.path, r.name),
     chips: () => chips(r.path, r.options, r.name),
     action: () => h('button', { type: 'button', class: 'btn small', onclick: () => setFeature(r.path, true) }, r.label),
     hold: () => null,
-    locked: () => { const s = h('span', { class: 'state' }); live(() => { const on = isOn(r.path); s.textContent = on ? 'Ligado' : 'Desligado'; s.classList.toggle('on', on); }); return s; },
+    locked: () => { const s = h('span', { class: 'state' }); live(() => { const on = isOn(r.path); s.textContent = on ? 'On' : 'Off'; s.classList.toggle('on', on); }); return s; },
   }[r.kind || ''];
   return h('div', { class: `row${r.kind === 'chips' ? ' tall' : ''}`, 'data-path': r.path },
     h('div', { class: 'what' },

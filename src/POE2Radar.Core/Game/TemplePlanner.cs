@@ -31,7 +31,7 @@ public sealed record TemplePlan(IReadOnlyList<TempleStep> Steps, IReadOnlyList<(
 public static class TemplePlanner
 {
     /// <summary>poe.ninja prices, in divine, taken on this date. Smithy = average of the three Vaal Infusers.</summary>
-    public const string PricesFrom = "17/12/2026";
+    public const string PricesFrom = "17 Dec 2026";
     private static readonly double[] Price = Table((TempleRoom.Smithy, 0.51), (TempleRoom.SacrificialChamber, 0.7), (TempleRoom.Thaumaturge, 0.57), (TempleRoom.CorruptionChamber, 0.39),
         (TempleRoom.AlchemyLab, 0.27 * 0.5));   // one source says the Alchemy Lab stops at II: until checked, its III is worth half
     private static double[] Table(params (TempleRoom R, double V)[] v) { var t = new double[256]; foreach (var (r, x) in v) t[(int)r] = x; return t; }

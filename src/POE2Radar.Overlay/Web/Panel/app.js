@@ -14,16 +14,16 @@ import diagnostics from './pages/diagnostics.js';
 const $ = id => document.getElementById(id);
 const CUSTOM = { hpbars: hpBars, prices };
 // Pages (or tabs) with their own code; the rest is built from settings.js alone.
-const VIEWS = { inicio: home, 'regras/regras': rules, 'regras/escondidos': hidden, pontos: landmarks, 'atlas/mapas': atlasMaps,
-  'atlas/cores': atlasGroups, 'atlas/hideouts': atlasHideouts, 'expedition/ilhas': rumours, teclas: keys, diagnostico: diagnostics };
+const VIEWS = { home: home, 'rules/rules': rules, 'rules/hidden': hidden, landmarks: landmarks, 'atlas/maps': atlasMaps,
+  'atlas/colors': atlasGroups, 'atlas/hideouts': atlasHideouts, 'expedition/islands': rumours, hotkeys: keys, diagnostics: diagnostics };
 
 let at = { page: '', tab: '' };
 const lastTab = {};
 
 /** Features registered in C# that settings.js doesn't list yet, so a new function is never without a switch. */
 const newFeatures = page => [...store.features.values()]
-  .filter(f => !rowOf(f.id) && (GROUP_PAGE[f.group] || 'mapa') === page)
-  .map(f => ({ path: f.id, name: f.name, help: f.description || null, kind: f.action ? 'action' : f.hold ? 'hold' : f.writable ? undefined : 'locked', label: 'Fazer' }));
+  .filter(f => !rowOf(f.id) && (GROUP_PAGE[f.group] || 'map') === page)
+  .map(f => ({ path: f.id, name: f.name, help: f.description || null, kind: f.action ? 'action' : f.hold ? 'hold' : f.writable ? undefined : 'locked', label: 'Do it' }));
 
 function open(pageId, tabId, path) {
   const page = PAGES.find(p => p.id === pageId) || PAGES[0];
@@ -44,9 +44,9 @@ function open(pageId, tabId, path) {
   const view = VIEWS[page.id] || VIEWS[`${page.id}/${tab}`];
   const plain = (page.sections || []).filter(s => !s.tab || s.tab === tab).map(s => section(s, ...(s.custom ? [CUSTOM[s.custom]()] : [])));
   const fresh = !page.tabs || tab === page.tabs[0][0] ? newFeatures(page.id) : [];
-  if (fresh.length) plain.push(section({ title: 'Novidades', help: 'Funções novas do radar que ainda não têm lugar próprio aqui.', rows: fresh }));
+  if (fresh.length) plain.push(section({ title: 'New', help: 'New radar features that do not have their own place here yet.', rows: fresh }));
   box.className = view && !plain.length ? 'wide' : page.preview ? 'with-sample' : '';
-  box.replaceChildren(...(view && !plain.length ? [view()] : [h('div', { class: 'column' }, plain, view?.()), page.preview && sample({ bars: page.id === 'monstros' })].filter(Boolean)));
+  box.replaceChildren(...(view && !plain.length ? [view()] : [h('div', { class: 'column' }, plain, view?.()), page.preview && sample({ bars: page.id === 'monsters' })].filter(Boolean)));
   box.scrollTop = 0;
   if (path) focusRow(path);
 }
@@ -83,9 +83,9 @@ function buildStatus() {
   $('status').append(h('label', { class: 'master' }, h('span', {}, MASTER.name), master), dot, where);
   const draw = () => {
     const s = store.state;
-    dot.textContent = !store.online ? 'Radar fechado' : s?.inGame ? 'No jogo' : 'Fora de área';
+    dot.textContent = !store.online ? 'Radar closed' : s?.inGame ? 'In game' : 'Not in an area';
     dot.dataset.on = !store.online ? 'off' : s?.inGame ? 'yes' : 'idle';
-    where.textContent = store.online ? (s?.inGame ? s.areaName || s.areaCode : 'Entre em uma área para o radar ler o mapa.') : 'Abra o programa de novo para voltar a ajustar.';
+    where.textContent = store.online ? (s?.inGame ? s.areaName || s.areaCode : 'Enter an area so the radar can read the map.') : 'Open the program again to change settings.';
     master.checked = isOn(MASTER.path); master.disabled = !store.online;
   };
   watch(draw); draw();
@@ -93,12 +93,12 @@ function buildStatus() {
 
 function buildSearch() {
   const items = [
-    ...PAGES.map(p => ({ name: p.title, where: 'Página', page: p.id, text: norm(`${p.title} ${p.lead} ${p.keywords || ''}`), weight: 1 })),
+    ...PAGES.map(p => ({ name: p.title, where: 'Page', page: p.id, text: norm(`${p.title} ${p.lead} ${p.keywords || ''}`), weight: 1 })),
     ...ROWS.map(r => { const p = PAGES.find(x => x.id === r.page); return { name: r.name, where: [p.title, r.section].filter(Boolean).join(', '), page: r.page, tab: r.tab, path: r.path, text: norm(`${r.name} ${r.help || ''} ${r.path} ${p.title} ${r.section || ''}`), weight: 0 }; }),
   ];
   let hits = [], sel = 0;
-  const list = h('ul', { id: 'hits', role: 'listbox', 'aria-label': 'Ajustes encontrados', hidden: true });
-  const input = h('input', { type: 'search', placeholder: 'Buscar ajuste', 'aria-label': 'Buscar ajuste (Ctrl+F)', role: 'combobox', 'aria-controls': 'hits', 'aria-expanded': 'false', autocomplete: 'off', spellcheck: 'false' });
+  const list = h('ul', { id: 'hits', role: 'listbox', 'aria-label': 'Settings found', hidden: true });
+  const input = h('input', { type: 'search', placeholder: 'Search settings', 'aria-label': 'Search settings (Ctrl+F)', role: 'combobox', 'aria-controls': 'hits', 'aria-expanded': 'false', autocomplete: 'off', spellcheck: 'false' });
   const go = it => { input.value = ''; draw(); input.blur(); open(it.page, it.tab, it.path); };
   const draw = () => {
     const words = norm(input.value).split(/\s+/).filter(Boolean);
@@ -107,7 +107,7 @@ function buildSearch() {
     sel = Math.min(sel, Math.max(0, hits.length - 1));
     list.hidden = !words.length; input.setAttribute('aria-expanded', String(!list.hidden));
     list.replaceChildren(...(hits.length ? hits.map((x, i) => h('li', { role: 'option', id: 'hit-' + i, 'aria-selected': String(i === sel), onpointerdown: e => { e.preventDefault(); go(x); } }, h('span', {}, x.name), h('small', {}, x.where)))
-      : [h('li', { class: 'none' }, 'Nenhum ajuste com esse nome.')]));
+      : [h('li', { class: 'none' }, 'No setting with that name.')]));
     input.setAttribute('aria-activedescendant', hits.length ? 'hit-' + sel : '');
   };
   input.addEventListener('input', () => { sel = 0; draw(); });
@@ -125,7 +125,7 @@ function buildSearch() {
 async function notice() {
   const v = await get('/api/version').catch(() => null);
   store.version = v;
-  if (v?.updateAvailable) $('notice').replaceChildren(h('p', { class: 'banner' }, `Saiu a versão ${v.latest}. A sua é a ${v.current}.`, h('a', { href: v.url, target: '_blank', rel: 'noopener' }, 'Baixar', icon('external'))));
+  if (v?.updateAvailable) $('notice').replaceChildren(h('p', { class: 'banner' }, `Version ${v.latest} is out. Yours is ${v.current}.`, h('a', { href: v.url, target: '_blank', rel: 'noopener' }, 'Download', icon('external'))));
 }
 
 async function start() {
@@ -142,15 +142,15 @@ async function start() {
     clearTimeout(t);
     const s = $('saved');
     s.className = err ? 'bad' : 'ok';
-    s.replaceChildren(icon(err ? 'alert' : 'check'), err ? `Não salvou: ${err.message}` : 'Salvo');
+    s.replaceChildren(icon(err ? 'alert' : 'check'), err ? `Not saved: ${err.message}` : 'Saved');
     t = setTimeout(() => { s.className = ''; s.replaceChildren(); }, err ? 8000 : 1500);
     if (err) refreshSettings().catch(() => {});   // show what is really in the radar
   });
 
   await refreshState();
   try { await Promise.all([refreshSettings(), loadStatic()]); }
-  catch { $('content').replaceChildren(h('div', { class: 'empty' }, h('p', {}, 'Não consegui ler os ajustes do radar.'), h('button', { class: 'btn', onclick: () => location.reload() }, 'Tentar de novo'))); return; }
-  const go = () => { const [p, tb] = location.hash.slice(1).split('/'); open(p || 'inicio', tb); };
+  catch { $('content').replaceChildren(h('div', { class: 'empty' }, h('p', {}, "Could not read the radar's settings."), h('button', { class: 'btn', onclick: () => location.reload() }, 'Try again'))); return; }
+  const go = () => { const [p, tb] = location.hash.slice(1).split('/'); open(p || 'home', tb); };
   addEventListener('hashchange', go);
   go();
 
@@ -162,4 +162,4 @@ async function start() {
   notice();
   setTimeout(notice, 15000);   // the version check on the C# side is still running at startup
 }
-start().catch(e => toast(`O painel falhou ao abrir: ${e.message}`));
+start().catch(e => toast(`The panel failed to open: ${e.message}`));

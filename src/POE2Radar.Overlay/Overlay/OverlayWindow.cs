@@ -129,8 +129,8 @@ public sealed class OverlayWindow : IDisposable
     {
         var menu = OverlayNative.CreatePopupMenu();
         if (menu == 0) return;
-        OverlayNative.AppendMenuW(menu, OverlayNative.MF_STRING, MenuOpenId, "Abrir painel");
-        OverlayNative.AppendMenuW(menu, OverlayNative.MF_STRING, MenuExitId, "Fechar o POE2Radar");
+        OverlayNative.AppendMenuW(menu, OverlayNative.MF_STRING, MenuOpenId, "Open panel");
+        OverlayNative.AppendMenuW(menu, OverlayNative.MF_STRING, MenuExitId, "Exit POE2Radar");
         OverlayNative.GetCursorPos(out var pt);
         OverlayNative.SetForegroundWindow(_hwnd); // standard tray-menu idiom so it dismisses correctly
         var cmd = OverlayNative.TrackPopupMenu(menu,

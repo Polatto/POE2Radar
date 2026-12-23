@@ -54,7 +54,7 @@ export function set(path, v) {
     const r = await post('/api/settings', { [root]: body });
     if (r.settings && pending <= 1) store.settings = r.settings;   // the server may have clamped the value
     changed();
-    if (!r.applied?.includes(root)) throw new Error('o radar recusou esse valor');
+    if (!r.applied?.includes(root)) throw new Error('the radar refused that value');
     return r;
   });
 }

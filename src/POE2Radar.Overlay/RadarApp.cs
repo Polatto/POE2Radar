@@ -630,7 +630,7 @@ public sealed class RadarApp : IDisposable
         catch (Exception ex)
         {
             Console.Error.WriteLine($"API server disabled: {ex.Message}");
-            _panel?.ShowWaiting("O painel não abriu", $"A porta {_settings.ApiPort} já está em uso por outro programa. O radar funciona no jogo, mas os ajustes ficam sem tela até ela ser liberada.");
+            _panel?.ShowWaiting("The panel did not open", $"Port {_settings.ApiPort} is in use by another program. The radar works in the game, but there is no settings screen until the port is free.");
         }
         if (_panel != null) _panel.HideOnClose = true;   // from here on the X only hides it; F12 / tray bring it back
         Console.WriteLine("Hotkeys: F6=add nearest path target  F7=clear path targets  "
@@ -996,7 +996,7 @@ public sealed class RadarApp : IDisposable
         {
             if (haveQty <= 0)
             {
-                fillNote = $"Melhor taxa {bestOfferedRatio:0.##}:1. Preencha o I Have.";
+                fillNote = $"Best rate {bestOfferedRatio:0.##}:1. Fill in I Have.";
             }
             else
             {
@@ -1014,7 +1014,7 @@ public sealed class RadarApp : IDisposable
                 {
                     // not even one whole want-unit fills — show the fractional result + effective rate
                     var eff = received > 0 ? (haveQty - remaining) / received : bestOfferedRatio;
-                    fillNote = $"{haveQty:N0} dá {received:0.##} ({eff:0.##}:1)";
+                    fillNote = $"{haveQty:N0} gives {received:0.##} ({eff:0.##}:1)";
                 }
                 else
                 {
@@ -1031,8 +1031,8 @@ public sealed class RadarApp : IDisposable
                     var effRate = payForWhole / (double)whole;
                     var leftover = haveQty - payForWhole;
                     fillNote = leftover > 0
-                        ? $"Gaste {payForWhole:N0}, receba {whole:N0} ({effRate:0.##}:1), sobram {leftover:N0}"
-                        : $"Gaste {payForWhole:N0}, receba {whole:N0} ({effRate:0.##}:1)";
+                        ? $"Spend {payForWhole:N0}, get {whole:N0} ({effRate:0.##}:1), {leftover:N0} left"
+                        : $"Spend {payForWhole:N0}, get {whole:N0} ({effRate:0.##}:1)";
                 }
             }
         }
@@ -1068,7 +1068,7 @@ public sealed class RadarApp : IDisposable
             var pr = r.Rarity == Poe2Live.Rarity.Unique
                 ? _priceBook.TryByArt(r.Art)
                 : (r.Name is { Length: > 0 } nm ? _priceBook.TryByName(nm) : null);
-            names.Add((pr?.Name ?? r.Name ?? "item sem nome") + (r.Stack > 1 ? $" ({r.Stack})" : ""));
+            names.Add((pr?.Name ?? r.Name ?? "unnamed item") + (r.Stack > 1 ? $" ({r.Stack})" : ""));
             var ex = pr?.Exalted * r.Stack;
             values.Add(ex is { } e && _priceBook.ExPerDivine > 1 ? e / _priceBook.ExPerDivine : null);
             if (!cfg.ShowRitual || ex is not { } total) continue;    // unknown reward → no label
@@ -1344,7 +1344,7 @@ public sealed class RadarApp : IDisposable
     private const long ExpTerrainWaitMs = 4000;     // …and for the terrain grid (up to this long) — no half-loaded first plan
     private const double ExpChangeMinGainEx = 1.0;  // a "choose" (⚠) also needs at least this absolute gain (Exalted)
     /// <summary>Tag/panel prefix of a high-value remnant the plan doesn't cover (the renderer colours these lines red).</summary>
-    public const string ExpMissedPrefix = "⚠ fora da rota: ";
+    public const string ExpMissedPrefix = "⚠ off route: ";
     // Phase detection (see UpdateExpeditionPlanner 2b): detonator entity, latched "detonated", StateMachine word baseline.
     private nint _expDetAddr;
     private bool _expDetonated;
@@ -1401,7 +1401,7 @@ public sealed class RadarApp : IDisposable
     /// <para>OBJECTIVE: each remnant enters the planner with a value in target-weight units = best offered reward (divines)
     /// × <c>RemnantWeightPerDiv</c> + its best propagated rune tier + 1; ≥ <c>HighValueDiv</c> divines = PRIORITY (never
     /// dropped/traded while something cheaper can go). A high-value remnant the plan still doesn't cover is flagged
-    /// "⚠ fora da rota" (red) on the map and at the top of the panel.</para>
+    /// "⚠ off route" (red) on the map and at the top of the panel.</para>
     /// <para>REPLAN RULES. The input is split into named components (remnants, recipes, fixed, propagate, values, chests,
     /// markers, detonator, range/radius, budget, settings, terrain); every replan logs which ones changed.
     /// <list type="bullet">
@@ -1533,7 +1533,7 @@ public sealed class RadarApp : IDisposable
                 _expPlanRender = new ExpPlanRender(areaHash, new ExpeditionPlanView(ExpeditionPhase.Detonated, det, det,
                     Array.Empty<ExpeditionStepView>(), Array.Empty<ExpeditionRemnantView>(), Array.Empty<ExpeditionChestView>(), 0f,
                     ExpeditionPlanView.PhaseName(ExpeditionPhase.Detonated), Array.Empty<string>(),
-                    new[] { "planner oculto após a detonação (\"replan now\" reexibe)" },
+                    new[] { "planner hidden after the detonation (\"replan now\" shows it again)" },
                     cfg.ShowPanel, false, false, false, 0, 0f));
             _expSig = 0;
             return;
@@ -1744,30 +1744,30 @@ public sealed class RadarApp : IDisposable
             var cur = ExpShort(r.CurName, r.CurCount);
             var propBest = r.Prop.Count == 0 ? -1 : r.Prop.OrderByDescending(i => i >= 0 ? ExpeditionPlanner.RuneTier(cat.RuneName(i)) : 0).First();
             var head = order > 0 ? $"#{order} " : "";
-            var why = droppedIds.Contains(r.E.Id) ? " · orçamento" : blockedIds.Contains(r.E.Id) ? " · inalcançável (terreno)" : "";
+            var why = droppedIds.Contains(r.E.Id) ? " · budget" : blockedIds.Contains(r.E.Id) ? " · unreachable (terrain)" : "";
             var tag = missed
                 ? ExpMissedPrefix + (r.M.Fixed ? cur : ExpShort(r.BestName, r.BestCount)) + $" ({_priceBook.Format(r.ValueEx)})" + why
                 : dec switch
                 {
-                    ExpeditionDecision.Ok => head + "✔ " + (propBest >= 0 ? $"{RuneNm(propBest)} → " : "") + cur + (r.M.Fixed ? " (fixo)" : ""),
-                    ExpeditionDecision.Change => head + "⚠ escolher: " + ExpShort(r.BestName, r.BestCount),
-                    ExpeditionDecision.Reroll => head + $"↻ reroll: atual {_priceBook.Format(r.ValueEx)} < {_priceBook.Format(rerollMaxEx)} (custo {_priceBook.Format(verisiumEx)})",
-                    _ => "– " + cur + " · fora do plano",
+                    ExpeditionDecision.Ok => head + "✔ " + (propBest >= 0 ? $"{RuneNm(propBest)} → " : "") + cur + (r.M.Fixed ? " (fixed)" : ""),
+                    ExpeditionDecision.Change => head + "⚠ choose: " + ExpShort(r.BestName, r.BestCount),
+                    ExpeditionDecision.Reroll => head + $"↻ reroll: now {_priceBook.Format(r.ValueEx)} < {_priceBook.Format(rerollMaxEx)} (cost {_priceBook.Format(verisiumEx)})",
+                    _ => "– " + cur + " · not in plan",
                 };
             var det2 = new List<string>
             {
-                "atual: " + ExpFull(r.CurName, r.CurCount) + (r.CurEx > 0 ? $" ({_priceBook.Format(r.CurEx)})" : ""),
+                "now: " + ExpFull(r.CurName, r.CurCount) + (r.CurEx > 0 ? $" ({_priceBook.Format(r.CurEx)})" : ""),
             };
             if (!r.BestIsCurrent && r.BestName.Length > 0)
-                det2.Add("melhor: " + ExpFull(r.BestName, r.BestCount) + (r.BestEx > 0 ? $" ({_priceBook.Format(r.BestEx)})" : ""));
-            if (r.M.RecipeRunes is { Count: > 0 } rr) det2.Add("runas: " + string.Join(", ", rr.Select(RuneT)));
-            if (r.Prop.Count > 0) det2.Add("propaga: " + string.Join(" + ", r.Prop.Select(RuneT)) + (dupIds.Contains(r.E.Id) ? " !dup" : ""));
-            det2.Add($"{r.M.HoleCount} furos"
-                     + (r.M.Fixed ? " · fixo (Liquid Verisium)" : "")
-                     + (dec == ExpeditionDecision.Reroll ? $" · ↻ melhor {_priceBook.Format(r.ValueEx)} < {_priceBook.Format(rerollMaxEx)} = {(aggressive ? cfg.RerollAggressiveCostMultiple : cfg.RerollCostMultiple):0.#}× custo {_priceBook.Format(verisiumEx)}{(verisiumLive > 0 ? "" : " (fallback)")}, sem runa ≥{ExpeditionPlanner.TierLabel(cfg.RerollKeepTier)}" : "")
-                     + (order == 0 && droppedIds.Contains(r.E.Id) ? " · fora do orçamento" : "")
-                     + (order == 0 && blockedIds.Contains(r.E.Id) ? " · inalcançável (terreno)" : "")
-                     + (doneIds.Contains(r.E.Id) ? " · já coberto" : ""));
+                det2.Add("best: " + ExpFull(r.BestName, r.BestCount) + (r.BestEx > 0 ? $" ({_priceBook.Format(r.BestEx)})" : ""));
+            if (r.M.RecipeRunes is { Count: > 0 } rr) det2.Add("runes: " + string.Join(", ", rr.Select(RuneT)));
+            if (r.Prop.Count > 0) det2.Add("propagates: " + string.Join(" + ", r.Prop.Select(RuneT)) + (dupIds.Contains(r.E.Id) ? " !dup" : ""));
+            det2.Add($"{r.M.HoleCount} holes"
+                     + (r.M.Fixed ? " · fixed (Liquid Verisium)" : "")
+                     + (dec == ExpeditionDecision.Reroll ? $" · ↻ best {_priceBook.Format(r.ValueEx)} < {_priceBook.Format(rerollMaxEx)} = {(aggressive ? cfg.RerollAggressiveCostMultiple : cfg.RerollCostMultiple):0.#}× cost {_priceBook.Format(verisiumEx)}{(verisiumLive > 0 ? "" : " (fallback)")}, no rune ≥{ExpeditionPlanner.TierLabel(cfg.RerollKeepTier)}" : "")
+                     + (order == 0 && droppedIds.Contains(r.E.Id) ? " · over budget" : "")
+                     + (order == 0 && blockedIds.Contains(r.E.Id) ? " · unreachable (terrain)" : "")
+                     + (doneIds.Contains(r.E.Id) ? " · already covered" : ""));
             remViews.Add(new ExpeditionRemnantView(r.E.Grid, order, dec, tag, det2, doneIds.Contains(r.E.Id), missed));
         }
         var prefixN = _expPlanPlacedIds.Length;
@@ -1791,36 +1791,36 @@ public sealed class RadarApp : IDisposable
             if (state > 0 && t.Kind == ExpeditionTargetKind.CurrencyRare) raresCovered++;
         }
         static string Summ(Dictionary<ExpeditionTargetKind, int> d) =>
-            string.Join(", ", d.OrderBy(kv => kv.Key).Select(kv => kv.Value > 1 ? $"{ExpKindPt(kv.Key)} x{kv.Value}" : ExpKindPt(kv.Key)));
+            string.Join(", ", d.OrderBy(kv => kv.Key).Select(kv => kv.Value > 1 ? $"{ExpKindName(kv.Key)} x{kv.Value}" : ExpKindName(kv.Key)));
 
         var rerollLabel = aggressive
-            ? $"rerolls: agressivo (mapa ≥{_expMinRuneSlots} runas) {rerollUsed + rerollIds.Count}" + (rerollCap < 99 ? $"/{rerollCap}" : "")
-            : $"rerolls: conservador {rerollUsed + rerollIds.Count}/{rerollCap}";
-        var header = $"{ExpeditionPlanView.PhaseName(phase)} · Explosivos {placedOrdered.Count + steps.Count}/{total} · próximo: "
-                     + (steps.Count > 0 ? $"#{steps[0].Number}" : "—") + $" · {raresCovered} rare{(raresCovered == 1 ? "" : "s")} coberto{(raresCovered == 1 ? "" : "s")}"
+            ? $"rerolls: aggressive (map ≥{_expMinRuneSlots} runes) {rerollUsed + rerollIds.Count}" + (rerollCap < 99 ? $"/{rerollCap}" : "")
+            : $"rerolls: conservative {rerollUsed + rerollIds.Count}/{rerollCap}";
+        var header = $"{ExpeditionPlanView.PhaseName(phase)} · Explosives {placedOrdered.Count + steps.Count}/{total} · next: "
+                     + (steps.Count > 0 ? $"#{steps[0].Number}" : "—") + $" · {raresCovered} rare{(raresCovered == 1 ? "" : "s")} covered"
                      + " · " + rerollLabel;
 
         var ordered = remViews.OrderBy(v => v.Missed ? 0 : v.Order == 0 ? int.MaxValue : v.Order).ToList();
         var actions = ordered.Where(v => v.Missed || v.Decision is ExpeditionDecision.Change or ExpeditionDecision.Reroll).Select(v => v.Tag).ToList();
-        if (actions.Count == 0 && remViews.Count > 0) actions.Add("✔ nada a mudar nos Remnants");
+        if (actions.Count == 0 && remViews.Count > 0) actions.Add("✔ nothing to change in the Remnants");
 
         var lines = new List<string>
         {
-            $"alcance {range:F0} · raio {radius:F0}" + (_expModsSeen && cfg.AutoMapMods ? " (mods do mapa)" : "")
-                + (hudLeft < 0 ? $" · HUD n/d, assumindo {budget}" : "") + (walk == null ? " · sem terreno" : ""),
-            (cfg.FreezeRoute ? $"rota congelada · {matchedIdx.Count} colocado(s) no plano" : "re-plano contínuo") + $" · último re-plano: {_expPlanReason}",
-            rerollLabel + $" · ↻ quando melhor < {_priceBook.Format(rerollMaxEx)} ({(aggressive ? cfg.RerollAggressiveCostMultiple : cfg.RerollCostMultiple):0.#}× Liquid Verisium {_priceBook.Format(verisiumEx)}"
-                + (verisiumLive > 0 ? "" : " fallback") + $"), sem runa ≥{ExpeditionPlanner.TierLabel(cfg.RerollKeepTier)}, ≥{cfg.RerollMinHoles} furos",
-            "legenda baús: ◆ dourado = Currency rara · laranja = Única · violeta = Runas · verde = Mapas · bege = Currency · cinza = outro",
+            $"range {range:F0} · radius {radius:F0}" + (_expModsSeen && cfg.AutoMapMods ? " (map mods)" : "")
+                + (hudLeft < 0 ? $" · HUD not read, assuming {budget}" : "") + (walk == null ? " · no terrain" : ""),
+            (cfg.FreezeRoute ? $"route frozen · {matchedIdx.Count} placed on plan" : "re-planning live") + $" · last re-plan: {_expPlanReason}",
+            rerollLabel + $" · ↻ when best < {_priceBook.Format(rerollMaxEx)} ({(aggressive ? cfg.RerollAggressiveCostMultiple : cfg.RerollCostMultiple):0.#}× Liquid Verisium {_priceBook.Format(verisiumEx)}"
+                + (verisiumLive > 0 ? "" : " fallback") + $"), no rune ≥{ExpeditionPlanner.TierLabel(cfg.RerollKeepTier)}, ≥{cfg.RerollMinHoles} holes",
+            "chest legend: ◆ gold = rare Currency · orange = Unique · violet = Runes · green = Maps · beige = Currency · grey = other",
         };
-        if (chestPlanned.Count > 0) lines.Add("baús no plano: " + Summ(chestPlanned));
-        if (chestDone.Count > 0) lines.Add("baús já cobertos: " + Summ(chestDone));
-        if (chestMissed.Count > 0) lines.Add("baús fora: " + Summ(chestMissed));
+        if (chestPlanned.Count > 0) lines.Add("chests in plan: " + Summ(chestPlanned));
+        if (chestDone.Count > 0) lines.Add("chests already covered: " + Summ(chestDone));
+        if (chestMissed.Count > 0) lines.Add("chests missed: " + Summ(chestMissed));
         foreach (var v in ordered) lines.Add(v.Tag + "  |  " + string.Join(" · ", v.Details));
-        if (plan.Dropped.Count > 0) lines.Add($"{plan.Dropped.Count} remnant(s) fora do orçamento");
-        if (plan.Unreachable.Count > 0) lines.Add($"{plan.Unreachable.Count} remnant(s) inalcançáveis (terreno)");
+        if (plan.Dropped.Count > 0) lines.Add($"{plan.Dropped.Count} remnant(s) over budget");
+        if (plan.Unreachable.Count > 0) lines.Add($"{plan.Unreachable.Count} remnant(s) unreachable (terrain)");
         if (plan.DuplicateProps.Count > 0)
-            lines.Add("propagação repetida (!dup): " + string.Join(", ", plan.DuplicateProps.Select(d => RuneNm(d.Rune)).Distinct()));
+            lines.Add("repeated propagation (!dup): " + string.Join(", ", plan.DuplicateProps.Select(d => RuneNm(d.Rune)).Distinct()));
 
         _expPlanRender = new ExpPlanRender(areaHash, new ExpeditionPlanView(phase, det, startPos, steps, remViews, chests, radius,
             header, actions, lines, cfg.ShowPanel, cfg.PanelFullList, cfg.ShowChests, cfg.ShowOnGround,
@@ -1954,15 +1954,15 @@ public sealed class RadarApp : IDisposable
 
     private static string ExpFull(string name, int count) => name.Length == 0 ? "?" : count > 1 ? $"{count}x {name}" : name;
 
-    private static string ExpKindPt(ExpeditionTargetKind k) => k switch
+    private static string ExpKindName(ExpeditionTargetKind k) => k switch
     {
-        ExpeditionTargetKind.CurrencyRare => "Currency rara",
-        ExpeditionTargetKind.Unique => "Única",
-        ExpeditionTargetKind.Maps => "Mapas",
-        ExpeditionTargetKind.Runes => "Runas",
+        ExpeditionTargetKind.CurrencyRare => "Rare Currency",
+        ExpeditionTargetKind.Unique => "Unique",
+        ExpeditionTargetKind.Maps => "Maps",
+        ExpeditionTargetKind.Runes => "Runes",
         ExpeditionTargetKind.Currency => "Currency",
-        ExpeditionTargetKind.Relic => "Relíquia",
-        _ => "Baú",
+        ExpeditionTargetKind.Relic => "Relic",
+        _ => "Chest",
     };
 
     /// <summary>Essence crystals: for each "MiscellaneousObjects/Monolith" entity, read its held essences, price them
@@ -2793,7 +2793,7 @@ public sealed class RadarApp : IDisposable
             _settings.HoverPrice.PriceUnit = next;
             _priceBook.Unit = next;
             _settings.Save();
-            _toastText = $"Preço em {Pricing.PriceBook.UnitName(next)}";
+            _toastText = $"Prices in {Pricing.PriceBook.UnitName(next)}";
             _toastUntilUtc = DateTime.UtcNow.AddMilliseconds(1600);
             Console.WriteLine($"\nPrice unit: {next}");
         }
@@ -3044,7 +3044,7 @@ public sealed class RadarApp : IDisposable
             if (e.Rarity != Poe2Live.Rarity.Unique && !nav) continue;
             var id = "e:" + e.Id;
             if (!seen.Add(id)) continue;
-            targets.Add(new NavTarget(id, EntityLabel(e.Metadata) + " (visto antes)", e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
+            targets.Add(new NavTarget(id, EntityLabel(e.Metadata) + " (last seen)", e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
         }
 
         return targets;

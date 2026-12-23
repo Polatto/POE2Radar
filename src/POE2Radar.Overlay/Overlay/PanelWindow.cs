@@ -164,7 +164,7 @@ public sealed class PanelWindow : IDisposable
             Available = false;
             OverlayNative.ShowWindow(_hwnd, OverlayNative.SW_HIDE);
             if (_url != null) OpenInBrowser(_url);
-            else MessageBoxW(0, "O painel precisa do WebView2 Runtime, da Microsoft, e não achei ele neste computador.\n\nO radar continua aberto, esperando o jogo. Dentro do jogo, F12 abre o painel no navegador.", Title, 0x40);
+            else MessageBoxW(0, "The panel needs the Microsoft WebView2 Runtime, which was not found on this computer.\n\nThe radar is still open, waiting for the game. In the game, F12 opens the panel in your browser.", Title, 0x40);
             return;
         }
         _controller.DefaultBackgroundColor = Background;   // no white flash while loading

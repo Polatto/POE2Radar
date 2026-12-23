@@ -1,4 +1,4 @@
-// The sample map: a small made-up room drawn with the user's real colours, icons, rules and HP bars, so a change
+// The sample map: a small made-up room drawn with the user's real colors, icons, rules and HP bars, so a change
 // can be judged here before going back to the game. Sizes match the overlay (1 px here = 1 px there, times SCALE).
 import { h, svg, shape, gameIconSvg } from './dom.js';
 import { store, value, isOn, ruleIcon } from './store.js';
@@ -100,7 +100,7 @@ function mapSvg() {
   }
   if (boss) { const [x, y] = at(16.5, 9.5); g.push(svg('text', { x, y: y + 34, class: 'pv-label', 'text-anchor': 'middle' }, document.createTextNode('Boss Arena'))); }
   if (isOn('showPlayerBlip')) { const [x, y] = at(ME[0] + 0.5, ME[1] + 0.5); g.push(svg('circle', { cx: x, cy: y, r: 5, fill: '#86bed8', stroke: '#0d1a21', 'stroke-width': 1.5 })); }
-  return svg('svg', { viewBox: '-126 14 330 266', role: 'img', 'aria-label': 'Amostra do mapa com os ajustes atuais' }, g);
+  return svg('svg', { viewBox: '-126 14 330 266', role: 'img', 'aria-label': 'Sample map with the current settings' }, g);
 }
 
 function barsSvg() {
@@ -115,7 +115,7 @@ function barsSvg() {
       svg('rect', { x, y: top, width: w * (0.95 - i * 0.12), height: bh, fill: (r && !r.hide && r.color) || value(`styles.monster${b.rarity}.color`) || '#ff3333' }));
     if (line > 0) g.push(svg('rect', { x, y: top, width: w, height: bh, fill: 'none', stroke: value(b.color), 'stroke-width': line }));
   });
-  return svg('svg', { viewBox: '0 0 342 104', role: 'img', 'aria-label': 'Amostra das barras de vida, no tamanho real' }, g);
+  return svg('svg', { viewBox: '0 0 342 104', role: 'img', 'aria-label': 'Sample health bars, at real size' }, g);
 }
 
 /** The sample panel; redraws on every setting change. */
@@ -130,8 +130,8 @@ export function sample({ bars = false } = {}) {
     map.replaceChildren(mapSvg());
     if (bar) bar.replaceChildren(barsSvg());
     const off = !isOn('overlayEnabled');
-    note.textContent = off ? 'O overlay está desligado: no jogo não aparece nada disto.' : 'Sala inventada, com as suas cores, ícones e regras de verdade.';
+    note.textContent = off ? 'The overlay is off: none of this shows up in the game.' : 'A made-up room, with your real colors, icons and rules.';
     note.classList.toggle('attention', off);
   });
-  return h('aside', { class: 'sample' }, h('h2', {}, 'Amostra'), map, bar, note);
+  return h('aside', { class: 'sample' }, h('h2', {}, 'Sample'), map, bar, note);
 }

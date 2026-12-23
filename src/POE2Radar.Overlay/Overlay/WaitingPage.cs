@@ -8,11 +8,11 @@ internal static class WaitingPage
     public static string Html(string title, string help, bool offerElevate) => Page
         .Replace("%title%", WebUtility.HtmlEncode(title))
         .Replace("%help%", WebUtility.HtmlEncode(help))
-        .Replace("%elevate%", offerElevate ? "<button class=\"main\" onclick=\"chrome.webview.postMessage('elevate')\">Reabrir como administrador</button>" : "");
+        .Replace("%elevate%", offerElevate ? "<button class=\"main\" onclick=\"chrome.webview.postMessage('elevate')\">Reopen as administrator</button>" : "");
 
     private const string Page = """
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>POE2Radar</title>
+<html lang="en"><head><meta charset="utf-8"><title>POE2Radar</title>
 <style>
   :root{color-scheme:dark}
   body{margin:0;height:100vh;display:grid;place-content:center;justify-items:start;gap:12px;padding:0 48px;
@@ -35,7 +35,7 @@ internal static class WaitingPage
 </svg>
 <h1>%title%</h1>
 <p>%help%</p>
-<div>%elevate%<button onclick="chrome.webview.postMessage('quit')">Fechar</button></div>
+<div>%elevate%<button onclick="chrome.webview.postMessage('quit')">Exit</button></div>
 </body></html>
 """;
 }

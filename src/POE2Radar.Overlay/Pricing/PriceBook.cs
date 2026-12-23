@@ -183,7 +183,7 @@ public sealed class PriceBook
 
     /// <summary>The supported <see cref="Unit"/> values, in hotkey cycle order, with the name shown on screen.</summary>
     private static readonly (string Unit, string Name)[] UnitNames =
-        { ("Auto", "Exalted e Divine"), ("AutoChaos", "Chaos e Divine"), ("Exalted", "Exalted"), ("Chaos", "Chaos"), ("Divine", "Divine") };
+        { ("Auto", "Exalted and Divine"), ("AutoChaos", "Chaos and Divine"), ("Exalted", "Exalted"), ("Chaos", "Chaos"), ("Divine", "Divine") };
     public static readonly string[] Units = UnitNames.Select(u => u.Unit).ToArray();
     public static string UnitName(string unit) => UnitNames.First(u => u.Unit == NormalizeUnit(unit)).Name;
 

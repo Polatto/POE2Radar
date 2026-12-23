@@ -556,7 +556,7 @@ public sealed class ExpeditionPlannerSettings
     // weights: marker 1, rare-currency chest 10) — 20 = a 1-div remnant outweighs two rare-currency chests.
     public float RemnantWeightPerDiv { get; set; } = 20f;
     // A remnant whose best reward is worth ≥ this many divines is a PRIORITY: never dropped for budget while a cheaper
-    // remnant can go, never traded for chests, and flagged "⚠ fora da rota" when the plan doesn't cover it.
+    // remnant can go, never traded for chests, and flagged "⚠ off route" when the plan doesn't cover it.
     public float HighValueDiv { get; set; } = 1f;
     // While placing (route frozen) a NEW chest appearing re-plans only when its weight is ≥ this (6 = Unique, 10 = rare currency).
     public float ReplanChestMinWeight { get; set; } = 6f;

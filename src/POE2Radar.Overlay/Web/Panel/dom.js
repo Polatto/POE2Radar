@@ -52,7 +52,7 @@ let toastTimer;
 /** Short message; with `undo`, offers to take the action back. */
 export function toast(text, undo) {
   const box = toastBox();
-  box.replaceChildren(h('span', {}, text), undo && h('button', { class: 'btn small', onclick: () => { box.classList.remove('on'); undo(); } }, icon('undo'), 'Desfazer'));
+  box.replaceChildren(h('span', {}, text), undo && h('button', { class: 'btn small', onclick: () => { box.classList.remove('on'); undo(); } }, icon('undo'), 'Undo'));
   box.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => box.classList.remove('on'), undo ? 8000 : 4000);

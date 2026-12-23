@@ -73,7 +73,7 @@ internal sealed class OverlayPen : IDisposable
 
         void Add(Face face, string family, FontWeight weight, float size)
         {
-            var f = _dw.CreateTextFormat(_fonts is null ? "Segoe UI" : family, _fonts!, weight, FontStyle.Normal, family == "Grenze" ? FontStretch.Normal : FontStretch.Condensed, size * s, "pt-br");
+            var f = _dw.CreateTextFormat(_fonts is null ? "Segoe UI" : family, _fonts!, weight, FontStyle.Normal, family == "Grenze" ? FontStretch.Normal : FontStretch.Condensed, size * s, "en-us");
             f.WordWrapping = WordWrapping.NoWrap;
             _formats[face] = (f, _dw.CreateEllipsisTrimmingSign(f));
         }

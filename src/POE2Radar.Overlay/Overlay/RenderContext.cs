@@ -131,11 +131,11 @@ public enum ExpeditionPhase { Preparation, Placement, Detonated }
 public enum ExpeditionDecision { Ok, Change, Reroll, Ignore }
 
 /// <summary>A Grand Expedition remnant as drawn by the planner. <see cref="Tag"/> = the one-line decision
-/// ("#3 ✔ Opulent → Exalted x3", "#3 ⚠ escolher: Divine x2", "#3 ↻ reroll"); <see cref="Details"/> = the full lines
+/// ("#3 ✔ Opulent → Exalted x3", "#3 ⚠ choose: Divine x2", "#3 ↻ reroll"); <see cref="Details"/> = the full lines
 /// (current / best reward + value, runes + tier, propagation, fixed / dup) shown only for the remnant nearest the player
 /// or while the detail hold key is down. <see cref="Order"/> = 1-based activation order over the whole chain (0 = not in
 /// plan); <see cref="Done"/> = already inside a placed explosion; <see cref="Missed"/> = a HIGH-VALUE remnant (best reward ≥
-/// <c>HighValueDiv</c>) the plan does NOT cover — drawn red with its tag ("⚠ fora da rota: Divine x2 (5,2 div)") in every phase.</summary>
+/// <c>HighValueDiv</c>) the plan does NOT cover — drawn red with its tag ("⚠ off route: Divine x2 (5.2 div)") in every phase.</summary>
 public sealed record ExpeditionRemnantView(
     NumVec2 Grid, int Order, ExpeditionDecision Decision, string Tag, IReadOnlyList<string> Details, bool Done, bool Missed = false);
 
@@ -184,9 +184,9 @@ public sealed record ExpeditionPlanView(
 {
     public static string PhaseName(ExpeditionPhase p) => p switch
     {
-        ExpeditionPhase.Preparation => "Preparação",
-        ExpeditionPhase.Placement => "Colocação",
-        _ => "Detonado",
+        ExpeditionPhase.Preparation => "Preparation",
+        ExpeditionPhase.Placement => "Placement",
+        _ => "Detonated",
     };
 }
 

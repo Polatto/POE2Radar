@@ -1,10 +1,13 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using POE2Radar.Core;
 using POE2Radar.Overlay;
 using POE2Radar.Overlay.Diagnostics;
 
+// The whole interface is in English, so numbers are too (0.39, 1,000), whatever the Windows region.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 if (Thread.CurrentThread.Name == null) Thread.CurrentThread.Name = "Main";
 // The exe is a windowed app (no console). --console brings the live output back for debugging; the session log
 // (logs\radar-*.log) gets everything either way.
@@ -67,7 +70,7 @@ while (!quit.IsSet)
         if (process is null)
         {
             if (panel is null) Console.Error.WriteLine("PoE2 not running (no matching process found).");
-            panel?.ShowWaiting("Abra o Path of Exile 2", "O radar começa sozinho assim que o jogo abrir. Pode deixar esta janela aqui.");
+            panel?.ShowWaiting("Open Path of Exile 2", "The radar starts on its own as soon as the game opens. You can leave this window here.");
         }
         else
         {
@@ -77,17 +80,17 @@ while (!quit.IsSet)
             slot = Bootstrap.ResolveGameStateSlot(process, reader);
             if (slot != 0) break;
             exitCode = 2;
-            panel?.ShowWaiting("Entre no jogo com o seu personagem",
-                "O jogo está aberto, mas ainda na tela de login ou de personagem. Se você já está em uma área e esta mensagem não sai, o jogo atualizou e o radar precisa de uma versão nova.");
+            panel?.ShowWaiting("Enter the game with your character",
+                "The game is open, but still at the login or character screen. If you are already in an area and this message stays, the game was updated and the radar needs a new version.");
         }
     }
     catch (Win32Exception ex) when (panel != null)
     {
         Console.Error.WriteLine($"Attach failed: {ex.Message}");
         if (Environment.IsPrivilegedProcess)
-            panel.ShowWaiting("Não consegui ler o jogo", $"O Windows recusou o acesso ({ex.Message}). Tentando de novo.");
+            panel.ShowWaiting("Could not read the game", $"Windows denied access ({ex.Message}). Trying again.");
         else
-            panel.ShowWaiting("Falta permissão de administrador", "O Windows só deixa ler o jogo com o radar aberto como administrador.", offerElevate: true);
+            panel.ShowWaiting("Administrator permission needed", "Windows only lets the radar read the game when it runs as administrator.", offerElevate: true);
     }
     process?.Dispose();
     process = null;

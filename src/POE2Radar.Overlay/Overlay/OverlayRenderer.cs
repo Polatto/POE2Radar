@@ -560,7 +560,7 @@ public sealed class OverlayRenderer : IDisposable
         float size = focus == 1 ? 14f : focus == 2 ? 8f : 11f;
         Pointer(rt, new NumVec2(ex, ey), new NumVec2(ux, uy), size, col);
         if (focus == 2) return;                        // dimmed: no label chip (declutter)
-        if (focus == 1 && label != null) label = "Rota: " + label;
+        if (focus == 1 && label != null) label = "Route: " + label;
         if (label != null)
         {
             // Pull the label fully on-screen (inset from the arrow toward centre) and back it with a chip so
@@ -943,7 +943,7 @@ public sealed class OverlayRenderer : IDisposable
 
     /// <summary>Screen-space Grand Expedition panel (left side), compact by default: the top line (phase · explosives
     /// used/total · next chain number · rare-currency chests covered) and below it only the remnants needing action
-    /// (⚠ choose / ↻ reroll, yellow) and, in red, any high-value remnant the plan misses ("⚠ fora da rota"). Clicking the header (or the "full list" feature) switches to the full list (range,
+    /// (⚠ choose / ↻ reroll, yellow) and, in red, any high-value remnant the plan misses ("⚠ off route"). Clicking the header (or the "full list" feature) switches to the full list (range,
     /// chest legend + counts, every remnant with details) — also served on the dashboard. Hidden once detonated.</summary>
     private void DrawExpeditionPanel(ID2D1RenderTarget rt, RenderContext ctx)
     {
@@ -978,8 +978,8 @@ public sealed class OverlayRenderer : IDisposable
             var c = line.Contains("!dup", StringComparison.Ordinal) || line.StartsWith(RadarApp.ExpMissedPrefix, StringComparison.Ordinal) ? ColExpDup
                 : line.Contains('⚠') || line.Contains('↻') ? ColExpAct
                 : line.Contains('✔') ? ColExpOk
-                : line.StartsWith("– ", StringComparison.Ordinal) || line.StartsWith("baús fora", StringComparison.Ordinal) ? ColExpIgnore
-                : line.StartsWith("baús no plano", StringComparison.Ordinal) ? ExpChestColor(ExpeditionTargetKind.CurrencyRare)
+                : line.StartsWith("– ", StringComparison.Ordinal) || line.StartsWith("chests missed", StringComparison.Ordinal) ? ColExpIgnore
+                : line.StartsWith("chests in plan", StringComparison.Ordinal) ? ExpChestColor(ExpeditionTargetKind.CurrencyRare)
                 : Skin.Ivory2;
             pen.Text(line, Face.Body, x + pad, cy, row, c, inner);
             cy += row;
@@ -1138,7 +1138,7 @@ public sealed class OverlayRenderer : IDisposable
         if (list.Count > 0) h += gap;
         pen.Plate(new Vortice.RawRectF(x, y, x + w, y + h));
         pen.Chevron(x + pad - pen.U(3), y + (head - arrow) * 0.5f, arrow, !collapsed, Skin.Mail);
-        pen.Text("Monólitos", Face.Title, x + pad + arrow + pen.U(4), y, head, Skin.Ivory);
+        pen.Text("Monoliths", Face.Title, x + pad + arrow + pen.U(4), y, head, Skin.Ivory);
         pen.TextRight(monos.Count.ToString(CultureInfo.InvariantCulture), Face.Body, x + w - pad, y, head, Skin.Mail);
         _legendRowRects.Add((new Vortice.RawRectF(x, y, x + w, y + head), "mono-collapse"));
         if (list.Count == 0) return;
@@ -1155,7 +1155,7 @@ public sealed class OverlayRenderer : IDisposable
             var value = m.BestEx > 0 ? Price(ctx, m.BestEx) : "";
             var room = x + w - pad - tx - pen.Width(value, Face.Strong) - pen.U(8);
             var used = pen.Text(m.AnchorName, Face.Strong, tx, cy, titleH, Skin.Ivory, room - pen.U(50));
-            pen.Text($"{m.Holes} furos", Face.Small, tx + used + pen.U(8), cy, titleH, Skin.Mail, room - used - pen.U(8));
+            pen.Text($"{m.Holes} holes", Face.Small, tx + used + pen.U(8), cy, titleH, Skin.Mail, room - used - pen.U(8));
             pen.TextRight(value, Face.Strong, x + w - pad, cy, titleH, Skin.Ivory);
             cy += titleH;
             var shown = 0;
@@ -1193,7 +1193,7 @@ public sealed class OverlayRenderer : IDisposable
         // Pin to the exchange window: the card sits just LEFT of the panel, top-aligned (fall back to the
         // top-right corner when the panel screen rect isn't available). Its title bar opens and closes it.
         var pinned = ctx.ExchangePanelX > 1f;
-        const string title = "Guia de venda";
+        const string title = "Selling guide";
         var w = ctx.ExchangeCollapsed ? MathF.Round(pen.Width(title, Face.Title) + arrow + pen.U(4) + pad * 2f) : pen.U(320);
         float x = MathF.Round(pinned ? MathF.Max(4f, ctx.ExchangePanelX - w - pen.U(8)) : ctx.WindowWidth - w - pen.U(10));
         float y = MathF.Round(pinned ? ctx.ExchangePanelY : pen.U(10));
@@ -1215,9 +1215,9 @@ public sealed class OverlayRenderer : IDisposable
         float lx = x + pad, rx = x + w - pad, cy = y + head;
 
         // Best sell/buy ratios + spread, at a glance.
-        var sub = $"Venda {top.Ratio:0.##}:1";
+        var sub = $"Sell {top.Ratio:0.##}:1";
         if (buy.Count > 0 && buy[0].Ratio > 0 && top.Ratio > 0)
-            sub += $", compra {buy[0].Ratio:0.##}:1, diferença {Math.Abs(top.Ratio - buy[0].Ratio) / Math.Min(top.Ratio, buy[0].Ratio) * 100.0:0.#}%";
+            sub += $", buy {buy[0].Ratio:0.##}:1, spread {Math.Abs(top.Ratio - buy[0].Ratio) / Math.Min(top.Ratio, buy[0].Ratio) * 100.0:0.#}%";
         pen.Text(sub, Face.Small, lx, cy, small, Skin.Mail, rx - lx);
         cy += small;
 
@@ -1233,8 +1233,8 @@ public sealed class OverlayRenderer : IDisposable
         cy += gap;
         pen.Rule(lx, rx, cy);
         cy += gap;
-        pen.Text("Taxa", Face.Small, lx, cy, small, Skin.Mail);
-        pen.TextRight("Volume até aqui", Face.Small, rx, cy, small, Skin.Mail);
+        pen.Text("Rate", Face.Small, lx, cy, small, Skin.Mail);
+        pen.TextRight("Volume so far", Face.Small, rx, cy, small, Skin.Mail);
         cy += small;
         float ratioW = pen.U(58), cumW = pen.U(62), barX = lx + ratioW, barMax = rx - cumW - barX;
         for (var i = 0; i < rowsShown; i++)
@@ -1671,7 +1671,7 @@ public sealed class OverlayRenderer : IDisposable
     ///
     /// <para>COLLAPSED: the title plus one dot per active route, in the route's color. EXPANDED: four corner
     /// buttons and the navigation targets (ctx.Legend) — game icon + curated name per row; selected rows get a
-    /// tint and a bar in their route color. The list stops at ~60% of the window ("Mais N no painel").</para>
+    /// tint and a bar in their route color. The list stops at ~60% of the window ("N more in the panel").</para>
     ///
     /// <para>Pinned via <see cref="RenderContext.NavMenuCorner"/>. The panel is anchored at the chosen
     /// corner and CLAMPED so the whole expanded dropdown stays on-screen: <c>*Right</c> right-aligns,
@@ -1771,7 +1771,7 @@ public sealed class OverlayRenderer : IDisposable
             y += rowH;
         }
         if (extraRow > 0)
-            pen.Text(ctx.Legend.Count == 0 ? "Nenhum destino nesta área" : $"Mais {ctx.Legend.Count - shown} no painel (F12)", Face.Small, left + pad, y, rowH, Skin.Mail, panelW - pad * 2f);
+            pen.Text(ctx.Legend.Count == 0 ? "No destinations in this area" : $"{ctx.Legend.Count - shown} more in the panel (F12)", Face.Small, left + pad, y, rowH, Skin.Mail, panelW - pad * 2f);
     }
 
     private static Color4 WithAlpha(Color4 c, float a) => new(c.R, c.G, c.B, a);

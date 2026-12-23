@@ -32,16 +32,16 @@ internal static class TempleGuide
         var now = plan.Uses.Where(u => u.Now).ToList(); var total = plan.Steps.Count + now.Count;
         var onlyCards = now.Count == 0 && plan.Steps.All(s => s.Medallion < 0);
 
-        Say(TempleTone.Title, console ? "Console do Architect" : total > 0 ? onlyCards ? "Coloque nesta ordem" : "Faça nesta ordem" : v.Cards.Count > 0 ? "Nada a colocar agora" : "Nenhuma carta na mão");
-        Say(TempleTone.Hint, $"{goal switch { TempleGoal.Atziri => "Atziri Farm", TempleGoal.Leveling => "Leveling", _ => "Currency Farm" }}, salas até {(fullTree ? "IV" : "III")}");
+        Say(TempleTone.Title, console ? "Architect's console" : total > 0 ? onlyCards ? "Place in this order" : "Do this in order" : v.Cards.Count > 0 ? "Nothing to place now" : "No cards in hand");
+        Say(TempleTone.Hint, $"{goal switch { TempleGoal.Atziri => "Atziri Farm", TempleGoal.Leveling => "Leveling", _ => "Currency Farm" }}, rooms up to {(fullTree ? "IV" : "III")}");
         if (run != null)
         {
             var (go, mind) = ThisRun(run, plan.Steps.Count > 0);
             Say(TempleTone.Text, go);
-            if (run.LosesKey) Say(TempleTone.Warn, "A chave está ligada e a Atziri não: se rodar agora, a chave cai.");
+            if (run.LosesKey) Say(TempleTone.Warn, "The key is connected and Atziri is not: running now loses the key.");
             Say(TempleTone.Hint, mind);
         }
-        if (plan.Full) Say(TempleTone.Warn, "Medalhões em 6 de 6: o próximo que cair se perde.");
+        if (plan.Full) Say(TempleTone.Warn, "Medallions at 6 of 6: the next one that drops is lost.");
 
         var next = true;                                     // until the first step is written
         void Step(string name, string why, TempleMark mark, int card, int medallion, int cell)
@@ -64,62 +64,62 @@ internal static class TempleGuide
         {
             var marked = plan.Steps.Select(s => s.Card).ToHashSet();
             var rest = v.Cards.Select((c, k) => (c, k)).Where(x => !marked.Contains(x.k)).ToList();
-            if (rest.Count > 0) Say(TempleTone.Head, "Cartas do console");
+            if (rest.Count > 0) Say(TempleTone.Head, "Console cards");
             foreach (var (c, k) in rest)
-                Say(TempleTone.Text, $"{CardName(c)}: {run!.Advice![k] switch { TempleRole.Key => "primeiro, é a chave da Atziri", TempleRole.NearLine => "cofre, vai perto da linha", TempleRole.Corner => "sem uso na corrida, vai no canto", _ => "não reconheci esta carta" }}", TempleMark.Of(c));
+                Say(TempleTone.Text, $"{CardName(c)}: {run!.Advice![k] switch { TempleRole.Key => "first, it is the key to Atziri", TempleRole.NearLine => "vault, goes near the line", TempleRole.Corner => "no use on this run, goes in the corner", _ => "card not recognised" }}", TempleMark.Of(c));
         }
         else if (plan.Left.Count > 0)
         {
-            Say(TempleTone.Head, $"Deixe de fora ({plan.Left.Count})");
+            Say(TempleTone.Head, $"Leave out ({plan.Left.Count})");
             foreach (var g in plan.Left.Select(l => (Name: CardName(v.Cards[l.Card]), Why: LeftText(l.Why, goal), Mark: TempleMark.Of(v.Cards[l.Card]))).GroupBy(x => x))
                 Say(TempleTone.Text, $"{g.Key.Name}{(g.Count() > 1 ? $" ({g.Count()})" : "")}: {g.Key.Why}", g.Key.Mark);
         }
         var kept = plan.Uses.Where(u => !u.Now).ToList();
         if (kept.Count > 0)
         {
-            Say(TempleTone.Head, $"Medalhões ({v.Medallions.Count} de 6)");
+            Say(TempleTone.Head, $"Medallions ({v.Medallions.Count} of 6)");
             foreach (var g in kept.Select(u => (Name: MedalOf(v.Medallions[u.Medallion]), What: UseText(u, v.Medallions[u.Medallion].Kind), Mark: TempleMark.Of(v.Medallions[u.Medallion]))).GroupBy(x => x))
                 Say(TempleTone.Text, $"{g.Key.Name}{(g.Count() > 1 ? $" ({g.Count()})" : "")}: {g.Key.What}", g.Key.Mark);
         }
         if (total > 0) Say(TempleTone.Hint, goal switch
         {
-            TempleGoal.Atziri => "A ordem é estimativa: a queda das salas é sorteio.",
-            TempleGoal.Leveling => "A ordem é estimativa, pelo XP que cada sala dá.",
-            _ => $"A ordem é estimativa, com preços de {TemplePlanner.PricesFrom}.",
+            TempleGoal.Atziri => "The order is an estimate: which rooms fall is random.",
+            TempleGoal.Leveling => "The order is an estimate, from the XP each room gives.",
+            _ => $"The order is an estimate, with prices from {TemplePlanner.PricesFrom}.",
         });
         return new TempleGuideView(lines, arrows, v.MedallionsPanel.W > 0 ? v.MedallionsPanel.X : float.MaxValue, showPanel);
     }
 
-    private static string CardName(TempleCard c) => c.Room == TempleRoom.Unknown ? "Carta" : TempleNames.Card(c.Room);
+    private static string CardName(TempleCard c) => c.Room == TempleRoom.Unknown ? "Card" : TempleNames.Card(c.Room);
 
-    private static string Medal(TempleMedal m) => m == TempleMedal.Unknown ? "Medalhão" : m + "'s";
+    private static string Medal(TempleMedal m) => m == TempleMedal.Unknown ? "Medallion" : m + "'s";
     private static string MedalOf(TempleMedallion m) => m.Kind == TempleMedal.Uromoti && m.Room != TempleRoom.None ? $"Uromoti's, {TempleNames.Card(m.Room)}" : Medal(m.Kind);
 
     private static string LeftText(TempleSkip why, TempleGoal goal) => why switch
     {
-        TempleSkip.Unknown => "não reconheci esta carta",
-        TempleSkip.OtherRule => "o guia ainda não cobre esta carta",
-        _ when goal == TempleGoal.Atziri => "não ajuda a chegar na Atziri",
-        TempleSkip.Path when goal == TempleGoal.Leveling => "não encaixa no templo agora",
-        TempleSkip.Path => "não abre casa melhor agora",
-        _ => "não melhora o templo agora",
+        TempleSkip.Unknown => "card not recognised",
+        TempleSkip.OtherRule => "the guide does not cover this card yet",
+        _ when goal == TempleGoal.Atziri => "does not help reach Atziri",
+        TempleSkip.Path when goal == TempleGoal.Leveling => "does not fit the temple now",
+        TempleSkip.Path => "opens no better cell now",
+        _ => "does not improve the temple now",
     };
 
     private static string UseText(TempleUse u, TempleMedal kind) => u.Hold switch
     {
-        TempleHold.Unknown => "não reconheci, veja no jogo qual é",
-        TempleHold.NotWorth => "guarde, não melhora o templo agora",
-        TempleHold.ConsoleOnly => "guarde para o console do Architect",
-        TempleHold.NothingLeft => "guarde para uma mão ruim",
-        TempleHold.TempleOpen => "só no console de fora, antes da próxima run",
+        TempleHold.Unknown => "not recognised, check it in the game",
+        TempleHold.NotWorth => "keep it, no gain for the temple now",
+        TempleHold.ConsoleOnly => "keep it for the Architect's console",
+        TempleHold.NothingLeft => "keep it for a bad hand",
+        TempleHold.TempleOpen => "only at the outside console, before the next run",
         _ => kind switch
         {
-            TempleMedal.Quipolatl => $"{TempleNames.Placed(u.Room, u.Tier - 1)} sobe para {TempleNames.Tier(u.Tier)}",
-            TempleMedal.Juatalotli => $"{TempleNames.Placed(u.Room, u.Tier)} não cai no próximo fechamento",
-            TempleMedal.Puhuarte => u.Swap == 1 ? "Por último: troca a carta que sobrou" : $"Por último: troca as {u.Swap} cartas que sobraram",
-            TempleMedal.Estazunti => "Antes de escolher: uma Restricted Room a mais neste console",
-            TempleMedal.Hayoxi => "se quiser, troca uma carta sem uso por outra",
-            TempleMedal.Zantipi => "se quiser, antes de abrir: +1 modificador de Waystone por 10 templos",
+            TempleMedal.Quipolatl => $"{TempleNames.Placed(u.Room, u.Tier - 1)} goes up to {TempleNames.Tier(u.Tier)}",
+            TempleMedal.Juatalotli => $"{TempleNames.Placed(u.Room, u.Tier)} does not fall at the next closing",
+            TempleMedal.Puhuarte => u.Swap == 1 ? "Last: swaps the leftover card" : $"Last: swaps the {u.Swap} leftover cards",
+            TempleMedal.Estazunti => "Before you choose: one more Restricted Room at this console",
+            TempleMedal.Hayoxi => "optional: swaps an unused card for another",
+            TempleMedal.Zantipi => "optional, before opening: +1 Waystone modifier for 10 temples",
             _ => "",
         },
     };
@@ -128,44 +128,44 @@ internal static class TempleGuide
     {
         switch (s.Role)
         {
-            case TempleRole.Line: return "Caminho desta run";
-            case TempleRole.Next: return "Já adianta a próxima run";
-            case TempleRole.Bait: return "Isca: cai no lugar da linha";
-            case TempleRole.Key: return "A chave, na casa com o caminho mais curto";
-            case TempleRole.NearLine: return "Cofre perto da linha: saqueia na run da Atziri";
-            case TempleRole.Corner: return "No canto: a próxima chave cai perto da linha";
+            case TempleRole.Line: return "Path of this run";
+            case TempleRole.Next: return "A head start on the next run";
+            case TempleRole.Bait: return "Bait: falls instead of the line";
+            case TempleRole.Key: return "The key, on the cell with the shortest path";
+            case TempleRole.NearLine: return "Vault near the line: loot it on the Atziri run";
+            case TempleRole.Corner: return "In the corner: the next key lands near the line";
         }
-        var parts = s.Rises.Select(r => r.Turned ? $"Garrison vira {TempleNames.Family(r.Room)}"
+        var parts = s.Rises.Select(r => r.Turned ? $"Garrison becomes {TempleNames.Family(r.Room)}"
             // One source says the Alchemy Lab stops at II: until checked in game, its III is "should".
-            : $"{TempleNames.Family(r.Room)} {(r.Room == TempleRoom.AlchemyLab && r.Tier >= 3 ? "deve subir" : "sobe")} para {TempleNames.Tier(r.Tier)}").ToList();
-        if (s.Room == TempleRoom.Path) return parts.Count > 0 ? $"Leva a energia: {string.Join(", ", parts)}" : goal == TempleGoal.Leveling ? "Abre espaço para mais salas" : "Abre casa boa perto do corredor";
-        if (s.Enters > 1) parts.Insert(0, $"Já entra no {TempleNames.Tier(s.Enters)}");
-        else if (s.Tier > 1) parts.Insert(0, $"Chega ao {TempleNames.Tier(s.Tier)} com as outras cartas");
+            : $"{TempleNames.Family(r.Room)} {(r.Room == TempleRoom.AlchemyLab && r.Tier >= 3 ? "should go up" : "goes up")} to {TempleNames.Tier(r.Tier)}").ToList();
+        if (s.Room == TempleRoom.Path) return parts.Count > 0 ? $"Carries the power: {string.Join(", ", parts)}" : goal == TempleGoal.Leveling ? "Makes space for more rooms" : "Opens a good cell near the corridor";
+        if (s.Enters > 1) parts.Insert(0, $"Enters at {TempleNames.Tier(s.Enters)}");
+        else if (s.Tier > 1) parts.Insert(0, $"Reaches {TempleNames.Tier(s.Tier)} with the other cards");
         if (parts.Count > 0) return string.Join(". ", parts);
-        if (s.Room == TempleRoom.TreasureVault) return "Um baú a mais nesta run";
+        if (s.Room == TempleRoom.TreasureVault) return "One more chest on this run";
         if (goal == TempleGoal.Leveling)
             return s.Room switch
             {
-                TempleRoom.SynthfleshLab => "Todo monstro dá mais XP",
-                TempleRoom.Garrison => "Mais monstros no templo",
-                TempleRoom.Commander or TempleRoom.Armoury or TempleRoom.Generator => "Monstros mais fortes, que dão mais XP",
-                _ => "Mais uma sala com monstros",
+                TempleRoom.SynthfleshLab => "Every monster gives more XP",
+                TempleRoom.Garrison => "More monsters in the temple",
+                TempleRoom.Commander or TempleRoom.Armoury or TempleRoom.Generator => "Stronger monsters, which give more XP",
+                _ => "One more room with monsters",
             };
-        if (s.Room == TempleRoom.Generator) return "Leva energia aos Paths em volta";
-        return s.Links > 1 ? "Segura as salas vizinhas no fechamento" : "Isca: pode cair no lugar de uma sala boa";
+        if (s.Room == TempleRoom.Generator) return "Powers the Paths around it";
+        return s.Links > 1 ? "Holds the neighbouring rooms at the closing" : "Bait: can fall instead of a good room";
     }
 
     private static (string Go, string Mind) ThisRun(TempleRun r, bool marked)
     {
-        string Missing(string until) => r.Missing == 0 ? $"A linha já chega {until}." : r.Missing >= 99 ? $"Ainda não vejo caminho {until}." : $"{(r.Missing == 1 ? "Falta 1 carta" : $"Faltam {r.Missing} cartas")} para a linha chegar {until}.";
-        var door = r.Clear > 1 ? $" Limpe umas {r.Clear} salas para a porta abrir." : "";
+        string Missing(string until) => r.Missing == 0 ? $"The line already reaches {until}." : r.Missing >= 99 ? $"No path to {until} yet." : $"{(r.Missing == 1 ? "1 more card" : $"{r.Missing} more cards")} for the line to reach {until}.";
+        var door = r.Clear > 1 ? $" Clear about {r.Clear} rooms to open the door." : "";
         switch (r.Stage)
         {
-            case TempleStage.KeyConsole or TempleStage.Console when marked: return ("Ponha a carta na casa da seta.", "Depois clique na próxima carta.");
-            case TempleStage.KeyConsole: return ("Comece pela chave: a Royal Access Chamber.", "Entre as casas verdes, a melhor é a de caminho mais curto até a linha.");
-            case TempleStage.Console: return ("A chave já está no templo.", "Cofre vai perto da linha, e o resto vai no canto.");
-            case TempleStage.Architect: return (Missing("no Architect") + (r.Missing == 0 ? " Mate e ponha a chave pelo console dele." : ""), "Ele só libera a chave com o templo no nível 75 ou mais." + door);
-            default: return (Missing("na chave e na Atziri") + (r.Missing > 0 ? " Não rode para matar chefe ainda." : ""), "Passe na chave primeiro, não mate o Architect e pegue o Atziri's Medallion." + door);
+            case TempleStage.KeyConsole or TempleStage.Console when marked: return ("Put the card on the cell with the arrow.", "Then click the next card.");
+            case TempleStage.KeyConsole: return ("Start with the key: the Royal Access Chamber.", "Of the green cells, the best has the shortest path to the line.");
+            case TempleStage.Console: return ("The key is already in the temple.", "Vaults go near the line, the rest in the corner.");
+            case TempleStage.Architect: return (Missing("the Architect") + (r.Missing == 0 ? " Kill it and place the key from the console there." : ""), "The key only comes with the temple at level 75 or higher." + door);
+            default: return (Missing("the key and Atziri") + (r.Missing > 0 ? " Do not run for the boss yet." : ""), "Go through the key first, do not kill the Architect, and take Atziri's Medallion." + door);
         }
     }
 }

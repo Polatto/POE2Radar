@@ -1,217 +1,217 @@
 // Every plain setting of the panel: pages, search and key binding are all built from this list.
 // `path` is the JSON path in radar_settings.json. A row without `kind` is an on/off feature (its path is the
-// FeatureToggles id). A feature registered in FeatureToggles.cs but missing here still shows up, under "Novidades".
+// FeatureToggles id). A feature registered in FeatureToggles.cs but missing here still shows up, under "New".
 const num = (min, max, step = 1, unit) => ({ kind: 'num', min, max, step, unit });
 const EX = 'ex';
 
 export const PAGES = [
-  { id: 'inicio', title: 'Início', icon: 'home', lead: 'A área em que você está e o que está ligado.' },
+  { id: 'home', title: 'Home', icon: 'home', lead: 'The area you are in and what is turned on.' },
   {
-    id: 'mapa', title: 'Mapa', icon: 'map', group: 1, lead: 'O que o radar desenha por cima do mapa do jogo.', preview: true,
+    id: 'map', title: 'Map', icon: 'map', group: 1, lead: "What the radar draws over the game's map.", preview: true,
     sections: [
-      { title: 'O que aparece', rows: [
-        { path: 'showTerrain', name: 'Terreno', help: 'Pinta o chão por onde dá para andar, mesmo onde você ainda não passou.' },
-        { path: 'gameIcons', name: 'Ícones do jogo', help: 'Usa os desenhos do próprio Path of Exile 2. Desligado, valem as formas de Ícones e regras.' },
-        { path: 'gameIconScale', ...num(0.5, 2.5, 0.05, '×'), name: 'Tamanho dos ícones do jogo' },
-        { path: 'showIconLabels', name: 'Nomes ao lado dos ícones', help: 'O texto de cada regra, como Waypoint ou Strongbox.' },
-        { path: 'showPlayerBlip', name: 'Minha posição', help: 'O ponto no meio do mapa, onde está o seu personagem.' },
-        { path: 'showNavPaths', name: 'Rotas', help: 'A linha até os destinos escolhidos, no mapa e no chão.' },
-        { path: 'mapBossLandmarks', name: 'Arena do boss', help: 'Marca a arena assim que o mapa carrega.' },
-        { path: 'useCuratedLandmarks', name: 'Nomes fáceis nos pontos', help: 'Usa o nome da comunidade (boss, saída, recompensa) no lugar do código do jogo.' },
-        { path: 'styles.landmark.enabled', name: 'Pontos sem regra própria', help: 'Marca também os pontos do mapa que não têm ícone em Ícones e regras.' },
-        { path: 'hideJunk', name: 'Esconder enfeites', help: 'Tira do mapa os efeitos visuais que o jogo lista como objeto.' },
+      { title: 'What shows up', rows: [
+        { path: 'showTerrain', name: 'Terrain', help: 'Paints the ground you can walk on, even where you have not been yet.' },
+        { path: 'gameIcons', name: 'Game icons', help: "Uses Path of Exile 2's own art. When off, the shapes from Icons and rules are used." },
+        { path: 'gameIconScale', ...num(0.5, 2.5, 0.05, '×'), name: 'Game icon size' },
+        { path: 'showIconLabels', name: 'Names next to the icons', help: "Each rule's text, such as Waypoint or Strongbox." },
+        { path: 'showPlayerBlip', name: 'My position', help: 'The dot in the middle of the map, where your character is.' },
+        { path: 'showNavPaths', name: 'Routes', help: 'The line to the destinations you picked, on the map and on the ground.' },
+        { path: 'mapBossLandmarks', name: 'Boss arena', help: 'Marks the arena as soon as the map loads.' },
+        { path: 'useCuratedLandmarks', name: 'Plain names for landmarks', help: "Uses the community's name (boss, exit, reward) instead of the game's code." },
+        { path: 'styles.landmark.enabled', name: 'Landmarks without a rule', help: 'Also marks the landmarks that have no icon in Icons and rules.' },
+        { path: 'hideJunk', name: 'Hide clutter', help: 'Removes visual effects that the game lists as objects.' },
       ] },
-      { title: 'Cor do terreno', rows: [
-        { path: 'terrain.interiorColor', opacity: 'terrain.interiorOpacity', kind: 'tint', name: 'Chão' },
-        { path: 'terrain.edgeColor', opacity: 'terrain.edgeOpacity', kind: 'tint', name: 'Paredes', help: 'O contorno das salas e corredores.' },
+      { title: 'Terrain color', rows: [
+        { path: 'terrain.interiorColor', opacity: 'terrain.interiorOpacity', kind: 'tint', name: 'Ground' },
+        { path: 'terrain.edgeColor', opacity: 'terrain.edgeOpacity', kind: 'tint', name: 'Walls', help: 'The outline of rooms and corridors.' },
       ] },
-      { title: 'Quando e como desenha', rows: [
-        { path: 'alwaysShowOverlay', name: 'Mostrar com o jogo em segundo plano', help: 'Bom para ver o resultado enquanto mexe aqui.' },
-        { path: 'fpsCap', kind: 'select', cast: Number, name: 'Quadros por segundo', help: 'Menos quadros pesam menos no jogo.',
-          options: [[0, 'Igual ao monitor'], [30, '30'], [60, '60'], [90, '90'], [120, '120'], [144, '144'], [165, '165'], [240, '240']] },
-        { path: 'landmarkClusterGap', ...num(0, 64, 1, 'blocos'), name: 'Juntar pontos repetidos', help: 'Pontos iguais a essa distância viram um só. Maior deixa menos marcas no mapa.' },
+      { title: 'When and how it draws', rows: [
+        { path: 'alwaysShowOverlay', name: 'Show while the game is in the background', help: 'Handy to see the result while you change things here.' },
+        { path: 'fpsCap', kind: 'select', cast: Number, name: 'Frames per second', help: 'Fewer frames are lighter on the game.',
+          options: [[0, 'Same as the monitor'], [30, '30'], [60, '60'], [90, '90'], [120, '120'], [144, '144'], [165, '165'], [240, '240']] },
+        { path: 'landmarkClusterGap', ...num(0, 64, 1, 'tiles'), name: 'Merge repeated landmarks', help: 'Equal landmarks within this distance become one. Higher means fewer marks on the map.' },
       ] },
-      { title: 'Encaixe com o mapa do jogo', help: 'Só mexa se o desenho estiver torto em relação ao mapa.', rows: [
-        { path: 'scaleMul', ...num(0.1, 5, 0.01, '×'), name: 'Escala' },
-        { path: 'offX', ...num(-2000, 2000, 1, 'px'), name: 'Mover para o lado' },
-        { path: 'offY', ...num(-2000, 2000, 1, 'px'), name: 'Mover para cima ou para baixo' },
+      { title: "Alignment with the game's map", help: 'Only change this if the drawing is off from the map.', rows: [
+        { path: 'scaleMul', ...num(0.1, 5, 0.01, '×'), name: 'Scale' },
+        { path: 'offX', ...num(-2000, 2000, 1, 'px'), name: 'Move sideways' },
+        { path: 'offY', ...num(-2000, 2000, 1, 'px'), name: 'Move up or down' },
       ] },
     ],
   },
   {
-    id: 'monstros', title: 'Monstros', icon: 'monster', group: 1, lead: 'Quem é marcado no mapa e a barra de vida em cima de cada um.', preview: true,
+    id: 'monsters', title: 'Monsters', icon: 'monster', group: 1, lead: 'Who is marked on the map and the health bar above each one.', preview: true,
     sections: [
-      { title: 'No mapa', rows: [
-        { path: 'showMonsters', name: 'Marcar monstros', help: 'O ícone e a cor de cada um vêm de Ícones e regras.' },
-        { path: 'alwaysMarkRareUnique', name: 'Rares e bosses sempre marcados', help: 'Mesmo sem regra que mande desenhar. Uma regra de esconder ainda vence.' },
-        { path: 'rememberRareUnique', name: 'Lembrar rares e bosses', help: 'Deixa um contorno apagado no último lugar em que você viu um.' },
+      { title: 'On the map', rows: [
+        { path: 'showMonsters', name: 'Mark monsters', help: 'The icon and color of each one come from Icons and rules.' },
+        { path: 'alwaysMarkRareUnique', name: 'Always mark rares and bosses', help: 'Even when no rule draws them. A hide rule still wins.' },
+        { path: 'rememberRareUnique', name: 'Remember rares and bosses', help: 'Leaves a faded outline where you last saw one.' },
       ] },
-      { title: 'Barra de vida', custom: 'hpbars', rows: [
-        { path: 'hpBars.height', ...num(1, 30, 1, 'px'), name: 'Altura da barra' },
-        { path: 'hpBars.offsetY', ...num(-200, 200, 1, 'px'), name: 'Distância do monstro', help: 'Negativo sobe, positivo desce.' },
-        { path: 'hpBars.offsetX', ...num(-200, 200, 1, 'px'), name: 'Mover a barra para o lado' },
+      { title: 'Health bar', custom: 'hpbars', rows: [
+        { path: 'hpBars.height', ...num(1, 30, 1, 'px'), name: 'Bar height' },
+        { path: 'hpBars.offsetY', ...num(-200, 200, 1, 'px'), name: 'Distance from the monster', help: 'Negative goes up, positive goes down.' },
+        { path: 'hpBars.offsetX', ...num(-200, 200, 1, 'px'), name: 'Move the bar sideways' },
       ] },
     ],
   },
-  { id: 'regras', title: 'Ícones e regras', icon: 'rules', group: 1, lead: 'O ícone de cada coisa no mapa. Vale a primeira regra ligada que combinar, de cima para baixo.',
-    tabs: [['regras', 'Regras'], ['escondidos', 'Escondidos']], keywords: 'cor forma tamanho icone esconder strongbox shrine ritual breach essence bau npc' },
-  { id: 'pontos', title: 'Nomes dos pontos', icon: 'pin', group: 1, lead: 'O nome que aparece em cada ponto fixo do mapa: boss, saída, recompensa.', keywords: 'landmark importar exportar renomear' },
+  { id: 'rules', title: 'Icons and rules', icon: 'rules', group: 1, lead: 'The icon of each thing on the map. The first enabled rule that matches wins, from top to bottom.',
+    tabs: [['rules', 'Rules'], ['hidden', 'Hidden']], keywords: 'color shape size icon hide strongbox shrine ritual breach essence chest npc' },
+  { id: 'landmarks', title: 'Landmark names', icon: 'pin', group: 1, lead: 'The name shown on each fixed point of the map: boss, exit, reward.', keywords: 'landmark import export rename' },
   {
-    id: 'atlas', title: 'Atlas', icon: 'atlas', group: 2, lead: 'O que destacar e para onde traçar rota no Atlas.',
-    tabs: [['mapas', 'Mapas'], ['aparencia', 'Aparência'], ['cores', 'Grupos de cor'], ['hideouts', 'Hideouts']],
-    keywords: 'citadel torre boss destacar seta rota grupo de cor',
+    id: 'atlas', title: 'Atlas', icon: 'atlas', group: 2, lead: 'What to highlight and where to draw routes on the Atlas.',
+    tabs: [['maps', 'Maps'], ['appearance', 'Appearance'], ['colors', 'Color groups'], ['hideouts', 'Hideouts']],
+    keywords: 'citadel tower boss highlight arrow route color group',
     sections: [
-      { tab: 'aparencia', title: 'Rotas', rows: [
-        { path: 'atlasShowRoute', name: 'Desenhar rotas', help: 'A rota do F10 e as automáticas.' },
-        { path: 'atlasAutoRoute', name: 'Rota automática no Atlas', help: 'Traça sozinho até cada mapa marcado com rota.' },
-        { path: 'atlasNavNearestOnly', name: 'Só até o mais perto de cada', help: 'Uma rota para cada mapa marcado, até o que tem menos passos. Desligado, traça até todos.' },
-        { path: 'atlasRouteArrowSpacing', ...num(1.5, 18, 0.5, '×'), name: 'Espaço entre as setas da rota' },
+      { tab: 'appearance', title: 'Routes', rows: [
+        { path: 'atlasShowRoute', name: 'Draw routes', help: 'The F10 route and the automatic ones.' },
+        { path: 'atlasAutoRoute', name: 'Automatic routes', help: 'Draws a route to every map marked with Route.' },
+        { path: 'atlasNavNearestOnly', name: 'Only to the nearest of each', help: 'One route per marked map, to the one with the fewest steps. When off, it draws routes to all of them.' },
+        { path: 'atlasRouteArrowSpacing', ...num(1.5, 18, 0.5, '×'), name: 'Space between route arrows' },
       ] },
-      { tab: 'aparencia', title: 'O que fica à vista', rows: [
-        { path: 'atlasHideCompleted', name: 'Esconder mapas já feitos' },
-        { path: 'atlasHideAccessible', name: 'Esconder mapas que já posso abrir' },
-        { path: 'atlasShowBiomeBorder', name: 'Borda com a cor do bioma' },
-        { path: 'atlasShowContentIcons', name: 'Ícones de conteúdo', help: 'Breach, boss e outros, em cima dos mapas marcados e dos cobertos.' },
-        { path: 'atlasContentIconSize', ...num(12, 64, 1, 'px'), name: 'Tamanho dos ícones de conteúdo' },
+      { tab: 'appearance', title: 'What stays visible', rows: [
+        { path: 'atlasHideCompleted', name: 'Hide completed maps' },
+        { path: 'atlasHideAccessible', name: 'Hide maps I can already open' },
+        { path: 'atlasShowBiomeBorder', name: 'Biome color border' },
+        { path: 'atlasShowContentIcons', name: 'Content icons', help: 'Breach, boss and others, above marked maps and maps under the fog.' },
+        { path: 'atlasContentIconSize', ...num(12, 64, 1, 'px'), name: 'Content icon size' },
       ] },
-      { tab: 'aparencia', title: 'Mapas cobertos pela névoa', rows: [
-        { path: 'atlasShowFogLabels', name: 'Nomes na névoa do Atlas', help: 'Escreve o mapa e o conteúdo antes de a névoa sair.' },
-        { path: 'atlasFogLabelRadius', ...num(0, 100, 1, 'passos'), name: 'Até que distância', help: 'Contando dos mapas que você já pode abrir. Em 0, a névoa toda.' },
+      { tab: 'appearance', title: 'Maps under the fog', rows: [
+        { path: 'atlasShowFogLabels', name: 'Names in the Atlas fog', help: 'Writes the map and its content before the fog clears.' },
+        { path: 'atlasFogLabelRadius', ...num(0, 100, 1, 'steps'), name: 'How far', help: 'Counted from the maps you can already open. 0 means the whole fog.' },
       ] },
     ],
   },
   {
-    id: 'templo', title: 'Templo', icon: 'temple', group: 2, lead: 'Diz onde pôr cada carta quando você abre o Temple Console.', keywords: 'atziri temple console carta sala medalhao architect incursion',
+    id: 'temple', title: 'Temple', icon: 'temple', group: 2, lead: 'Tells you where to place each card when you open the Temple Console.', keywords: 'atziri temple console card room medallion architect incursion',
     sections: [
-      { title: 'Guia do templo', rows: [
-        { path: 'temple.enabled', name: 'Guia do templo', help: 'Uma seta mostra a próxima carta ou medalhão e a casa onde vai.' },
-        { path: 'temple.showPanel', name: 'Quadro com o porquê', help: 'Mostra todos os passos. Desligado, ficam só as setas.' },
-        { path: 'temple.goal', kind: 'select', name: 'Meta do templo', help: 'Currency Farm: salas que dão moeda. Atziri Farm: caminho até ela. Leveling: salas que dão XP, na campanha ou no endgame.',
+      { title: 'Temple guide', rows: [
+        { path: 'temple.enabled', name: 'Temple guide', help: 'An arrow shows the next card or Medallion and the cell it goes on.' },
+        { path: 'temple.showPanel', name: 'Panel with the reasons', help: 'Shows every step. When off, only the arrows stay.' },
+        { path: 'temple.goal', kind: 'select', name: 'Temple goal', help: 'Currency Farm: rooms that give currency. Atziri Farm: the path to her. Leveling: rooms that give XP, in the campaign or the endgame.',
           options: [['Currency', 'Currency Farm'], ['Atziri', 'Atziri Farm'], ['Leveling', 'Leveling']] },
-        { path: 'temple.fullTree', name: 'Árvore do templo completa', help: 'Ligue se você tem todos os Temple Points do Atlas: as salas vão até o IV.' },
+        { path: 'temple.fullTree', name: 'Full temple tree', help: 'Turn on if you have every Temple Point of the Atlas: rooms go up to IV.' },
       ] },
     ],
   },
   {
-    id: 'expedition', title: 'Expedition', icon: 'expedition', group: 2, lead: 'Planejador da Grand Expedition, monólitos, essences e ilhas.',
-    tabs: [['plano', 'Planejador'], ['monolitos', 'Monólitos e essences'], ['ilhas', 'Ilhas']], keywords: 'rumour rumor barco logbook runeshape',
+    id: 'expedition', title: 'Expedition', icon: 'expedition', group: 2, lead: 'Grand Expedition planner, monoliths, essences and islands.',
+    tabs: [['planner', 'Planner'], ['monoliths', 'Monoliths and essences'], ['islands', 'Islands']], keywords: 'rumour rumor boat logbook runeshape',
     sections: [
-      { tab: 'plano', title: 'Planejador', rows: [
-        { path: 'expeditionPlanner.enabled', name: 'Planejar a Grand Expedition', help: 'Diz onde pôr cada explosivo e em que ordem.' },
-        { path: 'expeditionPlanner.showPanel', name: 'Quadro com o plano no jogo' },
-        { path: 'expeditionPlanner.panelFullList', name: 'Quadro com a lista completa', help: 'Desligado, só os remnants que pedem uma decisão.' },
-        { path: 'expeditionPlanner.showOnGround', name: 'Guia no chão', help: 'Com o mapa fechado, mostra a rota e o próximo explosivo.' },
-        { path: 'expeditionPlanner.showChests', name: 'Baús por tipo', help: 'Cada tipo de recompensa com a sua cor.' },
-        { path: 'expeditionPlanner.freezeRoute', name: 'Travar a rota', help: 'Não muda o plano enquanto você coloca os explosivos.' },
-        { path: 'expeditionPlanner.hideAfterDetonation', name: 'Sumir depois da explosão' },
-        { path: 'expeditionPlanner.useTerrain', name: 'Respeitar o terreno', help: 'Só sugere lugar onde dá para andar.' },
-        { path: 'expeditionPlanner.autoMapMods', name: 'Ler os mods do mapa', help: 'Soma sozinho o alcance e o raio extras do mapa.' },
-        { path: 'expeditionPlanner.replan', kind: 'action', label: 'Refazer', name: 'Refazer o plano agora', help: 'Mantém os explosivos que você já colocou.' },
-        { path: 'expeditionPlanner.detailHold', kind: 'hold', name: 'Segurar para ver detalhes', help: 'Enquanto a tecla estiver apertada, mostra tudo de cada remnant.' },
+      { tab: 'planner', title: 'Planner', rows: [
+        { path: 'expeditionPlanner.enabled', name: 'Plan the Grand Expedition', help: 'Tells you where to place each explosive and in what order.' },
+        { path: 'expeditionPlanner.showPanel', name: 'Plan panel in the game' },
+        { path: 'expeditionPlanner.panelFullList', name: 'Panel with the full list', help: 'When off, only the remnants that need a decision.' },
+        { path: 'expeditionPlanner.showOnGround', name: 'Ground guide', help: 'With the map closed, shows the route and the next explosive.' },
+        { path: 'expeditionPlanner.showChests', name: 'Chests by type', help: 'Each kind of reward in its own color.' },
+        { path: 'expeditionPlanner.freezeRoute', name: 'Freeze the route', help: 'Keeps the plan while you place the explosives.' },
+        { path: 'expeditionPlanner.hideAfterDetonation', name: 'Hide after the detonation' },
+        { path: 'expeditionPlanner.useTerrain', name: 'Respect the terrain', help: 'Only suggests places you can walk to.' },
+        { path: 'expeditionPlanner.autoMapMods', name: 'Read the map mods', help: "Adds the map's extra range and radius on its own." },
+        { path: 'expeditionPlanner.replan', kind: 'action', label: 'Redo', name: 'Redo the plan now', help: 'Keeps the explosives you already placed.' },
+        { path: 'expeditionPlanner.detailHold', kind: 'hold', name: 'Hold for details', help: 'While the key is down, shows everything about each remnant.' },
       ] },
-      { tab: 'plano', title: 'Quanto vale cada baú', help: 'O plano busca a maior soma. Um baú de 10 vale por dez marcadores comuns.', rows: [
-        { path: 'expeditionPlanner.weights.currencyRare', ...num(0, 100, 0.5), swatch: '#ffd126', name: 'Currency rara' },
+      { tab: 'planner', title: 'What each chest is worth', help: 'The plan looks for the highest total. A chest of 10 is worth ten ordinary markers.', rows: [
+        { path: 'expeditionPlanner.weights.currencyRare', ...num(0, 100, 0.5), swatch: '#ffd126', name: 'Rare Currency' },
         { path: 'expeditionPlanner.weights.unique', ...num(0, 100, 0.5), swatch: '#ff801a', name: 'Unique' },
         { path: 'expeditionPlanner.weights.runes', ...num(0, 100, 0.5), swatch: '#bf80ff', name: 'Runes' },
-        { path: 'expeditionPlanner.weights.maps', ...num(0, 100, 0.5), swatch: '#8cf28c', name: 'Mapas' },
-        { path: 'expeditionPlanner.weights.currency', ...num(0, 100, 0.5), swatch: '#f2eba6', name: 'Currency comum' },
-        { path: 'expeditionPlanner.weights.generic', ...num(0, 100, 0.5), swatch: '#cccccc', name: 'Outros baús' },
+        { path: 'expeditionPlanner.weights.maps', ...num(0, 100, 0.5), swatch: '#8cf28c', name: 'Maps' },
+        { path: 'expeditionPlanner.weights.currency', ...num(0, 100, 0.5), swatch: '#f2eba6', name: 'Common Currency' },
+        { path: 'expeditionPlanner.weights.generic', ...num(0, 100, 0.5), swatch: '#cccccc', name: 'Other chests' },
         { path: 'expeditionPlanner.weights.relic', ...num(0, 100, 0.5), name: 'Relic' },
-        { path: 'expeditionPlanner.weights.marker', ...num(0, 100, 0.5), name: 'Marcador comum' },
+        { path: 'expeditionPlanner.weights.marker', ...num(0, 100, 0.5), name: 'Ordinary marker' },
       ] },
-      { tab: 'plano', title: 'Remnants e reroll', rows: [
-        { path: 'expeditionPlanner.highValueDiv', ...num(0, 1000, 0.1, 'div'), name: 'Remnant prioritário a partir de', help: 'Nunca sai do plano para dar lugar a um mais barato.' },
-        { path: 'expeditionPlanner.changeMinGainPct', ...num(0, 1000, 1, '%'), name: 'Avisar para trocar a recompensa', help: 'Quando outra oferta vale pelo menos isso a mais.' },
-        { path: 'expeditionPlanner.rerollCostMultiple', ...num(0, 100, 0.5, '×'), name: 'Sugerir reroll abaixo de', help: 'Quantas vezes o preço do Liquid Verisium a melhor recompensa precisa valer.' },
-        { path: 'expeditionPlanner.rerollMaxPerMap', ...num(0, 99), name: 'Rerolls por mapa' },
-        { path: 'expeditionPlanner.rerollMinHoles', ...num(0, 12), name: 'Reroll só com tantos buracos' },
+      { tab: 'planner', title: 'Remnants and rerolls', rows: [
+        { path: 'expeditionPlanner.highValueDiv', ...num(0, 1000, 0.1, 'div'), name: 'Priority remnant from', help: 'Never leaves the plan to make room for a cheaper one.' },
+        { path: 'expeditionPlanner.changeMinGainPct', ...num(0, 1000, 1, '%'), name: 'Suggest another reward', help: 'When another offer is worth at least this much more.' },
+        { path: 'expeditionPlanner.rerollCostMultiple', ...num(0, 100, 0.5, '×'), name: 'Suggest a reroll below', help: 'How many times the price of Liquid Verisium the best reward must be worth.' },
+        { path: 'expeditionPlanner.rerollMaxPerMap', ...num(0, 99), name: 'Rerolls per map' },
+        { path: 'expeditionPlanner.rerollMinHoles', ...num(0, 12), name: 'Reroll only with this many holes' },
       ] },
-      { tab: 'plano', title: 'Ajuste fino do cálculo', fold: true, help: 'Os valores de fábrica foram medidos no jogo. Mude um por vez.', rows: [
-        { path: 'expeditionPlanner.baseRange', ...num(20, 1000), name: 'Alcance entre explosivos' },
-        { path: 'expeditionPlanner.baseRadius', ...num(5, 300), name: 'Raio da explosão' },
-        { path: 'expeditionPlanner.extraRangePct', ...num(-90, 500, 1, '%'), name: 'Alcance extra', help: 'O que vem do logbook ou do Atlas, fora do mapa.' },
-        { path: 'expeditionPlanner.extraRadiusPct', ...num(-90, 500, 1, '%'), name: 'Raio extra' },
-        { path: 'expeditionPlanner.defaultExplosives', ...num(0, 100), name: 'Explosivos quando não dá para ler' },
-        { path: 'expeditionPlanner.nextCircles', ...num(0, 5), name: 'Próximas explosões desenhadas' },
-        { path: 'expeditionPlanner.detailMaxDist', ...num(0, 1000), name: 'Distância para abrir os detalhes' },
-        { path: 'expeditionPlanner.remnantWeightPerDiv', ...num(0, 1000, 0.5), name: 'Peso de 1 divine em remnant' },
-        { path: 'expeditionPlanner.replanChestMinWeight', ...num(0, 100, 0.5), name: 'Baú novo que muda o plano', help: 'Peso mínimo para refazer a rota travada.' },
-        { path: 'expeditionPlanner.tierWeight', ...num(0, 5, 0.01), name: 'Peso do tier da rune' },
-        { path: 'expeditionPlanner.overlapPenalty', ...num(0, 20, 0.1), name: 'Desconto por explosões sobrepostas' },
-        { path: 'expeditionPlanner.matchTolerance', ...num(5, 200), name: 'Folga para seguir o plano' },
-        { path: 'expeditionPlanner.rerollKeepTier', ...num(1, 6), name: 'Tier de rune que evita o reroll', help: '4 é S, 5 é SS.' },
-        { path: 'expeditionPlanner.rerollAggressiveCostMultiple', ...num(0, 100, 0.5, '×'), name: 'Reroll em mapa de muitos buracos' },
-        { path: 'expeditionPlanner.rerollMaxPerMapAggressive', ...num(0, 99), name: 'Rerolls nesse tipo de mapa' },
-        { path: 'expeditionPlanner.fallbackVerisiumEx', ...num(0, 10000, 1, EX), name: 'Liquid Verisium sem preço' },
-        { path: 'expeditionPlanner.fallbackExPerDiv', ...num(1, 100000, 1, EX), name: 'Divine sem preço' },
+      { tab: 'planner', title: 'Fine tuning', fold: true, help: 'The default values were measured in the game. Change one at a time.', rows: [
+        { path: 'expeditionPlanner.baseRange', ...num(20, 1000), name: 'Range between explosives' },
+        { path: 'expeditionPlanner.baseRadius', ...num(5, 300), name: 'Blast radius' },
+        { path: 'expeditionPlanner.extraRangePct', ...num(-90, 500, 1, '%'), name: 'Extra range', help: 'What comes from the logbook or the Atlas, not from the map.' },
+        { path: 'expeditionPlanner.extraRadiusPct', ...num(-90, 500, 1, '%'), name: 'Extra radius' },
+        { path: 'expeditionPlanner.defaultExplosives', ...num(0, 100), name: 'Explosives when they cannot be read' },
+        { path: 'expeditionPlanner.nextCircles', ...num(0, 5), name: 'Next blasts drawn' },
+        { path: 'expeditionPlanner.detailMaxDist', ...num(0, 1000), name: 'Distance to open the details' },
+        { path: 'expeditionPlanner.remnantWeightPerDiv', ...num(0, 1000, 0.5), name: 'Weight of 1 divine in a remnant' },
+        { path: 'expeditionPlanner.replanChestMinWeight', ...num(0, 100, 0.5), name: 'New chest that changes the plan', help: 'Minimum weight to redo the frozen route.' },
+        { path: 'expeditionPlanner.tierWeight', ...num(0, 5, 0.01), name: 'Rune tier weight' },
+        { path: 'expeditionPlanner.overlapPenalty', ...num(0, 20, 0.1), name: 'Discount for overlapping blasts' },
+        { path: 'expeditionPlanner.matchTolerance', ...num(5, 200), name: 'Tolerance for following the plan' },
+        { path: 'expeditionPlanner.rerollKeepTier', ...num(1, 6), name: 'Rune tier that prevents a reroll', help: '4 is S, 5 is SS.' },
+        { path: 'expeditionPlanner.rerollAggressiveCostMultiple', ...num(0, 100, 0.5, '×'), name: 'Reroll on maps with many holes' },
+        { path: 'expeditionPlanner.rerollMaxPerMapAggressive', ...num(0, 99), name: 'Rerolls on that kind of map' },
+        { path: 'expeditionPlanner.fallbackVerisiumEx', ...num(0, 10000, 1, EX), name: 'Liquid Verisium without a price' },
+        { path: 'expeditionPlanner.fallbackExPerDiv', ...num(1, 100000, 1, EX), name: 'Divine without a price' },
       ] },
-      { tab: 'monolitos', title: 'Monólitos', rows: [
-        { path: 'monoliths.enabled', name: 'Recompensa dos monólitos', help: 'Mostra o que cada um dá e quanto vale, antes de abrir.' },
-        { path: 'monoliths.showMapLabel', name: 'Valor no mapa' },
-        { path: 'monoliths.showPanel', name: 'Quadro com a lista no jogo' },
-        { path: 'monoliths.panelCollapsed', name: 'Quadro recolhido', help: 'O mesmo que clicar no título dele no jogo.' },
-        { path: 'monoliths.hideCollected', name: 'Esconder os já coletados' },
-        { path: 'monoliths.tradeGemPrices', name: 'Preço de gem nível 20 pelo trade', help: 'Consulta o site oficial, no máximo uma busca a cada 15 segundos.' },
-        { path: 'monoliths.minValueEx', ...num(0, 100000, 1, EX), name: 'Esconder abaixo de', help: 'Vale para o ícone, o quadro e a rota. Em 0, mostra todos.' },
-        { path: 'monoliths.highlightMinEx', ...num(0, 100000, 1, EX), name: 'Destacar a partir de' },
-        { path: 'monoliths.minRewardEx', ...num(0, 100000, 0.5, EX), name: 'Recompensa mínima na lista' },
+      { tab: 'monoliths', title: 'Monoliths', rows: [
+        { path: 'monoliths.enabled', name: 'Monolith rewards', help: 'Shows what each one gives and what it is worth before you open it.' },
+        { path: 'monoliths.showMapLabel', name: 'Value on the map' },
+        { path: 'monoliths.showPanel', name: 'List panel in the game' },
+        { path: 'monoliths.panelCollapsed', name: 'Panel collapsed', help: 'Same as clicking its title in the game.' },
+        { path: 'monoliths.hideCollected', name: 'Hide collected ones' },
+        { path: 'monoliths.tradeGemPrices', name: 'Level 20 gem prices from trade', help: 'Asks the official site, at most one search every 15 seconds.' },
+        { path: 'monoliths.minValueEx', ...num(0, 100000, 1, EX), name: 'Hide below', help: 'Applies to the icon, the panel and the route. 0 shows them all.' },
+        { path: 'monoliths.highlightMinEx', ...num(0, 100000, 1, EX), name: 'Highlight from' },
+        { path: 'monoliths.minRewardEx', ...num(0, 100000, 0.5, EX), name: 'Smallest reward listed' },
       ] },
-      { tab: 'monolitos', title: 'Essences', rows: [
-        { path: 'essences.enabled', name: 'Cristais de essence no mapa', help: 'Com a lista do que tem dentro e o valor.' },
-        { path: 'essences.highlightRare', name: 'Circular o rare preso' },
+      { tab: 'monoliths', title: 'Essences', rows: [
+        { path: 'essences.enabled', name: 'Essence crystals on the map', help: 'With the list of what is inside and its value.' },
+        { path: 'essences.highlightRare', name: 'Circle the imprisoned rare' },
       ] },
-      { tab: 'ilhas', title: 'Ilhas no Atlas', rows: [
-        { path: 'atlasShowRumours', name: 'Rumour das ilhas', help: 'Escreve o rumour de cada ilha antes de ela ser revelada.' },
-        { path: 'atlasShowBoatLinks', name: 'Ilhas de cada barco', help: 'Linha do barco até as ilhas que ele revela.' },
+      { tab: 'islands', title: 'Islands on the Atlas', rows: [
+        { path: 'atlasShowRumours', name: 'Island rumours', help: 'Writes the rumour of each island before it is revealed.' },
+        { path: 'atlasShowBoatLinks', name: 'Islands of each boat', help: 'A line from the boat to the islands it reveals.' },
       ] },
     ],
   },
   {
-    id: 'precos', title: 'Preços', icon: 'price', group: 2, lead: 'Quanto vale cada coisa, pelo poe.ninja.',
+    id: 'prices', title: 'Prices', icon: 'price', group: 2, lead: 'What each thing is worth, from poe.ninja.',
     sections: [
-      { title: 'Geral', custom: 'prices', rows: [
-        { path: 'hoverPrice.priceUnit', kind: 'select', name: 'Moeda dos preços', help: 'Vale para todo preço que o radar mostra. Com duas moedas, vira divine a partir de 1 divine. No jogo, F11 troca.',
-          options: [['Auto', 'Exalted e Divine'], ['AutoChaos', 'Chaos e Divine'], ['Exalted', 'Só Exalted'], ['Chaos', 'Só Chaos'], ['Divine', 'Só Divine']] },
-        { path: 'groundItems.league', kind: 'text', name: 'Liga', help: 'Em branco, usa a liga do seu personagem.' },
-        { path: 'groundItems.minQuantity', ...num(0, 1000, 1, 'anúncios'), name: 'Desconfiar com menos de', help: 'Preço com poucos anúncios ganha um “?”. Em 0, nunca avisa.' },
+      { title: 'General', custom: 'prices', rows: [
+        { path: 'hoverPrice.priceUnit', kind: 'select', name: 'Price currency', help: 'Applies to every price the radar shows. With two currencies, it turns to divine from 1 divine up. F11 changes it in the game.',
+          options: [['Auto', 'Exalted and Divine'], ['AutoChaos', 'Chaos and Divine'], ['Exalted', 'Exalted only'], ['Chaos', 'Chaos only'], ['Divine', 'Divine only']] },
+        { path: 'groundItems.league', kind: 'text', name: 'League', help: "Blank uses your character's league." },
+        { path: 'groundItems.minQuantity', ...num(0, 1000, 1, 'listings'), name: 'Mark as unsure below', help: 'A price with few listings gets a “?”. 0 never warns.' },
       ] },
-      { title: 'Itens no chão', rows: [
-        { path: 'groundItems.enabled', name: 'Preço nos itens do chão', help: 'Desligado, some também o preço do Ritual e do Runeforge.' },
-        { path: 'groundItems.anchorValuesToTags', name: 'Preço colado na etiqueta do jogo' },
-        { path: 'groundItems.uniqueMinEx', ...num(0, 100000, 0.1, EX), name: 'Unique a partir de' },
-        { path: 'groundItems.currencyMinEx', ...num(0, 100000, 0.1, EX), name: 'Currency a partir de' },
-        { path: 'groundItems.otherMinEx', ...num(0, 100000, 0.1, EX), name: 'O resto a partir de', help: 'Runes, essences, fragments e outros.' },
-        { path: 'groundItems.highlightMinEx', ...num(0, 100000, 1, EX), name: 'Destacar a partir de' },
-        { path: 'groundItems.categories', kind: 'chips', name: 'Tipos com preço no chão',
+      { title: 'Items on the ground', rows: [
+        { path: 'groundItems.enabled', name: 'Prices on ground items', help: 'Turning it off also hides the Ritual and Runeforge prices.' },
+        { path: 'groundItems.anchorValuesToTags', name: "Price attached to the game's label" },
+        { path: 'groundItems.uniqueMinEx', ...num(0, 100000, 0.1, EX), name: 'Unique from' },
+        { path: 'groundItems.currencyMinEx', ...num(0, 100000, 0.1, EX), name: 'Currency from' },
+        { path: 'groundItems.otherMinEx', ...num(0, 100000, 0.1, EX), name: 'Everything else from', help: 'Runes, essences, fragments and others.' },
+        { path: 'groundItems.highlightMinEx', ...num(0, 100000, 1, EX), name: 'Highlight from' },
+        { path: 'groundItems.categories', kind: 'chips', name: 'Types priced on the ground',
           options: [['Uniques', 'Uniques'], ['Currency', 'Currency'], ['Runes', 'Runes'], ['SoulCores', 'Soul Cores'], ['UncutGems', 'Uncut Gems'], ['Essences', 'Essences'], ['Fragments', 'Fragments'],
             ['Tablets', 'Tablets'], ['Delirium', 'Delirium'], ['Idols', 'Idols'], ['Abyss', 'Abyss'], ['Ritual', 'Ritual'], ['Breach', 'Breach'], ['Expedition', 'Expedition']] },
       ] },
-      { title: 'Com o mouse no item', rows: [
-        { path: 'hoverPrice.enabled', name: 'Preço ao passar o mouse', help: 'No inventário, no stash, no vendor e nas recompensas.' },
-        { path: 'hoverPrice.highlightMinEx', ...num(0, 100000, 1, EX), name: 'Destacar o preço do mouse a partir de' },
-        { path: 'hoverPrice.suppressOnRitualTiles', name: 'Sem repetir no Ritual', help: 'Esconde o do mouse quando o item já mostra o próprio preço.' },
+      { title: 'With the mouse on an item', rows: [
+        { path: 'hoverPrice.enabled', name: 'Price on hover', help: 'In the inventory, the stash, vendors and rewards.' },
+        { path: 'hoverPrice.highlightMinEx', ...num(0, 100000, 1, EX), name: 'Highlight the hover price from' },
+        { path: 'hoverPrice.suppressOnRitualTiles', name: 'No repeat in the Ritual window', help: 'Hides the hover price when the item already shows its own.' },
       ] },
-      { title: 'Telas de recompensa', rows: [
-        { path: 'groundItems.showRitual', name: 'Preço no Ritual' },
-        { path: 'groundItems.ritualGuide', name: 'Guia do Ritual', help: 'Sugere, com uma seta, o próximo clique: pegar, adiar, rerolar ou mandar o tributo pro rei.' },
-        { path: 'groundItems.showRuneforge', name: 'Preço no Runeforge' },
+      { title: 'Reward screens', rows: [
+        { path: 'groundItems.showRitual', name: 'Ritual prices' },
+        { path: 'groundItems.ritualGuide', name: 'Ritual guide', help: 'Suggests the next click with an arrow: take, defer, reroll or give the tribute to the king.' },
+        { path: 'groundItems.showRuneforge', name: 'Runeforge prices' },
       ] },
       { title: 'Currency Exchange', rows: [
-        { path: 'currencyExchange.enabled', name: 'Quadro com as melhores taxas', help: 'Aparece quando você abre o Currency Exchange.' },
-        { path: 'currencyExchange.collapsed', name: 'Quadro de taxas recolhido' },
-        { path: 'currencyExchange.maxRows', ...num(1, 64), name: 'Linhas de cada lado' },
+        { path: 'currencyExchange.enabled', name: 'Panel with the best rates', help: 'Shows up when you open the Currency Exchange.' },
+        { path: 'currencyExchange.collapsed', name: 'Rates panel collapsed' },
+        { path: 'currencyExchange.maxRows', ...num(1, 64), name: 'Rows on each side' },
       ] },
     ],
   },
-  { id: 'teclas', title: 'Teclas', icon: 'keys', group: 3, lead: 'Uma tecla para ligar e desligar cada função dentro do jogo.', keywords: 'atalho hotkey' },
-  { id: 'diagnostico', title: 'Diagnóstico', icon: 'diag', group: 3, lead: 'Registre um problema e mande para o Marcos.', keywords: 'log bug erro zip snapshot versao' },
+  { id: 'hotkeys', title: 'Hotkeys', icon: 'keys', group: 3, lead: 'A key to turn each feature on and off in the game.', keywords: 'shortcut hotkey key bind' },
+  { id: 'diagnostics', title: 'Diagnostics', icon: 'diag', group: 3, lead: 'Record a problem and send it to the developers.', keywords: 'log bug error zip snapshot version' },
 ];
 
 /** Shown in the sidebar on every page. */
-export const MASTER = { path: 'overlayEnabled', name: 'Overlay no jogo', help: 'Desligado, nada é desenhado por cima do jogo.' };
+export const MASTER = { path: 'overlayEnabled', name: 'Overlay in the game', help: 'When off, nothing is drawn over the game.' };
 /** Bars have their own table on the Monstros page. */
 export const HP_BARS = [['Normal', 'normal'], ['Magic', 'magic'], ['Rare', 'rare'], ['Unique', 'unique']]
-  .map(([r, css]) => ({ rarity: r, css, path: `hpBar${r}`, name: `Barra de vida: ${r}`, width: `hpBars.width${r}`, border: `hpBars.border${r}`, color: `hpBars.borderColor${r}` }));
+  .map(([r, css]) => ({ rarity: r, css, path: `hpBar${r}`, name: `Health bar: ${r}`, width: `hpBars.width${r}`, border: `hpBars.border${r}`, color: `hpBars.borderColor${r}` }));
 /** On the home page. */
 export const QUICK = ['showTerrain', 'showMonsters', 'showNavPaths', 'mapBossLandmarks', 'groundItems.enabled', 'hoverPrice.enabled',
   'expeditionPlanner.enabled', 'monoliths.enabled', 'atlasAutoRoute', 'atlasShowFogLabels'];
@@ -219,10 +219,10 @@ export const QUICK = ['showTerrain', 'showMonsters', 'showNavPaths', 'mapBossLan
 /** Flat index: every row with the page and tab it lives on. */
 export const ROWS = [
   ...PAGES.flatMap(p => (p.sections || []).flatMap(s => s.rows.map(r => ({ ...r, page: p.id, tab: s.tab, section: s.title })))),
-  ...HP_BARS.map(b => ({ path: b.path, name: b.name, page: 'monstros', section: 'Barra de vida' })),
-  { path: 'atlasShowPlayerHideouts', name: 'Marcar hideouts de jogadores', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
-  { ...MASTER, page: 'inicio' },
+  ...HP_BARS.map(b => ({ path: b.path, name: b.name, page: 'monsters', section: 'Health bar' })),
+  { path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
+  { ...MASTER, page: 'home' },
 ];
 export const rowOf = path => ROWS.find(r => r.path === path);
 /** Page that receives a feature the panel doesn't know yet, by its FeatureToggles group. */
-export const GROUP_PAGE = { Overlay: 'mapa', Radar: 'mapa', Map: 'mapa', Monsters: 'monstros', Prices: 'precos', Expeditions: 'expedition', Atlas: 'atlas', Hideouts: 'atlas', Temple: 'templo' };
+export const GROUP_PAGE = { Overlay: 'map', Radar: 'map', Map: 'map', Monsters: 'monsters', Prices: 'prices', Expeditions: 'expedition', Atlas: 'atlas', Hideouts: 'atlas', Temple: 'temple' };

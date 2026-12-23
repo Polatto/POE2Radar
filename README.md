@@ -63,17 +63,17 @@ Fixes and additions so far:
   as soon as its rule is turned off (e.g. disable the Breach rule → no more path to the Breach).
 - **Atlas "Nearest only"** — Atlas tab toggle that auto-routes only to the nearest map (fewest hops) of each
   tracked rule, one route per rule, instead of to every match. The routed targets' rings and off-screen arrows are drawn
-  larger with a white halo (arrow labelled "Rota: …"); the other Nav targets are dimmed.
+  larger with a white halo (arrow labelled "Route: …"); the other Nav targets are dimmed.
 - **Temple guide** — with the Temple Console open, points at the next card or Medallion and the cell it goes on, and lists every
-  step with the reason (dashboard *Templo* page). Three goals: most currency, reaching Atziri, or most experience. The board, cards and medallions are read from memory; the order is an estimate (nobody published what each
+  step with the reason (dashboard *Temple* page). Three goals: most currency, reaching Atziri, or most experience. The board, cards and medallions are read from memory; the order is an estimate (nobody published what each
   room drops). Placing Restricted Rooms at the Architect's console gets advice only, not a cell.
 - **Ritual guide** — with the Ritual Favours window open, suggests the next click: take, defer, reroll or give the tribute to
   the king. It uses the exact cost of each offer, the tribute and the rerolls left, all read from memory, and shows nothing when one
-  of them can't be read (dashboard *Preços* page, *Guia do Ritual*).
+  of them can't be read (dashboard *Prices* page, *Ritual guide*).
 - **Atlas sub-tabs** — the dashboard Atlas tab is split into *Maps*, *Expeditions* and *Player
   Hideouts* (the chosen sub-tab is remembered). The hideout table no longer jumps back to the top on
   its 3-second refresh (it only re-renders when the data changes and keeps scroll and focus).
-- **Price unit** — *Moeda dos preços* (Exalted and Divine, Chaos and Divine, or only one of the three) in the dashboard *Preços* page,
+- **Price unit** — *Price currency* (Exalted and Divine, Chaos and Divine, or only one of the three) in the dashboard *Prices* page,
   applied to every price chip (hover, loot tags, ground labels, ritual, runeforge). The pairs show
   div from 1 div up. **F11** in-game cycles the unit with a short on-screen notice
   (`hoverPrice.unitHotkey` in the config, 0 = off).
@@ -116,7 +116,7 @@ Fixes and additions so far:
   encounter) re-acquire their target automatically in each new zone.
 - **The game's own map icons** — whatever Path of Exile 2 marks on its map is drawn with the same art (848 icons), plus
   skulls for rares and bosses. Each display rule can keep it, pick another game icon or use a drawn shape. Turn it off or resize
-  it under *Mapa*.
+  it under *Map*.
 - **Customizable icons & display rules** — per-rule icon shape/color/size/opacity, editable live in
   the dashboard; drop your own `*.svg` into the `icons/` folder next to the exe to add or override
   any icon.
@@ -154,7 +154,7 @@ src\POE2Radar.Overlay\bin\Debug\net10.0-windows\POE2Radar.Overlay.exe
 
 Reading another process generally requires running the overlay **as Administrator**.
 
-To **exit**: right-click the **POE2Radar system-tray icon → Fechar o POE2Radar**, or press **F9**.
+To **exit**: right-click the **POE2Radar system-tray icon → Exit POE2Radar**, or press **F9**.
 
 Hotkeys: **F9** quits; **F12** opens the control panel; **F6** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
