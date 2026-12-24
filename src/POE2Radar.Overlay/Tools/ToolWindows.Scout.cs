@@ -26,7 +26,7 @@ public sealed partial class ToolWindows
     private readonly Popup _box = new("monitor-quadro", 240);
     private JsonObject? _boxSummary; private readonly List<JsonObject> _boxFinds = [];
     private (double X, double Y)? _boxPlace;
-    private int _boxWidth = 220; private bool _boxContent, _boxClickable, _boxMoving, _boxDragging, _boxNear, _boxTicking, _boxPass = true;
+    private int _boxWidth = 220; private bool _boxContent, _boxScanning, _boxClickable, _boxMoving, _boxDragging, _boxNear, _boxTicking, _boxPass = true;
     private double _boxAlpha = Full; private DateTime _boxFarSince, _boxMovingUntil; private Size _boxGrab; private Rectangle _boxGame, _boxRect;
 
     // The bench runs on a desktop of its own, which has no window in front and no cursor.
@@ -40,7 +40,7 @@ public sealed partial class ToolWindows
     public void PlaceScout((double X, double Y)? place) => Post(() => { _boxPlace = place; PlaceBox(); });
 
     /// <summary>New state: <paramref name="content"/> = there is something to show (the list isn't empty nor paused).</summary>
-    public void ScoutChanged(JsonObject summary, bool content) => Post(() => { _boxSummary = summary; _boxContent = content; ToBox("monitor:resumo", summary); Watch(); });
+    public void ScoutChanged(JsonObject summary, bool content) => Post(() => { _boxSummary = summary; _boxContent = _boxScanning = content; ToBox("monitor:resumo", summary); Watch(); });
 
     public void ScoutFound(JsonObject found) => Post(() =>
     {
@@ -77,7 +77,9 @@ public sealed partial class ToolWindows
             case "ouvindo" when data?.ToString() == "monitor:perto": BoxListening(); return true;
             case "monitor:tamanho":
                 _boxWidth = (int)Math.Clamp(MarketScout.Num(data?["largura"]), 40, 520); _box.Height = (int)Math.Clamp(MarketScout.Num(data?["altura"]), 32, 900); PlaceBox(); return true;
-            case "monitor:mouse": _boxClickable = data?.ToString() == "true"; Pass(); return true;
+            case "monitor:mouse":
+                // With nothing being scanned, the box is there only while it has an alert to show (the test one).
+                _boxClickable = data?.ToString() == "true"; _boxContent = _boxScanning || _boxClickable; Pass(); Watch(); return true;
             case "monitor:arrastar":
                 _boxDragging = _boxMoving && data?.ToString() == "true"; if (_boxDragging && _cursor() is { } c) _boxGrab = new Size(c.X - _boxRect.X, c.Y - _boxRect.Y); return true;
             case "monitor:abrir-app": ScoutBox?.OpenPanel(); return true;
