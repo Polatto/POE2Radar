@@ -8,13 +8,13 @@ using POE2Radar.Overlay.Native;
 namespace POE2Radar.Overlay.Tools;
 
 /// <summary>
-/// The windows the price check and the regex menu open over the game: small WebView2 pop-ups (Web/Tools) on their OWN STA thread, so they never
+/// The windows the price check, the regex menu and the market scout (ToolWindows.Scout.cs) open over the game: small WebView2 pop-ups (Web/Tools) on their OWN STA thread, so they never
 /// stall the radar. They don't take the keyboard from the game, except while the player types in a number field. Behind them a dark sheet takes the
 /// click that closes them, so that click doesn't move the character. <b>Nothing is ever sent to the game.</b>
 /// <para>Created on first use and then kept hidden (a hidden WebView2 stops drawing). The page asks for things through messages
 /// <c>{canal, dado}</c>; the names are the ones of PoE2 Round Radar's own bridge (renderer/plus/bridge.plus.ts).</para>
 /// </summary>
-public sealed class ToolWindows : IDisposable
+public sealed partial class ToolWindows : IDisposable
 {
     private const string ClassName = "POE2RadarTools";
     private const uint WmRun = OverlayNative.WM_APP + 1, WM_HOTKEY = 0x0312, WM_MOUSEACTIVATE = 0x0021, WM_TIMER = 0x0113, WM_LBUTTONDOWN = OverlayNative.WM_LBUTTONDOWN, WM_RBUTTONDOWN = 0x0204, WM_ERASEBKGND = 0x0014;
@@ -79,7 +79,8 @@ public sealed class ToolWindows : IDisposable
 
     private void Post(Action a) { if (_disposed) return; _queue.Enqueue(a); PostMessageW(_sheet, WmRun, 0, 0); }
 
-    private double Zoom => Math.Clamp(_game.Height / 1080.0 * Math.Clamp(Scale(), 0.7, 1.6), 0.5, 3);
+    private double Zoom => ZoomFor(_game);
+    private double ZoomFor(Rectangle game) => Math.Clamp(game.Height / 1080.0 * Math.Clamp(Scale(), 0.7, 1.6), 0.5, 3);
 
     private void Place(nint game)
     {
@@ -98,7 +99,8 @@ public sealed class ToolWindows : IDisposable
         w.Creating = true;
         try
         {
-            w.Hwnd = CreateWindow(OverlayNative.WS_EX_TOPMOST | OverlayNative.WS_EX_TOOLWINDOW | OverlayNative.WS_EX_NOACTIVATE);
+            w.Hwnd = CreateWindow(w == _box ? BoxStyle : OverlayNative.WS_EX_TOPMOST | OverlayNative.WS_EX_TOOLWINDOW | OverlayNative.WS_EX_NOACTIVATE);
+            if (w == _box) Fade(Full, true);
             Dwm(w.Hwnd, 33, 2);                  // rounded corners (Windows 11), as the card inside
             // Same folder and options as the panel's window: both share one browser process.
             _env ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "POE2Radar", "WebView2"));
@@ -119,7 +121,7 @@ public sealed class ToolWindows : IDisposable
     /// <summary>A page that crashed leaves an invisible window: throw it away, the next key press builds another.</summary>
     private void Drop(Popup w)
     {
-        if (w == _regex) HideRegex(); else HidePrice();
+        if (w == _box) HideBox(); else if (w == _regex) HideRegex(); else HidePrice();
         try { w.Web?.Close(); } catch (COMException) { }
         if (w.Hwnd != 0) OverlayNative.DestroyWindow(w.Hwnd);
         w.Hwnd = 0; w.Web = null; w.Creating = w.Listening = w.Visible = false; w.Pending = null;
@@ -128,6 +130,7 @@ public sealed class ToolWindows : IDisposable
     private void OnMessage(Popup w, string json)
     {
         var m = JsonNode.Parse(json); var data = m?["dado"];
+        if (w == _box) { OnBoxMessage(m?["canal"]?.ToString(), data); return; }
         double Num() => data is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : 0;
         switch (m?["canal"]?.ToString())
         {
@@ -187,10 +190,11 @@ public sealed class ToolWindows : IDisposable
         Size(_regex, new Rectangle(Math.Clamp(x, _game.Left + 10, Math.Max(_game.Left + 10, _game.Right - w - 10)), Math.Clamp(_anchor.Y - h / 3, _game.Top + 10, Math.Max(_game.Top + 10, _game.Bottom - h - 10)), w, h), true);
     }
 
-    private void Size(Popup w, Rectangle r, bool show)
+    private void Size(Popup w, Rectangle r, bool show) => Size(w, r, show, Zoom, true);
+    private static void Size(Popup w, Rectangle r, bool show, double zoom, bool visible)
     {
         if (w.Hwnd == 0) return;
-        if (w.Web != null) { w.Web.RasterizationScale = Zoom; w.Web.Bounds = new Rectangle(0, 0, r.Width, r.Height); w.Web.IsVisible = true; }   // visible before the window is: the page lays out first
+        if (w.Web != null) { w.Web.RasterizationScale = zoom; w.Web.Bounds = new Rectangle(0, 0, r.Width, r.Height); w.Web.IsVisible = visible; }   // visible before the window is: the page lays out first
         OverlayNative.SetWindowPos(w.Hwnd, OverlayNative.HWND_TOPMOST, r.X, r.Y, r.Width, r.Height, OverlayNative.SWP_NOACTIVATE | (show ? OverlayNative.SWP_SHOWWINDOW : 0u));
     }
 
@@ -253,7 +257,7 @@ public sealed class ToolWindows : IDisposable
         }
         if (_notice && _price.Visible) { if (DateTime.UtcNow > _noticeUntil) HidePrice(); return; }
         // Another program in front: step aside, and come back with the game.
-        var f = OverlayNative.GetForegroundWindow(); var ours = f == _price.Hwnd || f == _regex.Hwnd || f == _tip.Hwnd; var away = f != _gameHwnd && !ours && f != 0;
+        var f = OverlayNative.GetForegroundWindow(); var ours = f == _price.Hwnd || f == _regex.Hwnd || f == _tip.Hwnd || (_box.Hwnd != 0 && f == _box.Hwnd); var away = f != _gameHwnd && !ours && f != 0;
         if (away != _away)
         {
             _away = away;
@@ -291,7 +295,7 @@ public sealed class ToolWindows : IDisposable
         switch (msg)
         {
             case WmRun: while (_queue.TryDequeue(out var a)) try { a(); } catch (Exception ex) { Console.Error.WriteLine($"Tool windows: {ex.Message}"); } return 0;
-            case WM_TIMER: Tick(); return 0;
+            case WM_TIMER: if (wParam == ScoutTimer) BoxTick(); else Tick(); return 0;
             case WM_MOUSEACTIVATE when hwnd != _price.Hwnd || !_typing: return 3;   // MA_NOACTIVATE
             case WM_LBUTTONDOWN or WM_RBUTTONDOWN when hwnd == _sheet: HidePrice(); HideRegex(); return 0;
             case WM_HOTKEY when wParam == 0x1B: HidePrice(); HideRegex(); return 0;
@@ -305,7 +309,7 @@ public sealed class ToolWindows : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        Post(() => { Hold(false); foreach (var w in new[] { _price, _tip, _regex }) if (w.Hwnd != 0) { w.Web?.Close(); OverlayNative.DestroyWindow(w.Hwnd); } OverlayNative.DestroyWindow(_sheet); });
+        Post(() => { Hold(false); foreach (var w in new[] { _price, _tip, _regex, _box }) if (w.Hwnd != 0) { w.Web?.Close(); OverlayNative.DestroyWindow(w.Hwnd); } OverlayNative.DestroyWindow(_sheet); });
         _disposed = true;
         if (Thread.CurrentThread != _thread) _thread.Join(3000);
         OverlayNative.DeleteObject(_brush); OverlayNative.DeleteObject(_black);
@@ -325,6 +329,7 @@ public sealed class ToolWindows : IDisposable
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint hwnd, int id);
     [DllImport("user32.dll")] private static extern nuint SetTimer(nint hwnd, nuint id, uint ms, nint proc);
     [DllImport("user32.dll")] private static extern bool KillTimer(nint hwnd, nuint id);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out OverlayNative.RECT r);
     [DllImport("user32.dll")] private static extern int FillRect(nint hdc, ref OverlayNative.RECT r, nint brush);
     [DllImport("user32.dll")] private static extern nint LoadCursorW(nint inst, nint name);

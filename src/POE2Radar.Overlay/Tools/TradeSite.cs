@@ -33,6 +33,20 @@ public sealed class RateGate(params (int Max, int Seconds)[] rules)
 
     public void Record(DateTime now) { foreach (var r in _rules) r.Hits.Add(now); }
 
+    /// <summary>For the market scout: is there room for one more request within a share of each window, and how much of the longest window is used.
+    /// What the player asked counts in the same windows, so the rest is always theirs.</summary>
+    public (bool Free, double LongUse) Slack(DateTime now, double share)
+    {
+        var free = true; var longUse = 0.0;
+        foreach (var r in _rules)
+        {
+            var used = r.Hits.Count(t => now - t < TimeSpan.FromSeconds(r.Seconds)); var isLong = r.Seconds > 3600;
+            if (used + 1 > Math.Max(1, (int)(r.Max * (isLong ? 0.7 : share)))) free = false;
+            if (isLong) longUse = Math.Max(longUse, (double)used / r.Max);
+        }
+        return (free, longUse);
+    }
+
     /// <summary>Rules "5:10:60,15:60:300" and state "1:10:0,1:60:0" (requests, seconds, seconds of penalty).</summary>
     public void Sync(Func<string, string> header, DateTime now)
     {
@@ -56,8 +70,8 @@ public sealed class RateGate(params (int Max, int Seconds)[] rules)
 }
 
 /// <summary>
-/// The official trade site and poe.ninja for the price check: one search per key press or click, never on its own. No account, no login; only the
-/// search filters are sent. Ported from PoE2 Round Radar, with the limits measured there: the site also blocks everything for 10 minutes at around
+/// The official trade site and poe.ninja: one search per key press or click of the price check, and the rounds of the market scout, which only use the
+/// room left over (<see cref="Slack"/>). No account, no login; only the search filters are sent. Ported from PoE2 Round Radar, with the limits measured there: the site also blocks everything for 10 minutes at around
 /// 30 requests of any kind in a few minutes, which its headers never announce, so every request passes <see cref="_all"/> too.
 /// </summary>
 public sealed partial class TradeSite : IDisposable
@@ -94,7 +108,18 @@ public sealed partial class TradeSite : IDisposable
     public void CountOther() { lock (_gate) _all.Record(DateTime.UtcNow); }
     public bool Blocked { get { lock (_gate) return _blockedUntil > DateTime.UtcNow; } }
 
-    private async Task<JsonNode> SendAsync(HttpMethod method, string url, JsonNode? body = null, RateGate? gate = null)
+    /// <summary>Room left for the market scout. On its first round (<paramref name="first"/>) the player is watching the screen, so it may use more.</summary>
+    public ScoutSlack Slack(bool first)
+    {
+        lock (_gate)
+        {
+            var now = DateTime.UtcNow; var free = _blockedUntil <= now; var longUse = 0.0;
+            foreach (var g in new[] { _search, _fetch, _all }) { var (f, l) = g.Slack(now, first ? 0.8 : 0.5); free &= f; longUse = Math.Max(longUse, l); }
+            return new(free, longUse, _blockedUntil == default ? 0 : new DateTimeOffset(_blockedUntil.ToUniversalTime()).ToUnixTimeMilliseconds());
+        }
+    }
+
+    private async Task<JsonNode> SendAsync(HttpMethod method, string url, JsonNode? body = null, RateGate? gate = null, TimeSpan? maxWait = null)
     {
         var ggg = url.StartsWith(Ggg, StringComparison.Ordinal); var waited = TimeSpan.Zero;
         while (true)
@@ -103,11 +128,11 @@ public sealed partial class TradeSite : IDisposable
             lock (_gate)
             {
                 var now = DateTime.UtcNow;
-                if (ggg && _blockedUntil > now) throw Wait(_blockedUntil - now);
+                if (ggg && _blockedUntil > now) throw Wait(_blockedUntil - now, true);
                 wait = gate == null ? TimeSpan.Zero : Max(gate.Wait(now), _all.Wait(now));
                 if (wait == TimeSpan.Zero) { if (gate != null) { gate.Record(now); _all.Record(now); } break; }
             }
-            if (waited + wait > MaxWait) throw Wait(wait);
+            if (waited + wait > (maxWait ?? MaxWait)) throw Wait(wait);
             await Task.Delay(wait + TimeSpan.FromMilliseconds(20)).ConfigureAwait(false); waited += wait;
         }
         HttpResponseMessage res; string text;
@@ -129,7 +154,7 @@ public sealed partial class TradeSite : IDisposable
                     _blockedUntil = DateTime.UtcNow.AddSeconds(s + 10);   // asking again at the exact second sometimes earns another block
                     try { Directory.CreateDirectory(_dir); File.WriteAllText(BlockFile, _blockedUntil.ToString("O", CultureInfo.InvariantCulture)); } catch (IOException) { }
                     Console.WriteLine($"\nTrade site: blocked for {s} s.");
-                    throw Wait(_blockedUntil - DateTime.UtcNow);
+                    throw Wait(_blockedUntil - DateTime.UtcNow, true);
                 }
             }
             JsonNode? json = null; try { json = JsonNode.Parse(text); } catch (JsonException) { }
@@ -141,10 +166,11 @@ public sealed partial class TradeSite : IDisposable
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
-    private static TradeException Wait(TimeSpan t)
+    /// <summary><paramref name="site"/>: the site itself blocked us (429); otherwise it is our own allowance that is full.</summary>
+    private static TradeException Wait(TimeSpan t, bool site = false)
     {
         var s = (int)Math.Ceiling(t.TotalSeconds);
-        return s > 90 ? new($"The trade site blocked searches until {DateTime.Now.Add(t):HH:mm}.", s, 429, "penalty") : new($"Wait {s} s before searching again.", s);
+        return s > 90 ? new($"{(site ? "The trade site blocked searches until" : "Too many searches in a row. The next one can go at")} {DateTime.Now.Add(t):HH:mm}.", s, site ? 429 : 0, "penalty") : new($"Wait {s} s before searching again.", s, site ? 429 : 0);
     }
 
     private async Task<JsonNode> CachedAsync(string key, TimeSpan life, Func<Task<JsonNode>> load)
@@ -183,19 +209,29 @@ public sealed partial class TradeSite : IDisposable
     public async Task<JsonNode> SearchAsync(string league, JsonNode query) => await CachedAsync("s:" + league + query.ToJsonString(), CacheFor, async () =>
     {
         lock (_gate) if (Max(_fetch.Wait(DateTime.UtcNow), TimeSpan.Zero) is var w && w > MaxWait) throw Wait(w);   // a search whose listings would have to wait isn't sent
-        var j = await SendAsync(HttpMethod.Post, $"{Ggg}/api/trade2/search/poe2/{Uri.EscapeDataString(league)}", query, _search).ConfigureAwait(false);
+        var j = await PostSearchAsync(league, query).ConfigureAwait(false);
         return new JsonObject { ["id"] = j["id"]?.DeepClone(), ["result"] = j["result"]?.DeepClone() ?? new JsonArray(), ["total"] = j["total"]?.DeepClone() ?? 0, ["inexact"] = j["inexact"]?.DeepClone() ?? false };
     }).ConfigureAwait(false);
 
-    public async Task<JsonNode> ListingsAsync(string[] ids, string queryId)
+    private Task<JsonNode> PostSearchAsync(string league, JsonNode query, TimeSpan? maxWait = null) => SendAsync(HttpMethod.Post, $"{Ggg}/api/trade2/search/poe2/{Uri.EscapeDataString(league)}", query, _search, maxWait);
+
+    public async Task<JsonNode> ListingsAsync(string[] ids, string queryId) => await CachedAsync("f:" + string.Join(",", ids), CacheFor, async () => await GetListingsAsync(ids, queryId).ConfigureAwait(false)).ConfigureAwait(false);
+
+    private async Task<JsonArray> GetListingsAsync(string[] ids, string queryId, TimeSpan? maxWait = null)
     {
         if (ids.Length is 0 or > 10 || !SafeId().IsMatch(queryId) || ids.Any(i => !SafeId().IsMatch(i))) throw new TradeException("Invalid query.");
-        return await CachedAsync("f:" + string.Join(",", ids), CacheFor, async () =>
-        {
-            var j = await SendAsync(HttpMethod.Get, $"{Ggg}/api/trade2/fetch/{string.Join(",", ids)}?query={queryId}&realm=poe2", null, _fetch).ConfigureAwait(false);
-            return new JsonArray((j["result"] as JsonArray ?? []).Where(x => x != null).Select(x => x!.DeepClone()).ToArray());
-        }).ConfigureAwait(false);
+        var j = await SendAsync(HttpMethod.Get, $"{Ggg}/api/trade2/fetch/{string.Join(",", ids)}?query={queryId}&realm=poe2", null, _fetch, maxWait).ConfigureAwait(false);
+        return new JsonArray((j["result"] as JsonArray ?? []).Where(x => x != null).Select(x => x!.DeepClone()).ToArray());
     }
+
+    /// <summary>The scout's search: always asked again (a five-minute-old answer would look like "nothing new") and never queued.</summary>
+    public async Task<(string Id, List<string> Ids, int Total)> ScoutSearchAsync(string league, JsonNode query)
+    {
+        var j = await PostSearchAsync(league, query, TimeSpan.Zero).ConfigureAwait(false);
+        return (j["id"]?.ToString() ?? "", (j["result"] as JsonArray ?? []).Select(x => x!.ToString()).ToList(), (int)MarketScout.Num(j["total"]));
+    }
+
+    public Task<JsonArray> ScoutListingsAsync(List<string> ids, string queryId) => GetListingsAsync([.. ids], queryId, TimeSpan.FromSeconds(4));
 
     public async Task<JsonNode> ExchangeAsync(string league, JsonNode query) => await CachedAsync("e:" + league + query.ToJsonString(), CacheFor, async () =>
     {

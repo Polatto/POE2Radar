@@ -266,6 +266,9 @@ internal static partial class OverlayNative
     public const uint NIF_MESSAGE   = 0x1;
     public const uint NIF_ICON      = 0x2;
     public const uint NIF_TIP       = 0x4;
+    public const uint NIM_MODIFY    = 0x1;
+    public const uint NIF_INFO      = 0x10;
+    public const uint NIN_BALLOONUSERCLICK = 0x405;
     public const uint MF_STRING     = 0x0;
     public const uint TPM_RIGHTBUTTON = 0x0002;
     public const uint TPM_RETURNCMD   = 0x0100;

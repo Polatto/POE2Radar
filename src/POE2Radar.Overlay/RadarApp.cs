@@ -684,7 +684,8 @@ public sealed class RadarApp : IDisposable
                              () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format), StartUpdate);
         try
         {
-            _tools = new Tools.ToolsHub(_settings, new MemoryReader(process), gameStateSlot, () => _priceBook.League, ShowToast);
+            _tools = new Tools.ToolsHub(_settings, new MemoryReader(process), gameStateSlot, () => _priceBook.League, ShowToast, game: () => _gameHwnd);
+            _tools.Scout.Notice = _window.Notify; _tools.Scout.OpenPanel = OpenPanelAt; _window.OnNoticeClick = () => OpenPanelAt("market");
             _tradeGems.Sent = _tools.Trade.CountOther; _tradeGems.SiteBlocked = () => _tools.Trade.Blocked;
             _api.Tools = _tools;
         }
@@ -4330,6 +4331,12 @@ public sealed class RadarApp : IDisposable
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch (Exception ex) { Console.Error.WriteLine($"Open dashboard failed: {ex.Message}"); }
+    }
+
+    private void OpenPanelAt(string page)
+    {
+        var url = $"http://localhost:{_settings.ApiPort}/#{page}";
+        if (_panel is { Available: true }) { _panel.Navigate(url); _panel.Show(); } else PanelWindow.OpenInBrowser(url);
     }
 
     private static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;

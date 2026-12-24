@@ -11,7 +11,7 @@ using POE2Radar.Overlay.Native;
 namespace POE2Radar.Overlay.Tools;
 
 /// <summary>
-/// Price check (F2) and regex menu (F6). Ties the item under the mouse (memory), the trade site, the screens of PoE2 Round Radar (Web/Tools) and
+/// Price check (F2), regex menu (F6) and market scout (<see cref="ScoutDesk"/>). Ties the item under the mouse (memory), the trade site, the screens of PoE2 Round Radar (Web/Tools) and
 /// their windows. The game never gets a key: a price check reads the item from memory, and a picked regex only goes to the clipboard.
 /// </summary>
 public sealed class ToolsHub : IDisposable
@@ -27,17 +27,19 @@ public sealed class ToolsHub : IDisposable
     private int _reading;
 
     public TradeSite Trade { get; }
+    public ScoutDesk Scout { get; }
 
-    public ToolsHub(RadarSettings settings, MemoryReader reader, nint gameStateSlot, Func<string> league, Action<string> toast, string? directory = null)
+    public ToolsHub(RadarSettings settings, MemoryReader reader, nint gameStateSlot, Func<string> league, Action<string> toast, string? directory = null, Func<nint>? game = null, TradeSite? trade = null)
     {
         _settings = settings; _league = league; _toast = toast; _live = new Poe2Live(reader, gameStateSlot);
         var dir = directory ?? RadarSettings.ConfigDirectory;
         _configPath = Path.Combine(dir, "tools.json");
-        Trade = new TradeSite(dir);
+        Trade = trade ?? new TradeSite(dir);
         _windows = new ToolWindows { BaseUrl = $"http://localhost:{settings.ApiPort}/", Scale = () => settings.PriceCheck.Scale, RegexPicked = PickRegex };
+        Scout = new ScoutDesk(settings, Trade, _windows, league, game ?? (() => 0), dir);
     }
 
-    public void Dispose() { _windows.Dispose(); Trade.Dispose(); }
+    public void Dispose() { Scout.Dispose(); _windows.Dispose(); Trade.Dispose(); }
 
     /// <summary>A key of ours still answers while one of our windows has the keyboard.</summary>
     public bool HasFocus => _windows.HasFocus;
@@ -50,7 +52,7 @@ public sealed class ToolsHub : IDisposable
     {
         if (_windows.PriceOpen) { _windows.Close(); return; }
         if (!OverlayNative.GetCursorPos(out var p) || Interlocked.Exchange(ref _reading, 1) == 1) return;
-        var (x, y) = toClient(p);
+        var (x, y) = toClient(p); Scout.PriceChecked();
         _ = Task.Run(async () =>
         {
             try
@@ -165,6 +167,13 @@ public sealed class ToolsHub : IDisposable
     {
         static string Ok(JsonNode? data) => $"{{\"ok\":true,\"data\":{data?.ToJsonString() ?? "null"}}}";
         string S(string k) => b?[k]?.ToString() ?? "";
+        if (route is "trade/search" or "trade/fetch" or "trade/exchange") Scout.PriceChecked();
+        if (route.StartsWith("scout/", StringComparison.Ordinal))
+        {
+            var answer = await Scout.AnswerAsync(route[6..], b).ConfigureAwait(false);
+            // The clipboard is the hub's: the scout only writes the code.
+            return route == "scout/code" ? Copy(answer!.ToString()) ? Ok(true) : throw new TradeException("Could not copy. Try again.") : Ok(answer);
+        }
         switch (route)
         {
             case "config" when b is JsonObject c: Save(c); return "{\"ok\":true}";

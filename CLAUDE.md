@@ -117,6 +117,9 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   the trade site with its limits (every request passes the 36-per-5-minutes gate: more earns a 10-minute block). `Core/Game/Poe2Live.Item.cs` reads the whole item and `ItemText.cs` writes it like the game's
   Ctrl+Alt+C, from `poe2_items.json` (after a patch: `python tools/item-data/regenerate.py`). The screens in `Web/Tools` are BUILT from https://github.com/ThePoyer/poe2-round-radar
   (`python tools/round-radar/update.py <app folder> --build`): never edit them by hand. Picking a regex only copies it: no key goes to the game.
+- Market scout (`marketScout.*`, list in `scout.json`): `Tools/MarketScout.cs` is the engine (pure logic: clock, site and disk come from outside), a port of PoE2 Round Radar's `motor.cjs`: **keep the numbers of both equal**.
+  `ScoutCode.cs` reads the import code and the site's links (outside input: only known keys go through), `ScoutDesk.cs` ties it to the site, the disk and the alerts (`/tools-api/scout/…`), `ToolWindows.Scout.cs` is the box over the game,
+  `ScoutSound.cs` the sound. Its JSON names are Portuguese because the screens and the saved list are PoE2 Round Radar's. Two rules: it only asks with room to spare (`TradeSite.Slack`), and a 429 stops it for 10 minutes at least.
 - Updates (`autoUpdate`): `Updater.cs` checks, downloads, verifies and swaps the exe; `Program.cs` does it before anything starts and `StartNewVersion` opens the new one (`--updated --after <pid>`);
   `RadarApp.WatchForUpdatesAsync` tells about a version that comes out later and `POST /api/update` is the button. It needs a release with `POE2Radar-vX.Y.Z-win-x64.zip` holding `POE2Radar.Overlay.exe`, whose
   own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Development builds never replace themselves.

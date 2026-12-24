@@ -629,7 +629,7 @@ public sealed class ApiServer : IDisposable
         hpBars = _settings.HpBars,   // monster HP-bar geometry (width/height/offset)
         terrain = _settings.Terrain, // walkable-terrain bitmap colors/transparency
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
-        priceCheck = _settings.PriceCheck, regexMenu = _settings.RegexMenu,
+        priceCheck = _settings.PriceCheck, regexMenu = _settings.RegexMenu, marketScout = _settings.MarketScout,
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
@@ -825,6 +825,9 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "regexMenu" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParse<RegexMenuSettings>(p.Value) is { } rx) { rx.Hotkey = rx.Hotkey is < 0 or > 0xFE ? 0x75 : rx.Hotkey; _settings.RegexMenu = rx; applied.Add(p.Name); }
+                    break;
+                case "marketScout" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<MarketScoutSettings>(p.Value) is { } ms) { ms.Volume = Math.Clamp(ms.Volume, 5, 100); _settings.MarketScout = ms; applied.Add(p.Name); }
                     break;
                 case "hoverPrice" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseHoverPrice(p.Value, out var hp)) { _settings.HoverPrice = hp; applied.Add(p.Name); }

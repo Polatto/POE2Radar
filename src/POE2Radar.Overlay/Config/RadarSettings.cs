@@ -258,6 +258,7 @@ public sealed class RadarSettings
     /// <summary>Price check of the item under the mouse, and the menu of saved searches (Tools/ToolsHub.cs).</summary>
     public PriceCheckSettings PriceCheck { get; set; } = new();
     public RegexMenuSettings RegexMenu { get; set; } = new();
+    public MarketScoutSettings MarketScout { get; set; } = new();
 
     // ── Runeshape-monolith reward overlay: value-coloured map icon + N badge + nearby reward panel. ──
     public MonolithSettings Monoliths { get; set; } = new();
@@ -712,6 +713,16 @@ public sealed class PriceCheckSettings
     public string Listing { get; set; } = "available";       // which listings count: a status of the trade site
     public string AccountName { get; set; } = "";            // "Account#1234": the player's own listings are left out
     public double Scale { get; set; } = 1.0;                 // size of the price and regex windows (1 = made for the game's height)
+}
+
+/// <summary>The market scout (<c>Tools/MarketScout.cs</c>): repeats the player's searches on the trade site and tells what shows up under the maximum price.
+/// Without searches it does nothing. The list itself lives in <c>scout.json</c>.</summary>
+public sealed class MarketScoutSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool ShowBox { get; set; } = true;                // the box on the left of the game
+    public bool Sound { get; set; } = true;
+    public int Volume { get; set; } = 50;                    // percent
 }
 
 /// <summary>The menu of saved stash searches. Picking one only copies it: the player pastes it in the game.</summary>

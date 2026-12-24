@@ -217,6 +217,18 @@ export const PAGES = [
       ] },
     ],
   },
+  {
+    id: 'market', title: 'Market scout', icon: 'scout', group: 2, lead: 'Repeats your searches on the trade site while the game is open, and tells you when something shows up at your price.',
+    keywords: 'scout trade search alert monitor sniper buy item watch', tabs: [['searches', 'Searches'], ['alerts', 'Alerts']],
+    sections: [
+      { title: 'In the game', tab: 'alerts', rows: [
+        { path: 'marketScout.showBox', name: 'Box over the game', help: 'On the left of the screen: what the scout is doing and what it found. It nearly vanishes when the mouse gets close.' },
+        { path: 'marketScout.sound', name: 'Sound', help: 'Two soft notes when something shows up.' },
+        { path: 'marketScout.volume', ...num(5, 100, 5, '%'), name: 'Volume' },
+      ] },
+      { title: 'Place and test', tab: 'alerts', custom: 'scout', help: 'The box starts on the left of the game, under the buffs.', rows: [] },
+    ],
+  },
   { id: 'regex', title: 'Regex', icon: 'search', group: 2, lead: 'Stash and vendor searches. Star the ones you want in the game: F6 opens the menu, you pick one and paste it with Ctrl+F, Ctrl+V.', keywords: 'regex search stash vendor maps waystone tablet relic' },
   { id: 'hotkeys', title: 'Hotkeys', icon: 'keys', group: 3, lead: 'A key to turn each feature on and off in the game.', keywords: 'shortcut hotkey key bind' },
   { id: 'diagnostics', title: 'Diagnostics', icon: 'diag', group: 3, lead: 'Record a problem and send it to the developers.', keywords: 'log bug error zip snapshot version update' },
@@ -238,6 +250,7 @@ export const ROWS = [
   { path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
   { path: 'atlasHideoutOthers', name: 'Any other reward', help: 'Divine, Chaos, Mageblood, currency and unique rewards of a hideout', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
   { path: 'autoUpdate', name: 'Update when the radar opens', help: 'Off, it only tells you when there is a new version.', page: 'diagnostics' },
+  { path: 'marketScout.enabled', name: 'Market scout', help: 'Off, it stops asking the trade site. Your searches stay.', page: 'market', tab: 'searches' },
   { path: 'regexMenu.enabled', name: 'Regex menu in the game', help: 'F6 lists your starred searches. Picking one copies it.', page: 'regex' },
   { ...MASTER, page: 'home' },
 ];

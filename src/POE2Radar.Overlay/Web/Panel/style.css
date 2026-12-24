@@ -83,6 +83,7 @@ h1 { font-size: 28px; } #lead { color: var(--mail); text-wrap: pretty; }
 .column > :empty { display: none; }
 .column { max-width: 760px; min-width: 0; display: flex; flex-direction: column; gap: 32px; }
 .tool-page { display: flex; flex-direction: column; gap: 12px; } .tool-page iframe { flex: 1; min-height: 480px; width: 100%; border: 1px solid var(--rivet-2); border-radius: 8px; background: var(--steel); }
+.scout-tools .buttons { display: flex; flex-wrap: wrap; gap: 8px; } .scout-tools .help { min-height: 21px; margin-top: 8px; }
 .quick-switch { display: flex; align-items: center; gap: 12px; width: fit-content; }
 #content.with-sample { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 40px; align-items: start; }
 

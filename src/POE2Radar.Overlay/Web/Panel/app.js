@@ -11,12 +11,13 @@ import { atlasMaps, atlasGroups, atlasHideouts, rumours } from './pages/atlas.js
 import keys from './pages/keys.js';
 import diagnostics from './pages/diagnostics.js';
 import regex from './pages/regex.js';
+import { searches, scoutPlace } from './pages/market.js';
 
 const $ = id => document.getElementById(id);
-const CUSTOM = { hpbars: hpBars, prices };
+const CUSTOM = { hpbars: hpBars, prices, scout: scoutPlace };
 // Pages (or tabs) with their own code; the rest is built from settings.js alone.
 const VIEWS = { home: home, 'rules/rules': rules, 'rules/hidden': hidden, landmarks: landmarks, 'atlas/maps': atlasMaps,
-  'atlas/colors': atlasGroups, 'atlas/hideouts': atlasHideouts, 'expedition/islands': rumours, hotkeys: keys, diagnostics: diagnostics, regex };
+  'atlas/colors': atlasGroups, 'atlas/hideouts': atlasHideouts, 'expedition/islands': rumours, hotkeys: keys, diagnostics: diagnostics, regex, 'market/searches': searches };
 
 let at = { page: '', tab: '' };
 const lastTab = {};

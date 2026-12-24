@@ -4,6 +4,8 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ## Unreleased
 
+- **Market scout.** Tell it the item, the stats and the most you would pay, and it repeats the search on the trade site while the game is open. When something shows up at your price, a small box on the left of the game shows it with a soft sound, and *View on site* opens that listing. While it only scans, the mouse goes through the box, and it nearly vanishes when the cursor gets close. With the game in the background, Windows shows a notice instead. It never buys, has no login and sends nothing to the game. It leaves most of the trade site's limit to your price checks, and waits while PoE2 Round Radar is scanning on the same computer. The new *Market scout* page has the list, takes an import code or a trade site link, and brings the searches of PoE2 Round Radar the first time.
+- **Minimum quality** in a scout search. *Corrupted only* starts it at 20, because a corrupted item can no longer gain quality.
 - **The breach you defend** is marked like a breach, with the word *Defend*, stays on the map after you walk away and turns gray once it is over. It used to show as a small plain point.
 - **The temple entrance** (the waygate to the Vaal Ruins) shows up by that name, with an icon of its own, and no longer starts a route by itself. Pick it in the destination list to draw one.
 - **The expedition inside a map is planned with its own number of explosives** (5, or what your Atlas passives give: the radar keeps the last count it saw). It was planned with the 15 of a Grand Expedition, and the panel called it one.

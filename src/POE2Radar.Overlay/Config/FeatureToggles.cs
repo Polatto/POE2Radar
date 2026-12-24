@@ -69,6 +69,9 @@ public static class FeatureToggles
         // ── Prices ──
         new("priceCheck.enabled", "Price check", "Prices", s => s.PriceCheck.Enabled, (s, v) => s.PriceCheck.Enabled = v, "Price of the item under the mouse, from the trade site"),
         new("regexMenu.enabled", "Regex menu", "Prices", s => s.RegexMenu.Enabled, (s, v) => s.RegexMenu.Enabled = v, "Copies one of your saved stash searches"),
+        new("marketScout.enabled", "Market scout", "Prices", s => s.MarketScout.Enabled, (s, v) => s.MarketScout.Enabled = v, "Repeats your searches on the trade site and tells what shows up at your price"),
+        new("marketScout.showBox", "Market scout box", "Prices", s => s.MarketScout.ShowBox, (s, v) => s.MarketScout.ShowBox = v, "The small box on the left of the game"),
+        new("marketScout.sound", "Market scout sound", "Prices", s => s.MarketScout.Sound, (s, v) => s.MarketScout.Sound = v),
         new("groundItems.enabled", "Ground loot values", "Prices", s => s.GroundItems.Enabled, (s, v) => s.GroundItems.Enabled = v,
             "Value labels on dropped items (also gates runeforge/ritual chips)"),
         new("groundItems.anchorValuesToTags", "Anchor values to loot tags", "Prices", s => s.GroundItems.AnchorValuesToTags, (s, v) => s.GroundItems.AnchorValuesToTags = v),
