@@ -6,8 +6,8 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Added
 
-- **Price check.** Point at an item, in any window or on the ground, and press **F2**: the radar reads it from memory (nothing is copied, no key goes to the game) and searches the trade site. Check or uncheck the mods to compare by. When mods are left out, it says the price is probably low. Resistances are compared by their totals, so the single resistance lines start unchecked; a belt always starts with its charm slots checked.
-- **Regex menu.** **F6** lists your starred stash searches and one search per map preset. Pick one and paste it with Ctrl+F, Ctrl+V. The new *Regex* page creates and saves them; if PoE2 Round Radar is installed, its searches are brought over the first time.
+- **Price check.** Point at an item, in any window or on the ground, and press **F2**: the radar reads it from memory (nothing is copied, no key goes to the game) and searches the trade site. Check or uncheck the mods to compare by. When mods are left out, it says the price is probably low. Resistances are compared by their totals, so the single resistance lines start unchecked. A belt always starts with its charm slots checked.
+- **Regex menu.** **F6** lists your starred stash searches and one search per map preset. Pick one and paste it with Ctrl+F, Ctrl+V. The new *Regex* page creates and saves them. If PoE2 Round Radar is installed, its searches are brought over the first time.
 - **Prices on your currency.** With the stash or the inventory open, press **F3**: each currency shows what one unit is worth, and a strip under the window adds up the open tab and names what is worth most. F3 again, or closing the window, hides it. Labels start at 1 chaos and the outline at 10, both under *Prices*, *Stash and inventory*.
 - **Ground prices only on hover**, off by default: *Prices*, *Only with the mouse on the item*.
 - **Mechanics from farther away.** Breaches, Abyss pits, supply chests, strongboxes, shrines and rare chests show up on the map, faded, before the game marks them, and stay there after you walk away. Turn it off under *Map*, *Mechanics from farther away*.
@@ -18,7 +18,7 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 - **The route to the nearest landmark moved from F6 to F5.**
 - **A currency is never priced in itself.** A Divine Orb shows its value in chaos (or in exalted, with *Exalted and Divine*), a Chaos Orb in divine and an Exalted Orb in chaos. Applies to every price: tooltip, ground, Ritual, Runeforge, Expedition and hideout rewards.
-- **Atlas marks say which map it is.** With the whole *Citadel* category marked, every one read "Citadel"; now it reads The Iron Citadel, The Copper Citadel or The Stone Citadel. Same for towers, unique maps and the other categories.
+- **Atlas marks say which map it is.** With the whole *Citadel* category marked, every one read "Citadel". Now it reads The Iron Citadel, The Copper Citadel or The Stone Citadel. Same for towers, unique maps and the other categories.
 - **The menu in the game is now only its icon**, so it stops covering the stash tabs. Rest the cursor on it to open the bar with the corner buttons, click to drop the list, and it opens and closes smoothly.
 
 ### Fixed
