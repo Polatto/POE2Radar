@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## Unreleased
+
+### Fixed
+
+- **Map presets show up in the F6 menu again.** A preset created or changed on the *Regex* page never reached the menu, which kept the old list. Open the *Regex* page once and yours are there.
+
 ## 0.26.0 (2026-12-24)
 
 ### Added
