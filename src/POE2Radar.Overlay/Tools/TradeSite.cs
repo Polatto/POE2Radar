@@ -82,7 +82,7 @@ public sealed partial class TradeSite : IDisposable
         _dir = directory;
         // The cookie matters: without one the site treats every request as a new visitor, with a lower limit.
         _http = new HttpClient(handler ?? new SocketsHttpHandler { CookieContainer = new CookieContainer(), AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(15) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"POE2Radar/{UpdateChecker.Current} (price check)");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"POE2Radar/{Updater.Current} (price check)");
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         try { if (DateTime.TryParse(File.ReadAllText(BlockFile), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) && t < DateTime.UtcNow.AddHours(6)) _blockedUntil = t; } catch (IOException) { }
     }

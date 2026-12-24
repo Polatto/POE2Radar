@@ -125,7 +125,9 @@ Fixes and additions so far:
 - **Customizable icons & display rules** — per-rule icon shape/color/size/opacity, editable live in
   the dashboard; drop your own `*.svg` into the `icons/` folder next to the exe to add or override
   any icon.
-- **Control panel** — its own app window (**F12** in-game, or the tray icon). It opens with the exe and
+- **Updates itself**: when it opens, it installs the newest release of this repository (checked against the SHA-256 GitHub publishes) and opens again. While you play, it only tells you,
+  and the panel has the button. Setting: *Diagnostics*, *Update when the radar opens*. The replaced version stays next to it as `POE2Radar.Overlay.previous.exe`.
+- **Control panel** — its own app window (**F3** in-game, or the tray icon). It opens with the exe and
   waits for the game; closing it only hides it. The same page is served at `http://localhost:7777`, and
   the previous dashboard stays at `/classic`. `--no-panel` skips the window, `--console` shows the live
   log. Without the WebView2 runtime (built into Windows 11) it opens in the browser instead. It has a
@@ -161,7 +163,7 @@ Reading another process generally requires running the overlay **as Administrato
 
 To **exit**: right-click the **system-tray icon → Exit PoE2 Round Radar Plus**, or press **F9**.
 
-Hotkeys: **F9** quits; **F12** opens the control panel; **F2** checks the price of the item under the mouse; **F3** shows and hides the prices on the open stash tab and the inventory; **F6** opens the regex menu; **F5** routes to
+Hotkeys: **F9** quits; **F3** opens the control panel; **F2** checks the price of the item under the mouse; **F6** opens the regex menu; **F5** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
 hovered tile and sets a route start/end. All other settings live in the dashboard (no calibration
 hotkeys, to avoid accidental presses).
@@ -171,7 +173,7 @@ hotkeys, to avoid accidental presses).
 Every session is logged automatically to `logs\radar-<date>-<time>.log` next to the exe (timestamped
 console output plus crash stack traces; the last 10 sessions are kept, 20 MB cap each).
 
-To report a problem, open the dashboard (**F12**) → **Diagnostics** tab:
+To report a problem, open the control panel (**F3**) → **Diagnostics** tab:
 1. While reproducing the issue, type what you see and press **Add note** (adds a marker to the log).
 2. Press **Snapshot** at the problematic moment (saves the current state, atlas data, settings and
    attach health to `logs\snapshots\`).

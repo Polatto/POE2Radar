@@ -14,7 +14,7 @@ namespace POE2Radar.Overlay;
 /// never stall the render loop. It shows the page served by <see cref="Web.ApiServer"/> (or, before the game is
 /// attached, a small built-in waiting page). Core-only WebView2 on a raw HWND — no WinForms/WPF, which would add
 /// the whole desktop runtime to the single-file exe.
-/// <para>Closing the window HIDES it once the radar is running (tray icon / F12 bring it back); while still
+/// <para>Closing the window HIDES it once the radar is running (tray icon / F3 bring it back); while still
 /// waiting for the game it raises <see cref="QuitRequested"/> instead. Sends nothing to the game.</para>
 /// </summary>
 public sealed class PanelWindow : IDisposable
@@ -43,6 +43,8 @@ public sealed class PanelWindow : IDisposable
     public event Action? QuitRequested;
     /// <summary>The waiting page's "reopen as administrator" button.</summary>
     public event Action? ElevateRequested;
+    /// <summary>The waiting page's "Not now" button, while an update downloads.</summary>
+    public event Action? SkipRequested;
     /// <summary>True once the radar is running: the X hides the window instead of quitting.</summary>
     public volatile bool HideOnClose;
     /// <summary>False when WebView2 is missing: callers fall back to the default browser.</summary>
@@ -62,9 +64,9 @@ public sealed class PanelWindow : IDisposable
     public void Navigate(string url) => Post(() => { _url = url; _controller?.CoreWebView2.Navigate(url); });
 
     /// <summary>Show the waiting page with a title, a line of help and, optionally, the elevate button.</summary>
-    public void ShowWaiting(string title, string help, bool offerElevate = false)
+    public void ShowWaiting(string title, string help, bool offerElevate = false, bool offerSkip = false)
     {
-        var html = WaitingPage.Html(title, help, offerElevate);
+        var html = WaitingPage.Html(title, help, offerElevate, offerSkip);
         Post(() =>
         {
             if (_waitingHtml == html && _url == null) return;   // re-posted every retry: don't reload the same page
@@ -73,7 +75,11 @@ public sealed class PanelWindow : IDisposable
         });
     }
 
-    /// <summary>Bring the panel to the front (F12, tray, second launch).</summary>
+    /// <summary>Change the line of help of the waiting page in place, without loading it again.</summary>
+    public void SetWaitingHelp(string help) => Post(() =>
+        _ = _controller?.CoreWebView2.ExecuteScriptAsync($"document.getElementById('help')?.replaceChildren({JsonSerializer.Serialize(help)})"));
+
+    /// <summary>Bring the panel to the front (F3, tray, second launch).</summary>
     public void Show() => Post(() =>
     {
         if (!Available) { if (_url != null) OpenInBrowser(_url); return; }
@@ -164,7 +170,7 @@ public sealed class PanelWindow : IDisposable
             Available = false;
             OverlayNative.ShowWindow(_hwnd, OverlayNative.SW_HIDE);
             if (_url != null) OpenInBrowser(_url);
-            else MessageBoxW(0, "The panel needs the Microsoft WebView2 Runtime, which was not found on this computer.\n\nThe radar is still open, waiting for the game. In the game, F12 opens the panel in your browser.", Title, 0x40);
+            else MessageBoxW(0, "The panel needs the Microsoft WebView2 Runtime, which was not found on this computer.\n\nThe radar is still open, waiting for the game. In the game, F3 opens the panel in your browser.", Title, 0x40);
             return;
         }
         _controller.DefaultBackgroundColor = Background;   // no white flash while loading
@@ -174,7 +180,7 @@ public sealed class PanelWindow : IDisposable
         web.Settings.AreDefaultContextMenusEnabled = false;
         web.Settings.IsStatusBarEnabled = false;
         web.Settings.IsZoomControlEnabled = true;
-        web.Settings.AreBrowserAcceleratorKeysEnabled = false;   // F5/F12/Ctrl+F belong to the page
+        web.Settings.AreBrowserAcceleratorKeysEnabled = false;   // F3/F5/Ctrl+F belong to the page
         web.Settings.IsPasswordAutosaveEnabled = false;
         web.Settings.IsGeneralAutofillEnabled = false;
         web.NavigationStarting += (_, e) => { if (!IsOwnPage(e.Uri)) { e.Cancel = true; OpenInBrowser(e.Uri); } };
@@ -192,6 +198,7 @@ public sealed class PanelWindow : IDisposable
             case "hide": if (HideOnClose) Hide(); break;
             case "quit": QuitRequested?.Invoke(); break;
             case "elevate": ElevateRequested?.Invoke(); break;
+            case "skip": SkipRequested?.Invoke(); break;
         }
     }
 

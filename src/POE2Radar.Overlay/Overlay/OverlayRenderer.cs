@@ -127,7 +127,6 @@ public sealed class OverlayRenderer : IDisposable
                 DrawRuneforge(rt, ctx);
                 DrawRitualRewards(rt, ctx);            // value chips on the ritual tribute-shop tiles (screen-space)
                 DrawLootTags(rt, ctx);                 // value chips on the game's own loot tags (screen-space)
-                DrawStash(ctx);                        // prices on the open stash tab and inventory (screen-space)
                 DrawHoverPrice(rt, ctx);               // price chip beside the hovered item's tooltip (screen-space)
                 DrawMonolithPanel(rt, ctx);            // nearby-monolith reward list (screen-space)
                 DrawExpeditionPanel(rt, ctx);          // Grand Expedition plan order + totals (screen-space, left)
@@ -692,27 +691,6 @@ public sealed class OverlayRenderer : IDisposable
         var pen = _pen!;
         foreach (var t in labels)      // just past the tag's right edge, centred on it
             pen.Chip(t.Value, t.X + t.W + pen.U(6), t.Y + (t.H - pen.ChipHeight) * 0.5f, Skin.Ivory, t.Highlight);
-    }
-
-    /// <summary>Stash and inventory: a small label on the bottom edge of each slot, a frame on what is worth more, and a strip with the total in the
-    /// free band the game leaves under each window (measured in window heights: the stash hangs from the left edge, the inventory from the right).</summary>
-    private void DrawStash(RenderContext ctx)
-    {
-        var pen = _pen!; float h = ctx.WindowHeight;
-        foreach (var v in ctx.Stash ?? [])
-        {
-            foreach (var l in v.Labels)
-            {
-                if (l.Highlight) pen.Frame(new Vortice.RawRectF(l.X, l.Y, l.X + l.W, l.Y + l.H), Skin.Wait, pen.U(4), MathF.Max(1.5f, 1.5f * pen.S));
-                if (l.Text.Length > 0) pen.Tag(l.Text, l.X + l.W * 0.5f, l.Y + l.H - pen.U(2), l.Highlight ? Skin.Wait : Skin.Ivory);
-            }
-            float pad = pen.U(12), line = pen.U(17), max = h * (v.Right ? 0.46f : 0.58f);
-            var w = MathF.Round(MathF.Min(max, MathF.Max(pen.Width(v.Title, Face.Strong), v.Lines.Max(s => pen.Width(s, Face.Small))) + pad * 2f));
-            float mid = v.Right ? ctx.WindowWidth - h * 0.25f : h * 0.308f, x = MathF.Round(mid - w * 0.5f), y = MathF.Round(h * (v.Right ? 0.802f : 0.742f));
-            pen.Plate(new Vortice.RawRectF(x, y, x + w, y + pen.U(30) + line * v.Lines.Count));
-            pen.Text(v.Title, Face.Strong, x + pad, y + pen.U(4), pen.U(20), Skin.Ivory, w - pad * 2f + 2f);
-            for (var i = 0; i < v.Lines.Count; i++) pen.Text(v.Lines[i], Face.Small, x + pad, y + pen.U(24) + line * i, line, Skin.Mail, w - pad * 2f + 2f);
-        }
     }
 
     /// <summary>Price bar for the item under the cursor: a single-line styled bar aligned to the game
@@ -1797,7 +1775,7 @@ public sealed class OverlayRenderer : IDisposable
                 y += rowH;
             }
             if (extraRow > 0)
-                pen.Text(ctx.Legend.Count == 0 ? "No destinations in this area" : $"{ctx.Legend.Count - shown} more in the panel (F12)", Face.Small, left + pad, y, rowH, Skin.Mail.Fade(drop), fullW - pad * 2f);
+                pen.Text(ctx.Legend.Count == 0 ? "No destinations in this area" : $"{ctx.Legend.Count - shown} more in the panel (F3)", Face.Small, left + pad, y, rowH, Skin.Mail.Fade(drop), fullW - pad * 2f);
         }
         rt.PopAxisAlignedClip();
     }

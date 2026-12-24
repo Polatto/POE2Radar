@@ -141,13 +141,6 @@ public sealed class RadarApp : IDisposable
     private const int HoverScanThrottleMs = 120;                 // ~8×/s (pruned visible-tree walk)
     private HoverPriceLabel? _hoverFrame;                        // render-thread scratch (this frame's bar, if any)
 
-    // ── Stash and inventory: prices on the currency of the open tab. Read at world rate, drawn from this snapshot. ──
-    private volatile IReadOnlyList<StashPrices>? _stash;          // null = no such window open
-    private DateTime _nextStashScanUtc = DateTime.MinValue;
-    private const int StashScanThrottleMs = 200;
-    private bool _stashKeyDown;
-    private volatile bool _stashOn, _stashAsked;                  // F3 shows them until F3 again or the windows close; asked = the key was just pressed
-
     // ── Runeshape monoliths (priced offered rewards, read off the in-world device — works area-wide,
     //    before the panel is opened). World-space markers; published per area-hash for the zone-load guard. ──
     private readonly RuneMonolithCatalog _monoCatalog = RuneMonolithCatalog.Instance;
@@ -179,7 +172,9 @@ public sealed class RadarApp : IDisposable
     // Live atlas zoom (= canvas/node scale @ +0x130; 0.85 max-out … larger zoomed in). relPos is read
     // live (pan baked in) and the projection scales by this zoom, so rings track pan AND zoom.
     private volatile float _atlasZoom = 0.85f;
-    private volatile UpdateChecker.Result? _update;   // GitHub version check (best-effort, set async at startup)
+    private readonly Updater _updater;
+    private readonly bool _justUpdated;                    // this run is the first of a version the radar installed itself
+    private static readonly TimeSpan UpdateEvery = TimeSpan.FromMinutes(30);
     // Atlas projection is derived live from the game window height (UIscale = winH/1600 × live zoom) in
     // AtlasProjection — resolution-correct, no calibration. (The 1080p reference: scale = (1080/1600)×0.85
     // ≈ 0.574 at max zoom-out, offset 0.)
@@ -314,9 +309,9 @@ public sealed class RadarApp : IDisposable
     private readonly Tools.ToolsHub? _tools;   // price check (F2) and regex menu (F6)
     private readonly PanelWindow? _panel;   // the control panel's own window; null = open the dashboard in the browser
 
-    public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, PanelWindow? panel = null)
+    public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, PanelWindow? panel = null, Updater? updater = null, bool justUpdated = false)
     {
-        _panel = panel;
+        _panel = panel; _updater = updater ?? Updater.ForThisProgram(); _justUpdated = justUpdated;
         _process = process;
         _reader = reader;
         _settings = RadarSettings.Load();
@@ -681,12 +676,12 @@ public sealed class RadarApp : IDisposable
         _modCatalog = new ModCatalog(Path.Combine(ConfigDir, "known_mods.json"));
         _priceBook = new Pricing.PriceBook(Path.Combine(ConfigDir, "price_cache.json"), _settings.GroundItems.League);
         _tradeGems = new Pricing.TradeGemPricer(Path.Combine(ConfigDir, "trade_gem_cache.json"),
-            () => _priceBook.League, () => _priceBook.ExPerDivine, () => _priceBook.ExPerChaos, UpdateChecker.Current);
+            () => _priceBook.League, () => _priceBook.ExPerDivine, () => _priceBook.ExPerChaos, Updater.Current);
         Console.WriteLine($"Hidden entities: {_hidden.Count} pattern(s); display rules: {_displayRules.Count}; known mods: {_modCatalog.Count}");
         _api = new ApiServer(() => _state, _settings, GetNavSelection, ToggleNavTarget, ClearNavSelection,
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
                              SetAtlasHighlight, VersionJson, DiagHealthJson, _settings.ApiPort, AtlasHideoutsJson,
-                             () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format));
+                             () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format), StartUpdate);
         try
         {
             _tools = new Tools.ToolsHub(_settings, new MemoryReader(process), gameStateSlot, () => _priceBook.League, ShowToast);
@@ -705,9 +700,9 @@ public sealed class RadarApp : IDisposable
             Console.Error.WriteLine($"API server disabled: {ex.Message}");
             _panel?.ShowWaiting("The panel did not open", $"Port {_settings.ApiPort} is in use by another program. The radar works in the game, but there is no settings screen until the port is free.");
         }
-        if (_panel != null) _panel.HideOnClose = true;   // from here on the X only hides it; F12 / tray bring it back
-        Console.WriteLine("Hotkeys: F6=add nearest path target  F7=clear path targets  "
-                          + "F9=quit  F11=cycle price unit  F12=open dashboard");
+        if (_panel != null) _panel.HideOnClose = true;   // from here on the X only hides it; F3 / tray bring it back
+        Console.WriteLine("Hotkeys: F2=price check  F3=control panel  F5=add nearest path target  F6=regex menu  F7=clear path targets  "
+                          + "F9=quit  F11=cycle price unit");
         Console.WriteLine("         F10 (Atlas open) = inspect hovered tile (dumps map name + code + content"
                           + " to console for web-UI filters) and set route START->END (3rd press resets)");
         if (_settings.ToggleHotkeys.Count > 0)
@@ -715,20 +710,9 @@ public sealed class RadarApp : IDisposable
                 $"{FeatureToggles.ComboName(h)}={FeatureToggles.TryGet(h.FeatureId)?.Name ?? h.FeatureId}")));
         if (FeatureToggles.Unregistered() is { Count: > 0 } unreg)
             Console.WriteLine("[features] bool settings not in FeatureToggles (register them): " + string.Join(", ", unreg));
-        // Best-effort version check against GitHub (non-blocking; never fails startup).
-        _ = Task.Run(async () =>
-        {
-            var u = await UpdateChecker.CheckAsync();
-            _update = u;
-            if (u.UpdateAvailable)
-                Console.WriteLine($"\n*** UPDATE AVAILABLE: {u.Latest} — you have v{u.Current}. Download: {u.Url} ***\n");
-            else
-                Console.WriteLine($"POE2Radar v{u.Current}" + (u.Latest != null ? " (up to date)." : " (update check unavailable)."));
-        });
+        _ = Task.Run(WatchForUpdatesAsync);
     }
 
-    /// <summary>API (/api/version): this build's version + the latest known on GitHub + a download URL.
-    /// Lets the dashboard show an "update available" banner. Null-ish until the async check completes.</summary>
     /// <summary>PriceBook status for the dashboard ground-item panel.</summary>
     private object PricesJson() => new
     {
@@ -742,15 +726,40 @@ public sealed class RadarApp : IDisposable
         tradeGems = _tradeGems.Status,
     };
 
+    /// <summary>Asks GitHub for a newer version at the start and every half hour, and says so in the game once per version.</summary>
+    private async Task WatchForUpdatesAsync()
+    {
+        string? told = null;
+        while (!_shutdown)
+        {
+            if (await _updater.CheckAsync() && _updater.Newer is { } v && v.Version != told)
+            {
+                told = v.Version;
+                ShowToast($"Version {v.Version} is out. Press F3 to update.", 10000);
+            }
+            await Task.Delay(UpdateEvery);
+        }
+    }
+
+    /// <summary>True when the radar stopped to start again as the version just installed (Program.cs starts it).</summary>
+    public bool RestartRequested { get; private set; }
+
+    /// <summary>API (POST /api/update): the "Update now" button. Null = started, or the reason it can't.</summary>
+    private string? StartUpdate()
+    {
+        if (!_updater.CanInstall) return "This copy can't update itself.";
+        _ = Task.Run(async () => { if (await _updater.InstallAsync()) { RestartRequested = true; RequestShutdown(); } });
+        return null;
+    }
+
+    /// <summary>API (/api/version): this version, a newer one if there is, and how its installation is going.</summary>
     private object VersionJson()
     {
-        var u = _update;
+        var v = _updater.Newer;
         return new
         {
-            current = u?.Current ?? UpdateChecker.Current,
-            latest = u?.Latest,
-            updateAvailable = u?.UpdateAvailable ?? false,
-            url = u?.Url ?? UpdateChecker.ReleasesPage,
+            current = Updater.Current, latest = _updater.Latest, updateAvailable = v != null, url = v?.Url ?? Updater.ReleasesPage,
+            canInstall = _updater.CanInstall, step = _updater.State.ToString().ToLowerInvariant(), percent = _updater.Percent, error = _updater.Error, justUpdated = _justUpdated,
         };
     }
 
@@ -1284,26 +1293,6 @@ public sealed class RadarApp : IDisposable
 
         _hoverPrice = new HoverPriceRender(new HoverPriceSpec(
             h.BoxX, h.BoxY, h.BoxW, h.BoxH, text, sub, highlight));
-    }
-
-    /// <summary>Price the currency of the stash tab and the inventory on screen (<see cref="StashPrices"/>). World thread, throttled.</summary>
-    private void UpdateStash(nint inGameState)
-    {
-        var cfg = _settings.StashPrices;
-        if (!cfg.Enabled) _stashOn = false;
-        if (!_stashOn) { _stash = null; return; }
-        var now = DateTime.UtcNow; var asked = _stashAsked;
-        if (now < _nextStashScanUtc && !asked) return;
-        _stashAsked = false;
-        if (!_priceBook.IsLoaded) { _stashOn = false; ShowToast("Prices are still loading"); return; }
-        _nextStashScanUtc = now.AddMilliseconds(StashScanThrottleMs);
-        List<StashPrices>? open = null;
-        var windows = _live.ReadStash(inGameState, _window.Width, _window.Height);
-        foreach (var v in windows)
-            if (StashPrices.Build(v, _priceBook, cfg.MinChaos, cfg.HighlightMinChaos, _window.Height * 0.034f, LowConfidence) is { } p) (open ??= new()).Add(p);
-        _stash = open;
-        if (windows.Count == 0) _stashOn = false;       // closed: the next time starts hidden
-        if (asked && open is null) { _stashOn = false; ShowToast(windows.Count == 0 ? "Open the stash or the inventory first" : "No priced currency here"); }
     }
 
     /// <summary>Strip a leading "&lt;count&gt;x " from a stack tag ("5x Chaos Orb" → "Chaos Orb") so the name
@@ -2407,7 +2396,6 @@ public sealed class RadarApp : IDisposable
             LootTags: _lootTagFrame.Count > 0 ? _lootTagFrame : null,
             GroundCursor: groundCursor,
             HoverPrice: _hoverFrame,
-            Stash: _stash,
             // Runeshape monoliths: value-coloured map markers + nearby reward panel (world-space).
             Monoliths: monoliths,
             Essences: worldFresh && _essRender.AreaHash == _areaHash ? _essRender.Markers : null,
@@ -2581,7 +2569,6 @@ public sealed class RadarApp : IDisposable
         // Hover price — the item under the cursor in an item UI (inventory/stash/vendor), priced + published
         // as a spec the render thread anchors beside the game tooltip (its rect re-read live).
         UpdateHoverPrice(inGameState);
-        UpdateStash(inGameState);
 
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
@@ -2883,16 +2870,16 @@ public sealed class RadarApp : IDisposable
         if (_liveRender.PlayerVitals(localPlayer) is { } v) { _hpPct = v.HpPct; _manaPct = v.ManaPct; _esPct = v.EsPct; }
     }
 
-    /// <summary>Poll overlay hotkeys: F9 quit, F12 dashboard, F6/F7 path targets.
+    /// <summary>Poll overlay hotkeys: F9 quit, F3 control panel, F5/F7 path targets.
     /// Map calibration is web-config-only (no in-game keys, to avoid accidental presses).</summary>
     private void HandleHotkeys()
     {
         // F9 quits the overlay (besides the tray-icon Exit).
         if (Down(0x78)) { Console.WriteLine("\nF9 — exiting."); RequestShutdown(); }
 
-        // F12 brings the control panel to the front — only while PoE2 is the foreground window (debounced).
+        // F3 brings the control panel (never F12: that is the Steam screenshot key) to the front — only while PoE2 is the foreground window (debounced).
         // Purely shows a window; sends nothing to the game.
-        if (Down(0x7B) && DateTime.UtcNow >= _nextBrowserAt
+        if (Down(FeatureToggles.PanelVk) && DateTime.UtcNow >= _nextBrowserAt
             && _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd)
         {
             _nextBrowserAt = DateTime.UtcNow.AddMilliseconds(800);
@@ -2918,14 +2905,6 @@ public sealed class RadarApp : IDisposable
         }
 
         HandleToolKeys();
-
-        // F3 shows and hides the prices on the stash and the inventory (StashPrices.Hotkey; 0 = off).
-        var stashKey = _settings.StashPrices is { Enabled: true, Hotkey: > 0 } sp && Down(sp.Hotkey);
-        if (stashKey && !_stashKeyDown && _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd)
-        {
-            _stashOn = !_stashOn; _stashAsked = _stashOn;
-        }
-        _stashKeyDown = stashKey;
 
         // F5 adds the nearest not-yet-selected landmark to the path selection; F7 clears it.
         // Both debounced.
@@ -2969,10 +2948,11 @@ public sealed class RadarApp : IDisposable
         if (price) _tools.PriceKey(_gameHwnd, _window.Width, _window.Height, ScreenToClientPoint); else _tools.RegexKey(_gameHwnd);
     }
 
-    private void ShowToast(string text)
+    private void ShowToast(string text) => ShowToast(text, 1600);
+    private void ShowToast(string text, int milliseconds)
     {
         _toastText = text;
-        _toastUntilUtc = DateTime.UtcNow.AddMilliseconds(1600);
+        _toastUntilUtc = DateTime.UtcNow.AddMilliseconds(milliseconds);
         Console.WriteLine("\n" + text);
     }
 
@@ -4332,7 +4312,7 @@ public sealed class RadarApp : IDisposable
         _settings.Save();
     }
 
-    /// <summary>Show the control panel (F12 / tray): its own window, or the default browser when WebView2 is
+    /// <summary>Show the control panel (F3 / tray): its own window, or the default browser when WebView2 is
     /// missing or the radar runs with --no-panel. Nothing is sent to the game.</summary>
     private void OpenDashboard()
     {
@@ -4340,7 +4320,7 @@ public sealed class RadarApp : IDisposable
         var url = $"http://localhost:{_settings.ApiPort}/";
         try
         {
-            Console.WriteLine($"F12 — opening {url}");
+            Console.WriteLine($"F3 — opening {url}");
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch (Exception ex) { Console.Error.WriteLine($"Open dashboard failed: {ex.Message}"); }

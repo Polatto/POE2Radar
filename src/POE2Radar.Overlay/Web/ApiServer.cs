@@ -78,6 +78,7 @@ public sealed class ApiServer : IDisposable
     private readonly Action<IReadOnlyList<(string tag, string color, bool track, bool nav, bool arrow)>>? _atlasHighlight;
     // Version/update info provider ({current, latest, updateAvailable, url}) for the dashboard banner.
     private readonly Func<object>? _version;
+    private readonly Func<string?>? _startUpdate;     // POST /api/update; the answer is why it can't, null = started
     // Diagnostics: cheap attach/offset health ({gameStateResolved, areaCode, atlasOpen, …}) for /api/diag/snapshot.
     private readonly Func<object>? _diagHealth;
     private volatile bool _running;
@@ -107,7 +108,8 @@ public sealed class ApiServer : IDisposable
         Func<object>? diagHealthProvider = null,
         int port = 7777,
         Func<object>? atlasHideoutsProvider = null,
-        Func<object>? hideoutRewardsProvider = null)
+        Func<object>? hideoutRewardsProvider = null,
+        Func<string?>? startUpdate = null)
     {
         _state = state;
         _atlas = atlasProvider;
@@ -116,6 +118,7 @@ public sealed class ApiServer : IDisposable
         _atlasSelect = atlasSelect;
         _atlasHighlight = atlasHighlight;
         _version = versionProvider;
+        _startUpdate = startUpdate;
         _diagHealth = diagHealthProvider;
         _settings = settings;
         _navGet = navGet;
@@ -454,6 +457,15 @@ public sealed class ApiServer : IDisposable
                 Write(ctx, 200, JsonSerializer.Serialize(_atlasHideouts?.Invoke() ?? new { open = false, list = Array.Empty<object>() }, Json));
                 break;
 
+            case "/api/update":
+            {
+                if (ctx.Request.HttpMethod != "POST") { Write(ctx, 405, JsonSerializer.Serialize(new { error = "method not allowed" }, Json)); break; }
+                if (!IsLoopbackHost(ctx.Request)) { Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json)); break; }
+                var why = _startUpdate == null ? "not available" : _startUpdate();
+                Write(ctx, why == null ? 200 : 409, JsonSerializer.Serialize(why == null ? new { ok = true } : (object)new { error = why }, Json));
+                break;
+            }
+
             case "/api/hideout-rewards":
                 Write(ctx, 200, JsonSerializer.Serialize(_hideoutRewards?.Invoke() ?? new { rewards = Array.Empty<object>() }, Json));
                 break;
@@ -617,7 +629,7 @@ public sealed class ApiServer : IDisposable
         hpBars = _settings.HpBars,   // monster HP-bar geometry (width/height/offset)
         terrain = _settings.Terrain, // walkable-terrain bitmap colors/transparency
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
-        priceCheck = _settings.PriceCheck, regexMenu = _settings.RegexMenu, stashPrices = _settings.StashPrices,
+        priceCheck = _settings.PriceCheck, regexMenu = _settings.RegexMenu,
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
@@ -813,13 +825,6 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "regexMenu" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParse<RegexMenuSettings>(p.Value) is { } rx) { rx.Hotkey = rx.Hotkey is < 0 or > 0xFE ? 0x75 : rx.Hotkey; _settings.RegexMenu = rx; applied.Add(p.Name); }
-                    break;
-                case "stashPrices" when p.Value.ValueKind == JsonValueKind.Object:
-                    if (TryParse<StashPriceSettings>(p.Value) is { } sp)
-                    {
-                        sp.Hotkey = sp.Hotkey is < 0 or > 0xFE ? 0x72 : sp.Hotkey; sp.MinChaos = Math.Max(0, sp.MinChaos); sp.HighlightMinChaos = Math.Max(0, sp.HighlightMinChaos);
-                        _settings.StashPrices = sp; applied.Add(p.Name);
-                    }
                     break;
                 case "hoverPrice" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseHoverPrice(p.Value, out var hp)) { _settings.HoverPrice = hp; applied.Add(p.Name); }

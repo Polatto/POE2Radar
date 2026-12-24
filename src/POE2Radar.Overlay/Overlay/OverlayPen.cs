@@ -205,14 +205,6 @@ internal sealed class OverlayPen : IDisposable
         Text(text, Face.Strong, x + U(7), y, ChipHeight, gold ? Skin.Wait : color);
     }
 
-    /// <summary>A chip small enough for an item slot: centred on <paramref name="midX"/>, ending at <paramref name="bottom"/>.</summary>
-    public void Tag(string text, float midX, float bottom, Color4 color)
-    {
-        float w = MathF.Round(Width(text, Face.SmallStrong) + U(6)), h = U(17), x = MathF.Round(midX - w * 0.5f), y = MathF.Round(bottom - h);
-        Fill(new RawRectF(x, y, x + w, y + h), Skin.Plate.Fade(0.93f), U(3));
-        Text(text, Face.SmallStrong, x + U(3), y, h, color);
-    }
-
     private void ClearText() { foreach (var l in _layouts.Values) l.Layout.Dispose(); _layouts.Clear(); }
 
     public void Dispose()

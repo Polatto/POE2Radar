@@ -215,15 +215,6 @@ public sealed class PriceBook
         return ex >= 1000 ? $"{ex:0} ex" : $"{ex:0.##} ex";
     }
 
-    /// <summary><see cref="Format"/> for a label that has to fit in an item slot: two digits and "c" for chaos ("2.4 div", "12c").</summary>
-    public string FormatShort(double ex, string? item = null)
-    {
-        var show = UnitFor(ex, item);
-        var v = show == "div" ? ex / ExPerDivine : show == "chaos" ? ex / ExPerChaos : ex;
-        var n = v >= 9.95 ? $"{v:0}" : v >= 0.095 ? $"{v:0.#}" : v >= 0.0095 ? $"{v:0.##}" : "<0.01";
-        return show == "chaos" ? n + "c" : $"{n} {show}";
-    }
-
     /// <summary>The currency a value is shown in: "div", "chaos" or "ex".</summary>
     private string UnitFor(double ex, string? item)
     {

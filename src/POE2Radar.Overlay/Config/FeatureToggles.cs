@@ -39,6 +39,8 @@ public static class FeatureToggles
         new("alwaysShowOverlay", "Always show overlay", "Overlay", s => s.AlwaysShowOverlay, (s, v) => s.AlwaysShowOverlay = v,
             "Draw even when PoE2 is not focused"),
 
+        new("autoUpdate", "Update when it opens", "Overlay", s => s.AutoUpdate, (s, v) => s.AutoUpdate = v, "Installs a newer version from GitHub when the program opens"),
+
         // ── Radar ──
         new("showTerrain", "Terrain", "Radar", s => s.ShowTerrain, (s, v) => s.ShowTerrain = v, "Walkable-terrain bitmap"),
         new("showPlayerBlip", "Player blip", "Radar", s => s.ShowPlayerBlip, (s, v) => s.ShowPlayerBlip = v, "Dot marking your own position"),
@@ -67,7 +69,6 @@ public static class FeatureToggles
         // ── Prices ──
         new("priceCheck.enabled", "Price check", "Prices", s => s.PriceCheck.Enabled, (s, v) => s.PriceCheck.Enabled = v, "Price of the item under the mouse, from the trade site"),
         new("regexMenu.enabled", "Regex menu", "Prices", s => s.RegexMenu.Enabled, (s, v) => s.RegexMenu.Enabled = v, "Copies one of your saved stash searches"),
-        new("stashPrices.enabled", "Stash prices", "Prices", s => s.StashPrices.Enabled, (s, v) => s.StashPrices.Enabled = v, "The key that prices the currency of the open stash tab and the inventory"),
         new("groundItems.enabled", "Ground loot values", "Prices", s => s.GroundItems.Enabled, (s, v) => s.GroundItems.Enabled = v,
             "Value labels on dropped items (also gates runeforge/ritual chips)"),
         new("groundItems.anchorValuesToTags", "Anchor values to loot tags", "Prices", s => s.GroundItems.AnchorValuesToTags, (s, v) => s.GroundItems.AnchorValuesToTags = v),
@@ -153,22 +154,24 @@ public static class FeatureToggles
 
     public static Feature? TryGet(string? id) => id != null && ById.TryGetValue(id, out var f) ? f : null;
 
+    /// <summary>F3 opens the control panel. F12 is the Steam screenshot key and F8 the game's: neither can be ours.</summary>
+    public const int PanelVk = 0x72;
+
     /// <summary>Built-in (hard-wired) overlay hotkeys; a toggle binding on one of these VKs is rejected.
     /// Mirrors RadarApp.HandleHotkeys (F5/F7 paths, F9 quit, F10 atlas route pick,
-    /// F12 dashboard) plus the configurable price-unit key (HoverPrice.UnitHotkey, default F11).</summary>
+    /// F3 control panel) plus the configurable price-unit key (HoverPrice.UnitHotkey, default F11).</summary>
     public static IReadOnlyList<(int Vk, string Label)> BuiltInHotkeys(RadarSettings s)
     {
         var list = new List<(int, string)>
         {
-            (0x74, "F5 · route to nearest"), (0x76, "F7 · clear routes"),
-            (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"), (0x7B, "F12 · open dashboard"),
+            (PanelVk, "F3 · control panel"), (0x74, "F5 · route to nearest"), (0x76, "F7 · clear routes"),
+            (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"),
         };
         var unit = s.HoverPrice?.UnitHotkey ?? 0;
         if (unit > 0) list.Add((unit, $"{VkName(unit)} · price unit"));
         if (s.PriceCheck is { Enabled: true, Hotkey: > 0 } pc) list.Add((pc.Hotkey, $"{VkName(pc.Hotkey)} · price check"));
         if (s.RegexMenu is { Enabled: true, Hotkey: > 0 } rx) list.Add((rx.Hotkey, $"{VkName(rx.Hotkey)} · regex menu"));
-        if (s.StashPrices is { Enabled: true, Hotkey: > 0 } sp) list.Add((sp.Hotkey, $"{VkName(sp.Hotkey)} · stash prices"));
-        return list;
+        return list.OrderBy(k => k.Item1).ToList();
     }
 
     /// <summary>Validate a binding; null = OK, else the reason it's rejected.</summary>

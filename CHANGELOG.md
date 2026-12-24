@@ -6,6 +6,9 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 - **The breach you defend** is marked like a breach, with the word *Defend*, stays on the map after you walk away and turns gray once it is over. It used to show as a small plain point.
 - **The temple entrance** (the waygate to the Vaal Ruins) shows up by that name, with an icon of its own, and no longer starts a route by itself. Pick it in the destination list to draw one.
+- **The radar updates itself.** When it opens, it looks for a newer version here on GitHub, checks the file against the SHA-256 GitHub publishes, installs it and opens again. *Not now* puts it off. If a version comes out while you play, the radar says so in the game and the panel gets an *Update now* button. The version it replaced stays in the same folder as `POE2Radar.Overlay.previous.exe`, and opening that one is the way back. Turn it off under *Diagnostics*, *Update when the radar opens*. This is the last version you need to download by hand.
+- **F3 opens the control panel**, instead of F12, which is the Steam screenshot key.
+- **Removed: prices on the stash and the inventory** (F3). The price of the item under the mouse and the price check are still there.
 
 ## 0.25.0 (2026-12-24)
 

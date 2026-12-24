@@ -67,7 +67,9 @@ h1 { font-size: 28px; } #lead { color: var(--mail); text-wrap: pretty; }
 #hits li span, #hits li small { display: block; } #hits small { color: var(--mail); font-size: 14px; }
 #hits li[aria-selected=true], #hits li:not(.none):hover { background: var(--rivet); } #hits .none { color: var(--mail); cursor: default; }
 #hits li[aria-selected=true] small, #hits li:hover small { color: var(--ivory-2); }
-.banner { display: flex; align-items: center; gap: 12px; margin: 0 32px 16px; padding: 10px 16px; border: 1px solid var(--rivet); border-radius: var(--r-card); background: var(--plate); }
+.banner { display: flex; min-height: 54px; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 32px 16px; padding: 10px 16px; border: 1px solid var(--rivet); border-radius: var(--r-card); background: var(--plate); }
+.banner progress { flex: 1; min-width: 120px; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--rivet); overflow: hidden; }
+.banner progress::-webkit-progress-bar { background: var(--rivet); } .banner progress::-webkit-progress-value { background: var(--blue); transition: inline-size 400ms linear; }
 .banner a { display: inline-flex; align-items: center; gap: 6px; color: var(--blue); text-underline-offset: 3px; }
 #tabs { position: relative; display: flex; gap: 24px; padding: 0 32px; border-bottom: 1px solid var(--rivet-2); }
 /* One line for all the tabs: it slides from one to the other (placed by app.js). */
