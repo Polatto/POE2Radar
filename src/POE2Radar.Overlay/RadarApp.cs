@@ -198,15 +198,12 @@ public sealed class RadarApp : IDisposable
     private Poe2Live.TerrainData? _terrain;                 // world only
     private long _terrainCheckAt;                           // world only: next walkable-grid change poll (Stopwatch ticks)
     private int _bossRescans;                               // world only: per-area "Map Boss" landmark re-scan budget
-    // Per-area memory of hostile rare/unique monsters (RememberRareUnique): entity id -> last-seen dot. World only.
-    private readonly Dictionary<uint, Poe2Live.EntityDot> _rareMemory = new();
-    private readonly HashSet<uint> _rarePresent = new();    // world-thread scratch
-    // The remembered rares NOT in this tick's entity list (published in the snapshot; world only).
-    private IReadOnlyList<Poe2Live.EntityDot> _rememberedRares = Array.Empty<Poe2Live.EntityDot>();
-    // A remembered rare whose last-known spot is this close (grid cells, ~650 world units, well inside the
-    // network bubble) while it is ABSENT from the entity list is gone (died/despawned/moved) -> forgotten.
-    private const float RareForgetRadius = 60f;
-    private const int RareMemoryCap = 400;
+    // Per-area memory of rares/uniques, breaches and rare chests (RememberRareUnique, RememberFinds). World only.
+    private readonly SeenMemory _seen = new();
+    private IReadOnlyList<Poe2Live.EntityDot> _asleep = Array.Empty<Poe2Live.EntityDot>();   // breaches/chests the game has not switched on
+    private long _asleepAt;                                 // next read of that list (Stopwatch ticks): it is long and nothing in it moves
+    // What it remembers that is NOT in this tick's entity list (published in the snapshot; world only).
+    private IReadOnlyList<Poe2Live.EntityDot> _remembered = Array.Empty<Poe2Live.EntityDot>();
     private int _charLevel;                                 // world only (published in the snapshot)
     private nint _lastAreaInstance;                         // world only: terrain-cache invalidation + atlas anchor
 
@@ -222,7 +219,7 @@ public sealed class RadarApp : IDisposable
         IReadOnlyList<SelectedPath> SelectedPaths,
         IReadOnlyList<LegendEntry> Legend,
         IReadOnlyList<string> SelectedSnapshot,
-        IReadOnlyList<Poe2Live.EntityDot> RememberedRares)
+        IReadOnlyList<Poe2Live.EntityDot> Remembered)
     {
         public static readonly WorldSnapshot Empty = new(
             false, 0, 0, "", 0, Array.Empty<Poe2Live.EntityDot>(), Array.Empty<Poe2Live.Landmark>(), null,
@@ -301,6 +298,8 @@ public sealed class RadarApp : IDisposable
 
     // ── Collapsible "POE2Radar" navigation menu widget state (drawn always-on; persisted corner). ──
     private bool _navMenuExpanded;                                       // dropdown open? (default collapsed)
+    private readonly NavMenuMotion _navMotion = new();                    // render thread: the menu opening and closing
+    private long _navStepAt;
 
     public void RequestShutdown() => _shutdown = true;
 
@@ -549,6 +548,37 @@ public sealed class RadarApp : IDisposable
             if (n > 0) _displayRules.Replace(rules);
             _settings.EssenceRuleV1 = true; _settings.Save();
             Console.WriteLine($"Display rules: added the essence-crystal path to {n} Essence rule(s).");
+        }
+        // One-time: same for the breach, whose object is named after the league ("Brequel/BrequelInitiator", ✓ live 2026-12-23):
+        // the stock Breach rule never fired and the breach drew small, as a plain point of interest.
+        if (!_settings.BreachRuleV1)
+        {
+            var rules = _displayRules.All.ToList();
+            var n = 0;
+            foreach (var r in rules)
+                if (string.Equals(r.Name, "Breach", StringComparison.OrdinalIgnoreCase) && r.Match is { Count: > 0 }
+                    && !r.Match.Any(m => m.Contains("Brequel", StringComparison.OrdinalIgnoreCase)))
+                { r.Match = new List<string>(r.Match) { SeenMemory.BreachPath }; n++; }
+            if (n > 0) _displayRules.Replace(rules);
+            _settings.BreachRuleV1 = true; _settings.Save();
+            Console.WriteLine($"Display rules: added the breach's own path to {n} Breach rule(s).");
+        }
+        // One-time: the Abyss pits get a rule of their own; without it they drew small, as a plain point of interest.
+        if (!_settings.AbyssRuleV1)
+        {
+            var rules = _displayRules.All.ToList();
+            if (!rules.Any(r => r.Match.Any(m => m.Contains("AbyssFinalNode", StringComparison.OrdinalIgnoreCase))))
+            {
+                var at = rules.FindIndex(r => string.Equals(r.Name, "Breach", StringComparison.OrdinalIgnoreCase));
+                rules.Insert(at < 0 ? 0 : at + 1, new DisplayRule
+                {
+                    Name = "Abyss", Match = new() { SeenMemory.AbyssPath }, Categories = new() { "Object", "Other" },
+                    Shape = "Diamond", Color = "#9BE22D", Opacity = 1f, Size = 7f,
+                });
+                _displayRules.Replace(rules);
+                Console.WriteLine("Display rules: added the Abyss pit rule.");
+            }
+            _settings.AbyssRuleV1 = true; _settings.Save();
         }
         // One-time: 1.0 league (Conquerors of Wraeclast) supply chests — "Metadata/Chests/Conquerors/SuppliesChestCampaign"
         // (✓ live 2026-12-17, Magic rarity, MinimapIcon POI). Own marker while UNOPENED; inserted first (rules are
@@ -2209,7 +2239,7 @@ public sealed class RadarApp : IDisposable
         var entities = worldFresh ? snap.Entities : Array.Empty<Poe2Live.EntityDot>();
         var landmarks = worldFresh ? snap.Landmarks : Array.Empty<Poe2Live.Landmark>();
         var terrain = worldFresh ? snap.Terrain : null;
-        var rememberedRares = worldFresh ? snap.RememberedRares : Array.Empty<Poe2Live.EntityDot>();
+        var remembered = worldFresh ? snap.Remembered : Array.Empty<Poe2Live.EntityDot>();
         var selectedPaths = worldFresh ? snap.SelectedPaths : Array.Empty<SelectedPath>();
         var legend = worldFresh ? snap.Legend : (IReadOnlyList<LegendEntry>)Array.Empty<LegendEntry>();
         var hpTargets = worldFresh ? (IReadOnlyList<HpBarTarget>)_hpFrame : Array.Empty<HpBarTarget>();
@@ -2229,6 +2259,7 @@ public sealed class RadarApp : IDisposable
         // "Always show" draws the overlay even when PoE2 isn't focused (for dashboard calibration).
         var drawActive = realActive || _settings.AlwaysShowOverlay;
         var atlasProj = AtlasProjection(); // resolution-correct (auto from window height) or manual calib
+        var (navOpen, navDrop) = StepNavMenu(realActive);
         var ctx = new RenderContext(
             InGame: inGame,
             Active: drawActive,
@@ -2263,6 +2294,8 @@ public sealed class RadarApp : IDisposable
             SelectedPaths: selectedPaths,
             Legend: legend,
             NavMenuExpanded: _navMenuExpanded,
+            NavOpen: navOpen,
+            NavDrop: navDrop,
             NavMenuCorner: _settings.NavMenuCorner,
             Styles: _settings.Styles,
             HpBars: _settings.HpBars,
@@ -2272,7 +2305,7 @@ public sealed class RadarApp : IDisposable
             Resolve: _resolveEntity,
             ResolveTile: _resolveTileDraw,
             MarkRareUnique: _settings.AlwaysMarkRareUnique,
-            RememberedRares: rememberedRares,
+            Remembered: remembered,
             AtlasOpen: ar.Open,
             AtlasNodes: _atlasMarkFrame,   // marks with per-frame-fresh relPos (smooth pan), not the baked world-walk positions
             // Projection: derived live from the window height (UIscale = winH/1600) × live zoom. relPos is
@@ -2370,7 +2403,7 @@ public sealed class RadarApp : IDisposable
             // First grid-change / boss re-scan poll 2 s in (by then _landmarks belongs to THIS area).
             _bossRescans = 0;
             _terrainCheckAt = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 2;
-            _rareMemory.Clear();
+            _seen.Clear(); _asleep = Array.Empty<Poe2Live.EntityDot>(); _asleepAt = 0;
         }
         var areaHash = _live.AreaHash(areaInstance);
         var areaLevel = _live.AreaLevel(areaInstance);
@@ -2401,7 +2434,10 @@ public sealed class RadarApp : IDisposable
         // Accumulate any newly-seen monster mod ids into the persistent catalog (debounced write)
         // so the dashboard rule editor can offer them and they survive restarts / new content.
         _modCatalog.Observe(_entities);
-        UpdateRareMemory(player);
+        var nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (!_settings.RememberFinds) _asleep = Array.Empty<Poe2Live.EntityDot>();
+        else if (nowTicks >= _asleepAt) { _asleep = _live.SleepingFinds(areaInstance); _asleepAt = nowTicks + System.Diagnostics.Stopwatch.Frequency / 3; }
+        _remembered = _seen.Update(_entities, _asleep, player, _settings.RememberRareUnique, _settings.RememberFinds);
         // If the user edited the custom landmark patterns, drop the cached per-area scan so it
         // rebuilds with the new patterns this tick (otherwise it only refreshes on zone change).
         if (_landmarkPatterns.Generation != _landmarkGen)
@@ -2521,7 +2557,7 @@ public sealed class RadarApp : IDisposable
         // Publish the whole immutable world snapshot atomically for the render thread.
         _world = new WorldSnapshot(true, areaHash, areaLevel, areaCode, _charLevel,
             _entities, _landmarks, _terrain, hpSpecs, itemLabels, _selectedPaths, _legend, _selectedSnapshot,
-            _rememberedRares);
+            _remembered);
     }
 
     /// <summary>
@@ -2537,6 +2573,22 @@ public sealed class RadarApp : IDisposable
                          && OverlayNative.GetCursorPos(out var pt)
                          && HitTestWidget(ScreenToClientPoint(pt)) is not null;
         _window.SetClickThrough(!overWidget);
+    }
+
+    /// <summary>Advance the menu animation: it opens while the cursor rests on it (read only) or while its list is pinned.</summary>
+    private (float Open, float Drop) StepNavMenu(bool active)
+    {
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        var seconds = (float)((now - _navStepAt) / (double)System.Diagnostics.Stopwatch.Frequency);
+        _navStepAt = now;
+        var hovered = false;
+        if (active && _renderer.LegendRowRects.Any(r => r.Action == "menu-toggle") && OverlayNative.GetCursorPos(out var pt))
+        {
+            var (x, y) = ScreenToClientPoint(pt);
+            var r = _renderer.NavRect;
+            hovered = x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom;
+        }
+        return _navMotion.Step(hovered, _navMenuExpanded, seconds);
     }
 
     /// <summary>Convert a screen-space cursor point to the overlay window's client coords.</summary>
@@ -3022,9 +3074,9 @@ public sealed class RadarApp : IDisposable
         // Only entities the map actually draws: a disabled/Hide rule (e.g. the user turned the Breach rule off)
         // removes the icon AND its eligibility as a nav target.
         var pois = _entities
-            .Where(e => e.IsAlive && !e.IconComplete && EntityShownByRules(e))
+            .Where(e => e.IsAlive && !e.IconComplete && !e.Done && !SeenMemory.IsRitualExtra(e.Metadata) && EntityShownByRules(e))
             .Select(e => (e, nav: (_displayRules.Resolve(e)?.Navigable ?? false) && MonolithNavAllowed(e)))
-            .Where(x => x.e.Poi
+            .Where(x => x.e.Poi || SeenMemory.Fixed(x.e.Metadata) != FixedMechanic.None
                         || (x.e.Category == Poe2Live.EntityCategory.Monster && x.e.Rarity == Poe2Live.Rarity.Unique)
                         || x.nav)
             .OrderBy(x => NumVec2.DistanceSquared(x.e.Grid, player));
@@ -3035,17 +3087,17 @@ public sealed class RadarApp : IDisposable
             targets.Add(new NavTarget(id, EntityLabel(e.Metadata), e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
         }
 
-        // (c) Remembered rares/uniques (out of network range, RememberRareUnique): same id scheme and the same
-        // eligibility as (b) (unique, or a rule with Auto-path), so a boss seen once stays pickable/routable to
-        // its last-known spot; TryResolveTargetGrid falls back to the remembered position.
-        foreach (var e in _rememberedRares.OrderBy(r => NumVec2.DistanceSquared(r.Grid, player)))
+        // (c) Remembered rares/uniques, breaches and chests (out of network range): same id scheme and the same eligibility
+        // as (b), so a boss or a breach seen once stays pickable/routable to its last-known spot; TryResolveTargetGrid
+        // falls back to the remembered position.
+        foreach (var e in _remembered.OrderBy(r => NumVec2.DistanceSquared(r.Grid, player)))
         {
-            if (!EntityShownByRules(e)) continue;
+            if (e.Done || !EntityShownByRules(e)) continue;
             var nav = _displayRules.Resolve(e)?.Navigable ?? false;
-            if (e.Rarity != Poe2Live.Rarity.Unique && !nav) continue;
+            if (!e.Poi && !(e.Category == Poe2Live.EntityCategory.Monster && e.Rarity == Poe2Live.Rarity.Unique) && !nav) continue;
             var id = "e:" + e.Id;
             if (!seen.Add(id)) continue;
-            targets.Add(new NavTarget(id, EntityLabel(e.Metadata) + " (last seen)", e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
+            targets.Add(new NavTarget(id, EntityLabel(e.Metadata) + (SeenMemory.IsMonster(e) ? " (last seen)" : ""), e.Grid, e.Metadata, IsEntity: true, AutoPath: nav));
         }
 
         return targets;
@@ -3333,7 +3385,7 @@ public sealed class RadarApp : IDisposable
             if (!uint.TryParse(id[2..], out var entityId)) return false;
             foreach (var e in _entities)
                 if (e.Id == entityId) { grid = e.Grid; return true; }
-            if (_rareMemory.TryGetValue(entityId, out var remembered)) { grid = remembered.Grid; return true; }
+            if (_seen.TryGet(entityId, out var remembered)) { grid = remembered.Grid; return true; }
             return false;
         }
 
@@ -3416,47 +3468,6 @@ public sealed class RadarApp : IDisposable
         }
     }
 
-    /// <summary>
-    /// Per-area memory of hostile RARE / UNIQUE monsters (RememberRareUnique, world thread). Monsters only
-    /// exist in the entity list inside the network bubble, so without this their markers vanish when you walk
-    /// away. Each tick: every present alive hostile rare/unique is (re)stored with its latest dot; one seen dead
-    /// is forgotten; one ABSENT while you stand within <see cref="RareForgetRadius"/> of its last-known spot is
-    /// forgotten (it died/despawned/moved; if it moved it is re-added the moment it is seen again). The absent
-    /// remainder is published as <see cref="_rememberedRares"/> for the renderer (dimmed outline) and the nav
-    /// targets. Cleared on area change (in <see cref="WorldTick"/>) and when the setting is off.
-    /// </summary>
-    private void UpdateRareMemory(NumVec2 player)
-    {
-        if (!_settings.RememberRareUnique)
-        {
-            if (_rareMemory.Count > 0) _rareMemory.Clear();
-            _rememberedRares = Array.Empty<Poe2Live.EntityDot>();
-            return;
-        }
-        _rarePresent.Clear();
-        foreach (var e in _entities)
-        {
-            _rarePresent.Add(e.Id);
-            if (e.Category != Poe2Live.EntityCategory.Monster
-                || (e.Rarity != Poe2Live.Rarity.Rare && e.Rarity != Poe2Live.Rarity.Unique)) continue;
-            if (!e.IsAlive || e.IsFriendly) { _rareMemory.Remove(e.Id); continue; }
-            if (_rareMemory.Count < RareMemoryCap || _rareMemory.ContainsKey(e.Id)) _rareMemory[e.Id] = e;
-        }
-        if (_rareMemory.Count == 0) { _rememberedRares = Array.Empty<Poe2Live.EntityDot>(); return; }
-
-        var r2 = RareForgetRadius * RareForgetRadius;
-        List<uint>? forget = null;
-        var absent = new List<Poe2Live.EntityDot>();
-        foreach (var (id, dot) in _rareMemory)
-        {
-            if (_rarePresent.Contains(id)) continue;
-            if (NumVec2.DistanceSquared(dot.Grid, player) < r2) { (forget ??= new()).Add(id); continue; }
-            absent.Add(dot);
-        }
-        if (forget is not null) foreach (var id in forget) _rareMemory.Remove(id);
-        _rememberedRares = absent;
-    }
-
     /// <summary>Snapshot the immutable terrain + player/goal and hand a replan request to the worker
     /// (marks the tracker in-flight). No A* on this thread.</summary>
     private void EnqueueReplan(string id, RouteTracker tracker, NumVec2 goal)
@@ -3504,6 +3515,7 @@ public sealed class RadarApp : IDisposable
     private static string EntityLabel(string metadata)
     {
         if (string.IsNullOrEmpty(metadata)) return "(entity)";
+        if (SeenMemory.Fixed(metadata) is var kind and not FixedMechanic.None) return kind == FixedMechanic.Supply ? "Supply Chest" : kind.ToString();
 
         // Prefer a curated friendly name from the entity-name table when one exists
         // (e.g. "Lightning Wraith"); fall back to the path-derived prettifier below.

@@ -262,9 +262,9 @@ public sealed record RenderContext(
     // Always mark alive hostile rare/unique monsters (fallback icon when no rule draws them + rarity ring).
     // Mirrors RadarSettings.AlwaysMarkRareUnique.
     bool MarkRareUnique = true,
-    // Remembered hostile rares/uniques that left the network bubble (RememberRareUnique): last-known dots,
+    // Remembered rares/uniques, breaches and rare chests that left the network bubble (Core SeenMemory): last-known dots,
     // drawn as a dimmed outline under the live entity markers. Null/empty when off.
-    IReadOnlyList<Poe2Live.EntityDot>? RememberedRares = null,
+    IReadOnlyList<Poe2Live.EntityDot>? Remembered = null,
     // ── Atlas overlay (takes precedence over the minimap/radar when the Atlas screen is open). ──
     bool AtlasOpen = false,                       // the Atlas screen is open → draw atlas highlights + route, suppress radar
     IReadOnlyList<AtlasMark>? AtlasNodes = null,   // tracked/arrowed nodes to highlight (canvas-space coords)
@@ -350,4 +350,7 @@ public sealed record RenderContext(
     float GameIconScale = 1f,
     bool ShowIconLabels = true,
     // Brief on-screen notice (e.g. "Price unit: Divine" after the unit hotkey); null = none.
-    string? Toast = null);
+    string? Toast = null,
+    // Menu animation (NavMenuMotion): 0 = only the mark, 1 = header bar; then 1 = list fully down.
+    float NavOpen = 0f,
+    float NavDrop = 0f);

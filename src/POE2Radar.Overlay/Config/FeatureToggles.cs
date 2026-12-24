@@ -45,6 +45,7 @@ public static class FeatureToggles
         new("gameIcons", "Game icons", "Radar", s => s.GameIcons, (s, v) => s.GameIcons = v, "Use the game's own map icons instead of drawn shapes"),
         new("showIconLabels", "Icon names", "Radar", s => s.ShowIconLabels, (s, v) => s.ShowIconLabels = v, "Text next to the game icons"),
         new("hideJunk", "Hide junk entities", "Radar", s => s.HideJunk, (s, v) => s.HideJunk = v, "Suppress cosmetic / FX / daemon dots"),
+        new("rememberFinds", "Mechanics from farther away", "Radar", s => s.RememberFinds, (s, v) => s.RememberFinds = v),
         new("showNavPaths", "Navigation paths", "Radar", s => s.ShowNavPaths, (s, v) => s.ShowNavPaths = v,
             "Draw the A* routes to selected nav targets (map + ground)"),
 
@@ -134,7 +135,7 @@ public static class FeatureToggles
     {
         "atlasRulesInitialized", "atlasTargetsSeeded", "atlasIslandRulesMigrated", "atlasGroupsSeeded",
         "abyssRuleSeeded", "iconDefaultsApplied", "iconDefaultsApplied2", "ruleCleanupV1", "mechanicLabelsV1",
-        "groundDefaultsV2", "iconSizesV1", "builtInTileRulesSeeded", "essenceRuleV1", "suppliesRuleV1",
+        "groundDefaultsV2", "iconSizesV1", "builtInTileRulesSeeded", "essenceRuleV1", "breachRuleV1", "abyssRuleV1", "suppliesRuleV1",
         "atlasDrawAll",            // debug: draw every atlas node
         "showPath", "drawAllLandmarkPaths", // legacy reserved flags, never wired (showNavPaths is the live one)
         // Per-icon Enabled flags other than the landmark layer only seed the display rules on first run;

@@ -285,7 +285,7 @@ public sealed class ApiServer : IDisposable
                     {
                         id = e.Id, addr = $"0x{e.Address:X}", category = e.Category.ToString(), metadata = e.Metadata,
                         name = EntityNameResolver.Shared.ResolveOrShorten(e.Metadata),
-                        poi = e.Poi, iconComplete = e.IconComplete, opened = e.Opened, reaction = e.Reaction, friendly = e.IsFriendly, rarity = e.Rarity.ToString(),
+                        poi = e.Poi, iconComplete = e.IconComplete, done = e.Done, opened = e.Opened, reaction = e.Reaction, friendly = e.IsFriendly, rarity = e.Rarity.ToString(),
                         mods = e.ModList, itemArt = e.ItemArt, itemName = e.ItemName,
                         x = e.Grid.X, y = e.Grid.Y, hpCur = e.HpCur, hpMax = e.HpMax,
                         alive = e.HpMax <= 0 || e.HpCur > 0,
@@ -592,6 +592,7 @@ public sealed class ApiServer : IDisposable
         showIconLabels = _settings.ShowIconLabels,
         alwaysMarkRareUnique = _settings.AlwaysMarkRareUnique,
         rememberRareUnique = _settings.RememberRareUnique,
+        rememberFinds = _settings.RememberFinds,
         fpsCap = _settings.FpsCap,
         hpBarNormal = _settings.HpBarNormal,
         hpBarMagic = _settings.HpBarMagic,
@@ -724,6 +725,7 @@ public sealed class ApiServer : IDisposable
                 case "showIconLabels" when TryBool(p.Value, out var b): _settings.ShowIconLabels = b; applied.Add(p.Name); break;
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;
                 case "rememberRareUnique" when TryBool(p.Value, out var b): _settings.RememberRareUnique = b; applied.Add(p.Name); break;
+                case "rememberFinds" when TryBool(p.Value, out var b): _settings.RememberFinds = b; applied.Add(p.Name); break;
                 case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = n <= 0 ? 0 : Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
                 case "hpBarNormal" when TryBool(p.Value, out var b): _settings.HpBarNormal = b; applied.Add(p.Name); break;
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;

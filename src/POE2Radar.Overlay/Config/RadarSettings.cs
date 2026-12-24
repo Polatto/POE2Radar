@@ -48,6 +48,9 @@ public sealed class RadarSettings
     // back in range and is gone, or you change area. Same display rules as the live marker (Hide wins;
     // with no rule it needs AlwaysMarkRareUnique). On by default.
     public bool RememberRareUnique { get; set; } = true;
+    // The same for the fixed mechanics (breach, Abyss, supply chest), strongboxes, shrines and rare/unique chests, which also show up
+    // before the game switches them on (Core SeenMemory). On by default.
+    public bool RememberFinds { get; set; } = true;
 
     // ── Overlay render/present rate (Hz). The overlay redraws + UpdateLayeredWindow-blits at this
     //    rate; lower = less CPU/GPU tax on the game (the blit cost is proportional to resolution).
@@ -258,6 +261,10 @@ public sealed class RadarSettings
     public ExpeditionPlannerSettings ExpeditionPlanner { get; set; } = new();
     // One-time guard: adds the 1.0 essence-crystal path ("MiscellaneousObjects/Monolith") to the Essence rule's Match.
     public bool EssenceRuleV1 { get; set; }
+    // One-time guard: adds the breach's own path ("Brequel/BrequelInitiator") to the Breach rule's Match.
+    public bool BreachRuleV1 { get; set; }
+    // One-time guard: adds the Abyss pit rule ("Abyss/AbyssFinalNode") after the Breach one.
+    public bool AbyssRuleV1 { get; set; }
     // One-time guard: inserts the 1.0 league "Supplies" chest rule (Metadata/Chests/Conquerors/SuppliesChest*, unopened) at the top.
     public bool SuppliesRuleV1 { get; set; }
 
@@ -725,7 +732,8 @@ public sealed class RadarStyles
         // Ritual/Breach/Essence are gated to the mechanic MARKER (Object/Other) so the bare substring can't
         // hijack the league's combat monsters (e.g. "Metadata/Monsters/LeagueRitual/…", "…LeagueBreach/…").
         new() { Name = "Ritual",     Match = new() { "Ritual" }, Categories = new() { "Object", "Other" },  Shape = "Star",     Color = "#FF3355", Opacity = 1f, Size = 7f },
-        new() { Name = "Breach",     Match = new() { "Breach" }, Categories = new() { "Object", "Other" },  Shape = "Portal",   Color = "#A64DFF", Opacity = 1f, Size = 7f },
+        new() { Name = "Breach",     Match = new() { "Breach", "Brequel/BrequelInitiator" }, Categories = new() { "Object", "Other" },  Shape = "Portal",   Color = "#A64DFF", Opacity = 1f, Size = 7f },
+        new() { Name = "Abyss",      Match = new() { "Abyss/AbyssFinalNode" }, Categories = new() { "Object", "Other" }, Shape = "Diamond", Color = "#9BE22D", Opacity = 1f, Size = 7f },
         // Match the league-strongbox DIRECTORY only ("Metadata/Chests/StrongBoxes/…") and gate to
         // Chest. The bare "Strongbox" term was too broad twice over: it tagged the box's spawned Vaal
         // guards (…Strongbox monsters — now excluded by the Chest gate) AND ordinary area chests that

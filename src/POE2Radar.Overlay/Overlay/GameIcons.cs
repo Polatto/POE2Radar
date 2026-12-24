@@ -61,7 +61,7 @@ public static class GameIcons
         ("Checkpoint", "Checkpoint"), ("Waypoint", "Waypoint"), ("GuildStash", "StashGuild"), ("MiscellaneousObjects/Stash", "StashPlayer"),
         ("TownPortal", "Portal"), ("AreaTransition", "Entrance"), ("QuestChests", "QuestObject"), ("QuestObjects", "QuestObject"),
         ("ReforgingBench", "CraftingBenchIcon"), ("TransmutationBench", "CraftingBenchIcon"), ("MapDevice", "MapDevice"),
-        ("Shrine", "ShrineActive"), ("LeagueRitual", "RitualRune"), ("RitualRune", "RitualRune"), ("Breach", "Breach"),
+        ("Shrine", "ShrineActive"), ("LeagueRitual", "RitualRune"), ("RitualRune", "RitualRune"), ("Breach", "Breach"), ("BrequelInitiator", "Breach"),
         ("EinharQuestMarker", "QuestObject"), ("Monsters/NPC/", "NPC"), ("Essence", "Essence"), ("MiscellaneousObjects/Monolith", "Essence"), ("Abyss", "AbyssPitActive"),
     };
     // Terrain tiles: free-form names, so only the words that say what the place is.
@@ -134,26 +134,38 @@ public static class GameIcons
 /// every frame looks grainy below ~40 px).</summary>
 public sealed class GameIconCache(IconSheet art) : IDisposable
 {
-    private readonly Dictionary<(string, int), ID2D1Bitmap?> _bitmaps = new();
+    private readonly Dictionary<(string, int, bool), ID2D1Bitmap?> _bitmaps = new();
     private byte[]? _sheet;      // premultiplied BGRA
     private int _stride;
     private bool _failed;
 
-    public unsafe ID2D1Bitmap? Get(ID2D1RenderTarget rt, string name, int size)
+    public unsafe ID2D1Bitmap? Get(ID2D1RenderTarget rt, string name, int size, bool gray = false)
     {
         size = Math.Clamp(size, 8, 128);
-        if (_bitmaps.TryGetValue((name, size), out var hit)) return hit;
+        if (_bitmaps.TryGetValue((name, size, gray), out var hit)) return hit;
         ID2D1Bitmap? bmp = null;
         var cell = art.CellOf(name);
         if (cell >= 0 && Sheet() is { } sheet)
         {
             var px = Resample(sheet, _stride, cell % GameIcons.Columns * GameIcons.Cell, cell / GameIcons.Columns * GameIcons.Cell, size);
+            if (gray) Gray(px);
             fixed (byte* p = px)
                 bmp = rt.CreateBitmap(new SizeI(size, size), (nint)p, (uint)(size * 4),
                     new BitmapProperties(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied)));
         }
-        _bitmaps[(name, size)] = bmp;
+        _bitmaps[(name, size, gray)] = bmp;
         return bmp;
+    }
+
+    /// <summary>Colour to gray, with the brightest spot of every icon at the same middle gray: a glowing icon would turn white otherwise,
+    /// and stand out more than the ones still to do. Premultiplied, so the luminance of the pixel as it is.</summary>
+    private static void Gray(byte[] px)
+    {
+        const int Brightest = 150;
+        static int Lum(byte[] a, int i) => (a[i] * 29 + a[i + 1] * 150 + a[i + 2] * 77) >> 8;
+        var max = 1;
+        for (var i = 0; i < px.Length; i += 4) max = Math.Max(max, Lum(px, i));
+        for (var i = 0; i < px.Length; i += 4) px[i] = px[i + 1] = px[i + 2] = (byte)Math.Min(px[i + 3], Lum(px, i) * Brightest / max);
     }
 
     private byte[]? Sheet()

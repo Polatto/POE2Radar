@@ -2,6 +2,23 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## Unreleased
+
+### Added
+
+- **Mechanics from farther away.** Breaches, Abyss pits, supply chests, strongboxes, shrines and rare chests show up on the map, faded, before the game marks them, and stay there after you walk away. Turn it off under *Map*, *Mechanics from farther away*.
+- **Finished mechanics turn gray**: Breach, Abyss, Ritual and the supply chest. The last ritual, where you buy the Favours, turns red instead. Strongboxes, shrines and chests disappear once used.
+- Every ritual, breach, Abyss pit and supply chest still to do is in the destination list, so you can draw a route to it.
+
+### Changed
+
+- **The menu in the game is now only its icon**, so it stops covering the stash tabs. Rest the cursor on it to open the bar with the corner buttons, click to drop the list, and it opens and closes smoothly.
+
+### Fixed
+
+- Abyss pits have their own rule. They were drawn small, as a plain point of interest.
+- The Breach rule works again. The game calls the breach by another name, so it was drawn small, as a plain point of interest, and ignored the rule's icon and size.
+
 ## 0.24.0 (2026-12-23)
 
 ### Added

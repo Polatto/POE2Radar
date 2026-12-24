@@ -19,6 +19,7 @@ export const PAGES = [
         { path: 'mapBossLandmarks', name: 'Boss arena', help: 'Marks the arena as soon as the map loads.' },
         { path: 'useCuratedLandmarks', name: 'Plain names for landmarks', help: "Uses the community's name (boss, exit, reward) instead of the game's code." },
         { path: 'styles.landmark.enabled', name: 'Landmarks without a rule', help: 'Also marks the landmarks that have no icon in Icons and rules.' },
+        { path: 'rememberFinds', name: 'Mechanics from farther away', help: 'Breach, Abyss, supply chest, strongbox, shrine and rare chests: marked before the game does and kept after you walk away.' },
         { path: 'hideJunk', name: 'Hide clutter', help: 'Removes visual effects that the game lists as objects.' },
       ] },
       { title: 'Terrain color', rows: [

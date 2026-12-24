@@ -111,6 +111,8 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   feature registered in `FeatureToggles.cs` but not listed there shows up by itself under "New"; a new number needs a
   row in `settings.js` plus the usual `/api/settings` support. All UI text is in English, in the panel and over the game (numbers too: `Program.cs` sets the invariant culture). Set
   `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
+- Fixed mechanics (`rememberFinds`): `Core/Game/SeenMemory.cs` says what they are (Breach, Abyss, Ritual, supply chest) and remembers them out of range (pure logic);
+  `Poe2Live.ReadMechanic` reads the "finished" signal of each and `Poe2Live.SleepingFinds` the entity map the game has not switched on yet. Finished = `EntityDot.Done`, drawn in gray.
 - Hideout reward table (`atlasHideoutRewards`, `atlasHideoutOthers`): `Core/Game/HideoutRewards.cs` is the rule (pure logic, `Pick` = hidden / shown / star),
   `Web/hideout_rewards.json` the list of rewards the panel offers, read from the game's reward table (vector at `*(*(node+0x408)+0x28)`, stride
   0x4B, 1290 rows on 2026-12-23). A starred hideout is an `AtlasMark.Star` and an `always` goal of `AtlasNav.Solve`.

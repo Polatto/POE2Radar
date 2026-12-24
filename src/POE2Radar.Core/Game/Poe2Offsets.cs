@@ -191,6 +191,11 @@ public static class Poe2
         /// <summary>Grand Expedition detonator: an int that went 0→1 during the 2026-12-19 live test (placement or
         /// detonation — not pinned down). UNVERIFIED: used only as a change signal (Poe2Live.ReadDetonatorState).</summary>
         public const int DetonatorWord = 0x10;
+        /// <summary>✓ live 2026-12-23 → int64 array, one per state in the order the .ot declares them. A breach has only
+        /// encounter_state: 0 closed, 1 expanding, 2 enraged, 3 and 4 over (names from BrequelInitiator.ot). A ritual altar starts with
+        /// current_state: 0 monsters around, 1 ready, 2 running, 3 over, 4 over and Favours opened; on RitualRuneInteractable the
+        /// second is interaction_enabled, still 1 after the end only on the last altar, where the Favours are bought.</summary>
+        public const int States = 0x160;
     }
 
     /// <summary>RuneStation — the heap object behind a runeshape-monolith device (the persistent

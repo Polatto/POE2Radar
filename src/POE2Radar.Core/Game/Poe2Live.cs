@@ -64,8 +64,10 @@ public sealed partial class Poe2Live
         uint Id, nint Address, System.Numerics.Vector2 Grid, Vector3 World, EntityCategory Category, string Metadata,
         int HpCur, int HpMax, bool Poi, byte Reaction, Rarity Rarity, bool Opened, bool IconComplete = false,
         IReadOnlyList<string>? Mods = null, string? ItemArt = null, bool ItemIdentified = true, string? ItemName = null,
-        string IconId = "")
+        string IconId = "", bool Done = false)
     {
+        // Done (positional): a fixed mechanic (SeenMemory.Fixed) already played. Those never set Opened / IconComplete: that hides
+        // the marker, and this one stays, in gray.
         // IconId (positional): the MinimapIcons.dat id of the icon the game shows for it (ReadMinimapIconId); "" = none.
         // ItemName (positional): a dropped item's rendered BASE-TYPE display name (Base +0x10 → +0x30),
         // e.g. "Greater Orb of Augmentation". The price key for NON-uniques (currency/runes/essences),
@@ -371,21 +373,35 @@ public sealed partial class Poe2Live
         if (areaInstance != _entCacheKey)
         {
             _renderAddr.Clear(); _lifeAddr.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
-            _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _iconId.Clear(); _iconIdMiss.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear();
+            _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _iconId.Clear(); _iconIdMiss.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear(); _ritualShop = null;
             _entCacheKey = areaInstance;
         }
 
         var dots = new List<EntityDot>(256);
-        var map = areaInstance + ResolveAwakeOffset(areaInstance, localPlayer);
+        WalkEntities(areaInstance + ResolveAwakeOffset(areaInstance, localPlayer), dots, findsOnly: false);
+        return dots;
+    }
+
+    /// <summary>The fixed mechanics, shrines and chests in the SLEEPING map: what the game already knows but has not switched on, plus
+    /// what was left behind. ✓ live 2026-12-23. Call after <see cref="Entities"/> (shared caches).</summary>
+    public List<EntityDot> SleepingFinds(nint areaInstance)
+    {
+        var dots = new List<EntityDot>();
+        if (areaInstance == _entCacheKey)
+            WalkEntities(areaInstance + AwakeOffset + (Poe2.AreaInstance.SleepingEntities - Poe2.AreaInstance.AwakeEntities), dots, findsOnly: true);
+        return dots;
+    }
+
+    private void WalkEntities(nint map, List<EntityDot> dots, bool findsOnly)
+    {
         var head = Ptr(map);
         _reader.TryReadStruct<int>(map + 8, out var size);
-        if (head == 0 || size <= 0 || size > 100000) return dots;
+        if (head == 0 || size <= 0 || size > 100000) return;
 
         var root = Ptr(head + Poe2.StdMapNode.Parent);
         _entQueue.Clear(); _entQueue.Enqueue(root);
         _entVisited.Clear();
-        _modReadBudget = ModReadBudgetPerPass;
-        _itemReadBudget = ItemReadBudgetPerPass;
+        if (!findsOnly) { _modReadBudget = ModReadBudgetPerPass; _itemReadBudget = ItemReadBudgetPerPass; }
         while (_entQueue.Count > 0 && _entVisited.Count < 200000)
         {
             var node = _entQueue.Dequeue();
@@ -412,9 +428,12 @@ public sealed partial class Poe2Live
             if (_idAt.TryGetValue(entity, out var prevId) && prevId != id) EvictEntity(entity);
             _idAt[entity] = id;
 
+            if (findsOnly && Categorize(entity) != EntityCategory.Chest && !SeenMemory.IsFindPath(_meta.GetValueOrDefault(entity, ""))) continue;
+
             var world = EntityWorld(entity);
             if (world is not { } wv) continue;
             var g = new System.Numerics.Vector2(wv.X / Poe2.WorldToGridRatio, wv.Y / Poe2.WorldToGridRatio);
+            if (findsOnly && wv.X == 0f && wv.Y == 0f) continue;   // still being set up: it gets its place a moment later
 
             var cat = Categorize(entity);
             int hpCur = 0, hpMax = 0;
@@ -433,11 +452,54 @@ public sealed partial class Poe2Live
                 (rarity, itemArt, itemIdentified, itemName) = ReadItemIdentity(entity);
 
             var (poi, iconComplete) = ReadIcon(entity);
+            var iconId = poi ? ReadMinimapIconId(entity) : "";
+            var done = ReadMechanic(entity, meta, g, ref opened, ref iconComplete, ref iconId);
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
                 poi, ReadReaction(entity), rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
-                poi ? ReadMinimapIconId(entity) : ""));
+                iconId, done));
         }
-        return dots;
+    }
+
+    private System.Numerics.Vector2? _ritualShop;   // the finished altar that still sells Favours (only readable near it; kept for the area)
+
+    /// <summary>Reads whether a fixed mechanic is over, from the signal each one has (✓ live 2026-12-24), and gives it the icon of its
+    /// kind. The icon's own completed flag is no use here: it goes back to 0 when the entity falls asleep.</summary>
+    private bool ReadMechanic(nint entity, string meta, System.Numerics.Vector2 g, ref bool opened, ref bool iconComplete, ref string iconId)
+    {
+        bool done;
+        switch (SeenMemory.Fixed(meta))
+        {
+            case FixedMechanic.Breach: done = State(entity, 0) is 3 or 4; iconId = "Breach"; break;
+            case FixedMechanic.Abyss: done = IconNow(entity).EndsWith("Inactive", StringComparison.Ordinal); iconId = "AbyssPitActive"; break;
+            case FixedMechanic.Supply: done = opened; iconId = "ConquerorsEncounter"; break;
+            case FixedMechanic.Ritual:
+                done = State(entity, 0) >= 3; iconId = "RitualRune";
+                if (done && _ritualShop is { } shop && System.Numerics.Vector2.DistanceSquared(shop, g) < 25f) { done = false; iconId = "RitualRuneFinished"; }
+                break;
+            default:
+                if (meta.Contains(SeenMemory.RitualShopPath, StringComparison.OrdinalIgnoreCase) && State(entity, 0) >= 3 && State(entity, 1) == 1) _ritualShop = g;
+                else if (SeenMemory.IsShrine(meta)) iconComplete |= IconNow(entity).EndsWith("Inactive", StringComparison.Ordinal);
+                return false;
+        }
+        opened = iconComplete = false;
+        return done;
+    }
+
+    /// <summary>One of the entity's <see cref="Poe2.StateMachine.States"/>, or -1 when it can't be read.</summary>
+    private long State(nint entity, int index)
+    {
+        var sm = ResolveComponent(entity, "StateMachine");
+        var states = sm == 0 ? 0 : Ptr(sm + Poe2.StateMachine.States);
+        return states != 0 && _reader.TryReadStruct<long>(states + index * 8, out var s) && s is >= 0 and < 16 ? s : -1;
+    }
+
+    /// <summary>The icon shown right now. <see cref="ReadMinimapIconId"/> keeps the first one it saw, and some entities swap theirs.</summary>
+    private string IconNow(nint entity)
+    {
+        var icon = ResolveComponent(entity, "MinimapIcon");
+        var row = icon == 0 ? 0 : Ptr(icon + Poe2.MinimapIcon.IconRow);
+        var id = row == 0 ? 0 : Ptr(row);
+        try { return id == 0 ? "" : _reader.ReadStringUtf16(id, 64); } catch { return ""; }
     }
 
     /// <summary>Drop every frozen per-entity cache entry for an address whose occupant has changed
