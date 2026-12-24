@@ -44,7 +44,11 @@ public sealed class OverlayWindow : IDisposable
     public Action<int, int>? OnClientClick;
 
     private const uint WmTrayCallback = OverlayNative.WM_APP + 1;
-    private const uint MenuExitId = 1;
+    private const uint MenuExitId = 1, MenuOpenId = 2;
+
+    /// <summary>Raised by the tray icon (left click, or its "Open panel" item): show the control panel.</summary>
+    public Action? OnOpenPanel;
+
     private bool _trayAdded;
 
     private ID2D1Factory? _d2dFactory;
@@ -101,8 +105,8 @@ public sealed class OverlayWindow : IDisposable
             uID              = 1,
             uFlags           = OverlayNative.NIF_MESSAGE | OverlayNative.NIF_ICON | OverlayNative.NIF_TIP,
             uCallbackMessage = WmTrayCallback,
-            hIcon            = OverlayNative.LoadIconW(0, OverlayNative.IDI_APPLICATION),
-            szTip            = "POE2Radar — right-click to Exit",
+            hIcon            = OverlayNative.LoadIconW(_hInstance, OverlayNative.IDI_APPLICATION),   // the exe's own icon
+            szTip            = "PoE2 Round Radar Plus",
             szInfo           = "",
             szInfoTitle      = "",
         };
@@ -125,13 +129,15 @@ public sealed class OverlayWindow : IDisposable
     {
         var menu = OverlayNative.CreatePopupMenu();
         if (menu == 0) return;
-        OverlayNative.AppendMenuW(menu, OverlayNative.MF_STRING, MenuExitId, "Exit POE2Radar");
+        OverlayNative.AppendMenuW(menu, OverlayNative.MF_STRING, MenuOpenId, "Open panel");
+        OverlayNative.AppendMenuW(menu, OverlayNative.MF_STRING, MenuExitId, "Exit PoE2 Round Radar Plus");
         OverlayNative.GetCursorPos(out var pt);
         OverlayNative.SetForegroundWindow(_hwnd); // standard tray-menu idiom so it dismisses correctly
         var cmd = OverlayNative.TrackPopupMenu(menu,
             OverlayNative.TPM_RIGHTBUTTON | OverlayNative.TPM_RETURNCMD, pt.X, pt.Y, 0, _hwnd, 0);
         OverlayNative.DestroyMenu(menu);
         if (cmd == (int)MenuExitId) OverlayNative.PostQuitMessage(0);
+        else if (cmd == (int)MenuOpenId) OnOpenPanel?.Invoke();
     }
 
     private unsafe void RegisterWindowClass()
@@ -332,7 +338,8 @@ public sealed class OverlayWindow : IDisposable
         if (msg == WmTrayCallback)
         {
             var ev = (uint)(lParam & 0xFFFF);
-            if (ev is OverlayNative.WM_RBUTTONUP or OverlayNative.WM_LBUTTONUP) ShowTrayMenu();
+            if (ev == OverlayNative.WM_RBUTTONUP) ShowTrayMenu();
+            else if (ev == OverlayNative.WM_LBUTTONUP) OnOpenPanel?.Invoke();
             return 0;
         }
         if (msg == OverlayNative.WM_LBUTTONDOWN)

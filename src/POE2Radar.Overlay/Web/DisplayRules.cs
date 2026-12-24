@@ -33,6 +33,9 @@ public sealed class DisplayRule
     // ── Action ──
     public bool Hide { get; set; }                          // match → stop, don't draw
     public string Shape { get; set; } = "Circle";
+    /// <summary>Game icon to draw: null = automatic (the one the game uses), a <see cref="GameIcons"/> name, or
+    /// <see cref="GameIcons.None"/> to keep <see cref="Shape"/>.</summary>
+    public string? Icon { get; set; }
     public string Color { get; set; } = "#FFFFFF";
     public float Opacity { get; set; } = 1f;
     public float Size { get; set; } = 3f;

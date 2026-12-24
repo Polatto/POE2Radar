@@ -16,7 +16,7 @@ public static class FeatureToggles
 {
     /// <summary>One toggleable feature. <see cref="Id"/> is the camelCase JSON path in radar_settings.json
     /// (e.g. <c>groundItems.enabled</c>). <see cref="ApiWritable"/> = false ⇒ the dashboard/API can read it but
-    /// not change it (auto-flask: armed only from a local key, per the automation rules). <see cref="IsAction"/> = a
+    /// not change it. <see cref="IsAction"/> = a
     /// one-shot ACTION rather than an on/off flag (Get is always false; its hotkey / an API "enabled: true" fires
     /// <c>Set(true)</c>, nothing is persisted, the toast shows just the name) — e.g. "Expedition planner: replan now".
     /// <see cref="IsHold"/> = a momentary HOLD key: <c>Set(pressed)</c> every hotkey poll (no toast, nothing persisted,
@@ -24,9 +24,6 @@ public static class FeatureToggles
     public sealed record Feature(string Id, string Name, string Group, Func<RadarSettings, bool> Get,
                                  Action<RadarSettings, bool> Set, string Description = "", bool ApiWritable = true,
                                  bool IsAction = false, bool IsHold = false);
-
-    /// <summary>Feature id of the auto-flask master switch (toggled through RadarApp so the live state follows).</summary>
-    public const string AutoFlaskId = "autoFlaskEnabled";
 
     /// <summary>Feature id of the Grand Expedition "replan now" action (<see cref="Feature.IsAction"/>).</summary>
     public const string ExpeditionReplanId = "expeditionPlanner.replan";
@@ -45,6 +42,8 @@ public static class FeatureToggles
         // ── Radar ──
         new("showTerrain", "Terrain", "Radar", s => s.ShowTerrain, (s, v) => s.ShowTerrain = v, "Walkable-terrain bitmap"),
         new("showPlayerBlip", "Player blip", "Radar", s => s.ShowPlayerBlip, (s, v) => s.ShowPlayerBlip = v, "Dot marking your own position"),
+        new("gameIcons", "Game icons", "Radar", s => s.GameIcons, (s, v) => s.GameIcons = v, "Use the game's own map icons instead of drawn shapes"),
+        new("showIconLabels", "Icon names", "Radar", s => s.ShowIconLabels, (s, v) => s.ShowIconLabels = v, "Text next to the game icons"),
         new("hideJunk", "Hide junk entities", "Radar", s => s.HideJunk, (s, v) => s.HideJunk = v, "Suppress cosmetic / FX / daemon dots"),
         new("showNavPaths", "Navigation paths", "Radar", s => s.ShowNavPaths, (s, v) => s.ShowNavPaths = v,
             "Draw the A* routes to selected nav targets (map + ground)"),
@@ -69,11 +68,17 @@ public static class FeatureToggles
             "Value labels on dropped items (also gates runeforge/ritual chips)"),
         new("groundItems.anchorValuesToTags", "Anchor values to loot tags", "Prices", s => s.GroundItems.AnchorValuesToTags, (s, v) => s.GroundItems.AnchorValuesToTags = v),
         new("groundItems.showRuneforge", "Runeforge reward values", "Prices", s => s.GroundItems.ShowRuneforge, (s, v) => s.GroundItems.ShowRuneforge = v),
+        new("groundItems.ritualGuide", "Ritual guide", "Prices", s => s.GroundItems.RitualGuide, (s, v) => s.GroundItems.RitualGuide = v, "What to take, defer or reroll in the Favours window"),
         new("groundItems.showRitual", "Ritual tribute values", "Prices", s => s.GroundItems.ShowRitual, (s, v) => s.GroundItems.ShowRitual = v),
         new("hoverPrice.enabled", "Hover price chip", "Prices", s => s.HoverPrice.Enabled, (s, v) => s.HoverPrice.Enabled = v),
         new("hoverPrice.suppressOnRitualTiles", "Hide hover chip on Ritual tiles", "Prices", s => s.HoverPrice.SuppressOnRitualTiles, (s, v) => s.HoverPrice.SuppressOnRitualTiles = v),
         new("currencyExchange.enabled", "Currency Exchange panel", "Prices", s => s.CurrencyExchange.Enabled, (s, v) => s.CurrencyExchange.Enabled = v),
         new("currencyExchange.collapsed", "Currency Exchange panel collapsed", "Prices", s => s.CurrencyExchange.Collapsed, (s, v) => s.CurrencyExchange.Collapsed = v),
+
+        // ── Temple ──
+        new("temple.enabled", "Temple guide", "Temple", s => s.Temple.Enabled, (s, v) => s.Temple.Enabled = v, "Where each room card goes, while the Temple Console is open"),
+        new("temple.showPanel", "Temple guide panel", "Temple", s => s.Temple.ShowPanel, (s, v) => s.Temple.ShowPanel = v),
+        new("temple.fullTree", "All Temple Atlas points taken", "Temple", s => s.Temple.FullTree, (s, v) => s.Temple.FullTree = v),
 
         // ── Expeditions (monoliths) ──
         new("essences.enabled", "Essence crystal labels", "Expeditions", s => s.Essences.Enabled, (s, v) => s.Essences.Enabled = v),
@@ -120,10 +125,7 @@ public static class FeatureToggles
 
         // ── Hideouts ──
         new("atlasShowPlayerHideouts", "Player hideouts", "Hideouts", s => s.AtlasShowPlayerHideouts, (s, v) => s.AtlasShowPlayerHideouts = v),
-
-        // ── Input (automation) — readable everywhere, armed only by a local key (F8 or a bound hotkey). ──
-        new(AutoFlaskId, "Auto-flask", "Input", s => s.AutoFlaskEnabled, (s, v) => s.AutoFlaskEnabled = v,
-            "Armed only from the keyboard (F8 or a bound hotkey), never from the dashboard", ApiWritable: false),
+        new("atlasHideoutOthers", "Other hideout rewards", "Hideouts", s => s.AtlasHideoutOthers, (s, v) => s.AtlasHideoutOthers = v),
     };
 
     /// <summary>Boolean settings that are deliberately NOT features: one-shot seed/migration guards, debug
@@ -147,13 +149,13 @@ public static class FeatureToggles
     public static Feature? TryGet(string? id) => id != null && ById.TryGetValue(id, out var f) ? f : null;
 
     /// <summary>Built-in (hard-wired) overlay hotkeys; a toggle binding on one of these VKs is rejected.
-    /// Mirrors RadarApp.HandleHotkeys (F6/F7 paths, F8 auto-flask, F9 quit, F10 atlas route pick,
+    /// Mirrors RadarApp.HandleHotkeys (F6/F7 paths, F9 quit, F10 atlas route pick,
     /// F12 dashboard) plus the configurable price-unit key (HoverPrice.UnitHotkey, default F11).</summary>
     public static IReadOnlyList<(int Vk, string Label)> BuiltInHotkeys(RadarSettings s)
     {
         var list = new List<(int, string)>
         {
-            (0x75, "F6 · route to nearest"), (0x76, "F7 · clear routes"), (0x77, "F8 · auto-flask kill-switch"),
+            (0x75, "F6 · route to nearest"), (0x76, "F7 · clear routes"),
             (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"), (0x7B, "F12 · open dashboard"),
         };
         var unit = s.HoverPrice?.UnitHotkey ?? 0;

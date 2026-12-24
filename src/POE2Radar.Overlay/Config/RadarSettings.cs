@@ -1,3 +1,4 @@
+using POE2Radar.Core.Game;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -31,6 +32,11 @@ public sealed class RadarSettings
     public bool ShowTerrain { get; set; } = true;
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.
     public bool ShowPlayerBlip { get; set; } = true;
+    // Map markers use the game's own icons (Overlay/GameIcons.cs); off = the drawn shapes of the display rules.
+    public bool GameIcons { get; set; } = true;
+    public float GameIconScale { get; set; } = 1f;
+    // Text of a display rule next to a game icon (the drawn shapes always keep theirs).
+    public bool ShowIconLabels { get; set; } = true;
     // Always mark alive hostile RARE and UNIQUE (boss) monsters on the map: one with no enabled display rule
     // still draws with the Monster·Rare / Monster·Unique icon style, and one restyled by a non-rarity rule
     // (e.g. a mechanic rule) gets a rarity-coloured ring (double ring for uniques) so it stays distinct.
@@ -77,7 +83,7 @@ public sealed class RadarSettings
     public float OffY { get; set; } = 0f;
 
     // Draw the overlay even when PoE2 isn't the foreground window (e.g. while tweaking the dashboard).
-    // Auto-flask stays foreground-gated regardless (safety). Default off (overlay hides when unfocused).
+    // Default off (overlay hides when unfocused).
     public bool AlwaysShowOverlay { get; set; } = false;
 
     // Master "Overlay visible" switch: false hides every overlay drawing (radar, atlas, price chips, panels) —
@@ -156,6 +162,11 @@ public sealed class RadarSettings
     // Public PLAYER hideouts (0.5.5 supporter-pack beacon, content tag "Player Hideout"): ring + "Owner · Reward"
     // label (also on fogged nodes) + an off-screen arrow on every player hideout matching the reward filter.
     public bool AtlasShowPlayerHideouts { get; set; } = true;
+    // Reward table: which rewards get marked, from what amount, and which are highlighted (gold, arrow, route).
+    public List<POE2Radar.Core.Game.HideoutRewardRule> AtlasHideoutRewards { get; set; } = POE2Radar.Core.Game.HideoutRewards.Defaults();
+    // A reward without a line in the table: marked (true, as before the table existed) or not.
+    public bool AtlasHideoutOthers { get; set; } = true;
+    // Older text filter, applied on top of the table while it is not blank (the panel only shows it then).
     // Comma-separated, case-insensitive substrings matched against the reward display text + reward id + owner
     // (e.g. "divine, exalted"). Empty = every player hideout.
     public string AtlasHideoutRewardFilter { get; set; } = "";
@@ -173,7 +184,7 @@ public sealed class RadarSettings
     // One-time migration guard: plain map-name rules / colour-group entries that only exist as Expedition-area
     // islands were rewritten to "Island:<name>" (plain names now match normal maps only — see AtlasNav.Match).
     public bool AtlasIslandRulesMigrated { get; set; }
-    // Atlas auto-routing: draw only the route to the single NEAREST tracked target (fewest hops) instead of
+    // Atlas auto-routing: draw only the route to the NEAREST target (fewest hops) of each Nav rule instead of
     // one route per matching target. Off by default (route to every target, capped at 30).
     public bool AtlasNavNearestOnly { get; set; } = false;
     // Fog-label radius (map hops): fog labels / island rumours / fogged content-icon marks are only built for
@@ -217,26 +228,6 @@ public sealed class RadarSettings
     // user who deletes the rule keeps it gone. Fresh configs get them via DisplayRules.BuildDefault.
     public bool BuiltInTileRulesSeeded { get; set; }
 
-    // ── Auto-flask master enable (the F8 in-game kill-switch persists here so a disabled state survives
-    //    a restart). Defaults off. This is
-    //    deliberately NOT writable via the HTTP API — automation is only ever armed from the local F8 key. ──
-    public bool AutoFlaskEnabled { get; set; }
-
-    // ── Auto-flask thresholds + per-flask cooldowns (milliseconds). ──
-    // What the (single) life-flask key triggers on: "Health" watches HP% only (default — unchanged
-    // behavior), "EnergyShield" watches ES% only (for CI / ES-stacking builds), "Either" fires when
-    // EITHER pool drops below its own threshold. ES is ignored when the build has no ES pool.
-    public string LifeFlaskMode { get; set; } = "Health";
-    public float LifeThresholdPct { get; set; } = 65f;
-    public float EsThresholdPct { get; set; } = 50f;
-    public float ManaThresholdPct { get; set; } = 30f;
-    public int LifeCooldownMs { get; set; } = 2500;
-    public int ManaCooldownMs { get; set; } = 2000;
-
-    // ── Flask key codes (Win32 virtual-key). Defaults: '1' = life, '2' = mana. ──
-    public int LifeKey { get; set; } = 0x31;
-    public int ManaKey { get; set; } = 0x32;
-
     // ── HTTP API. ──
     public int ApiPort { get; set; } = 7777;
 
@@ -273,6 +264,9 @@ public sealed class RadarSettings
     // ── Currency Exchange (Kalguur market) order-book depth overlay: top-right panel with the best
     //    offered/wanted ratios + depth. Mirrors the GroundItems/Monoliths settings pattern. ──
     public CurrencyExchangeSettings CurrencyExchange { get; set; } = new();
+
+    // ── Temple Console guide (Incursion 2): where each room card goes, drawn while the console is open. ──
+    public TempleSettings Temple { get; set; } = new();
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -379,6 +373,11 @@ public sealed class RadarSettings
             for (var i = 0; i < AutoNavPatterns.Count; i++)
                 if (IsStaleExp(AutoNavPatterns[i])) { AutoNavPatterns[i] = precise; changed = true; }
 
+        if (Temple.Atziri is { } atziri)
+        {
+            if (atziri) Temple.Goal = nameof(TempleGoal.Atziri);
+            Temple.Atziri = null; changed = true;
+        }
         return changed;
     }
 
@@ -562,7 +561,7 @@ public sealed class ExpeditionPlannerSettings
     // weights: marker 1, rare-currency chest 10) — 20 = a 1-div remnant outweighs two rare-currency chests.
     public float RemnantWeightPerDiv { get; set; } = 20f;
     // A remnant whose best reward is worth ≥ this many divines is a PRIORITY: never dropped for budget while a cheaper
-    // remnant can go, never traded for chests, and flagged "⚠ fora da rota" when the plan doesn't cover it.
+    // remnant can go, never traded for chests, and flagged "⚠ off route" when the plan doesn't cover it.
     public float HighValueDiv { get; set; } = 1f;
     // While placing (route frozen) a NEW chest appearing re-plans only when its weight is ≥ this (6 = Unique, 10 = rare currency).
     public float ReplanChestMinWeight { get; set; } = 6f;
@@ -626,6 +625,18 @@ public sealed class CurrencyExchangeSettings
     public bool Collapsed { get; set; } = false; // card shrunk to a small "expand" tab (click to toggle)
 }
 
+/// <summary>Guide for Atziri's Temple, shown while the Temple Console is open (<c>TemplePlanner</c>).</summary>
+public sealed class TempleSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool ShowPanel { get; set; } = true;   // the text panel; off = only the arrows
+    public string Goal { get; set; } = nameof(TempleGoal.Currency);   // a TempleGoal name
+    /// <summary>Before the goal had three choices (2026-12-23): read once by Migrate, never written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Atziri { get; set; }
+    [JsonIgnore] public TempleGoal Aim => Enum.TryParse<TempleGoal>(Goal, out var g) && Enum.IsDefined(g) ? g : TempleGoal.Currency;
+    public bool FullTree { get; set; } = false;   // every Temple point of the Atlas tree taken: rooms reach IV and fall less
+}
+
 public sealed class GroundItemSettings
 {
     public bool Enabled { get; set; } = true;
@@ -649,6 +660,7 @@ public sealed class GroundItemSettings
     // Enabled (the shared pricing switch). On by default (prior behavior).
     public bool ShowRuneforge { get; set; } = true;
     public bool ShowRitual { get; set; } = true;
+    public bool RitualGuide { get; set; } = true;   // take, defer, reroll or give to the king, while the Favours window is open
     // Which item-value category GROUPS get a ground label (see RadarApp.CategoryGroup). Default: uniques +
     // the high-value stackables. Empty list ⇒ nothing shows.
     public List<string> Categories { get; set; } = new()
@@ -668,9 +680,9 @@ public sealed class HoverPriceSettings
     public bool Enabled { get; set; } = true;
     public double HighlightMinEx { get; set; } = 10.0;   // emphasize the chip when the (stack) value ≥ this many Exalted
     // Display unit for EVERY price chip (hover, loot tags, ground labels, ritual, runeforge): "Auto" (div when
-    // ≥ 1 div, else ex — the original behaviour), "Exalted" or "Divine". Cycled in-game by UnitHotkey.
+    // ≥ 1 div, else ex — the original behaviour), "AutoChaos" (same over chaos), "Exalted", "Chaos" or "Divine". Cycled in-game by UnitHotkey.
     public string PriceUnit { get; set; } = "Auto";
-    // Virtual-key code that cycles PriceUnit (Auto → Exalted → Divine) while PoE2 is focused. 0x7A = F11; 0 = off.
+    // Virtual-key code that cycles PriceUnit while PoE2 is focused. 0x7A = F11; 0 = off.
     public int UnitHotkey { get; set; } = 0x7A;
     // Hide the hover chip while hovering a Ritual tribute-shop tile that already shows its own value chip.
     public bool SuppressOnRitualTiles { get; set; } = true;

@@ -608,14 +608,30 @@ public static class Poe2
             { 0x00542EF3, 0x00402EF3, 0x00502EF1 };
     }
 
-    /// <summary>Ritual tribute-shop reward grid. The reward TILES are item-slot UiElements (same "ItemFrame"
-    /// element type as the flask bar): each holds its reward item Entity at <see cref="TileSlotItem"/>. The
-    /// grid is found by walking up from a shop-signature text element to the ancestor whose child is a
-    /// container of these tiles (see <c>Poe2Live.ReadRitualRewards</c>). Validated live 2026-06-20 (Research
-    /// <c>--tooltip-capture</c>): all 5 offered rewards read as full item entities with no hover needed.</summary>
+    /// <summary>Ritual Favours window, a UiRoot child found by the names of its buttons (<c>Poe2Live.ReadRitual</c>). Its reward TILES are
+    /// item-slot UiElements (same element as the flask bar) that also point to what the item costs. ✓ live 2026-12-23 (Research
+    /// <c>--ritual-watch</c>, <c>--ritual-cost</c>): 7 of 7 costs, one checked on its tooltip, before, during and after a defer.</summary>
     public static class Ritual
     {
         public const int TileSlotItem = 0x4E0; // ✓ 2026-12-13 PoE2 1.0 (--hover-diag: 4/4 flask-bar slots → FourFlaskLife9/Mana9/Charm9/Charm3; unchanged by 1.0). 2026-11-18 patch -0x18 (was 0x4F8); item-slot UiElement → reward item Entity (also the flask-bar slot field)
+        public const int TileCost = 0x6C8;     // → { int now; u16 now; u16 full price; byte tribute covers it }
+        public const int CostNow = 0x04, CostFull = 0x06;   // now = the fee (a tenth) while the hourglass is on
+        public const ushort CostDeferred = 0xFFFF;          // already deferred: no cost any more
+        public const string DeferButton = "layby_pay_button", KingButton = "tribute_button";   // element names
+    }
+
+    /// <summary>Temple Console (Incursion 2) panel, a UiRoot child found by shape (<c>Poe2Live.ReadTemple</c>). ✓ live 2026-12-23
+    /// (Research <c>--temple-fields</c>): 23 rooms, tiers, links and power checked against the screen. A room is its row in
+    /// Incursion2Rooms (<see cref="TempleRoom"/>); link bits are 1 W, 2 N, 4 E, 8 S (<see cref="TempleSide"/>).</summary>
+    public static class Temple
+    {
+        public const int BoardChild = 5, CardsChild = 9, MedallionsChild = 11;   // children of the panel; [7] = Atziri's room "(9, 4)"
+        public const int CellA = 0x4FC, CellB = 0x500;   // the "(a, b)" of the cell's name; a = 0 on the entrance side
+        public const int CellRoom = 0x506;    // byte room, +1 byte links (bit 4 also set on some rooms, meaning unknown), +2 byte tier
+        public const int CellExtra = 0x509;   // byte: links to rooms that act on this one; on a Path, the ones opened on a closed side
+        public const int CellPower = 0x50D;   // byte: Generators feeding the cell
+        public const int CardRoom = 0x521;    // card element: byte room, +1 byte the Path's exits
+        public const int MedallionArtFrom = 0x410, MedallionArtTo = 0x600;   // image refs (+8 → path) that name the medallion
     }
 
     /// <summary>Atlas map-node UiElement (a subclass with its own vtable; ~1200+ instances live in the
@@ -682,10 +698,10 @@ public static class Poe2
         /// <summary>✓ live 2026-11-27 — inline MSVC <c>std::wstring</c> owner "Name#1234": 16-byte SSO buffer /
         /// heap ptr, +0x10 size, +0x18 capacity (capacity ≥ 8 ⇒ heap ptr). Size seen as chars+1 — read
         /// <c>size</c> chars and cut at the first NUL.</summary>
-        public const int PlayerHideoutOwner  = 0x3D8; // ✓ 1.0 (2026-12-17, --player-hideouts / --atlas-hideout-hunt): 0x3B0→0x3D8 (+0x28). Stored lowercase ("durzogavin#0793"); the game UI capitalizes it
+        public const int PlayerHideoutOwner  = 0x3E0; // ✓ 2026-12-23 patch: 0x3D8→0x3E0 (+0x08), one node read. 1.0 (2026-12-17, --player-hideouts / --atlas-hideout-hunt): 0x3B0→0x3D8 (+0x28). Stored lowercase ("durzogavin#0793"); the game UI capitalizes it
         /// <summary>✓ live 2026-11-27 — pointer (NOT 8-aligned) to the reward row of a .dat table (row stride
         /// 0x4B; pre-1.0 el+0x3D8 = the dat table object — on 1.0 presumably +0x400, not checked). See <see cref="HideoutRewardRowId"/> / <see cref="HideoutRewardRowText"/>.</summary>
-        public const int PlayerHideoutReward = 0x3F8; // ✓ 1.0 (2026-12-17): 0x3D0→0x3F8 (+0x28); row +0x00 "CurrencyRerollRarex1", +0x1E "Chaos Orb"
+        public const int PlayerHideoutReward = 0x400; // ✓ 2026-12-23 patch: 0x3F8→0x400 (+0x08), one node read. 1.0 (2026-12-17): 0x3D0→0x3F8 (+0x28); row +0x00 "CurrencyRerollRarex1", +0x1E "Chaos Orb"
         /// <summary>✓ live 2026-11-27 — reward row +0x00 → UTF-16 reward id ("CurrencyAddModToRarex20", "UniqueBelt").</summary>
         public const int HideoutRewardRowId   = 0x00;
         /// <summary>✓ live 2026-11-27 — reward row +0x1E → UTF-16 display text ("20x Exalted Orb", "Divine Orb").
@@ -760,7 +776,9 @@ public static class Poe2
         // ✓ 2026-12-17: 0x5F8 (begin@+0x5F8, end@+0x600, cap@+0x608). Live 845 loaded nodes: 1260 edges, 100% (2520/2520)
         // endpoints == loaded node GridPos, avg degree 2.99. The old 0x5E8 was misaligned (+0x5E0 is a 68-byte
         // neighbour-list vector; +0x5E8 read its end/cap pair) and +0x5C8 (20280 B) matches only 16.7%.
-        public const int ConnectionsVec = 0x5F8; // Steam 1.0 canvas StdVector<edge> (begin,end,cap)
+        // ✓ 2026-12-23 patch (Steam build 27615557): 0x5F8→0x648 (+0x50). 2692 edges for 1844 nodes, sampled endpoints 100% on node GridPos.
+        // Same patch: PlayerHideoutOwner/Reward +0x08. The other AtlasNode fields did not move.
+        public const int ConnectionsVec = 0x648; // canvas StdVector<edge> (begin,end,cap)
         public const int EdgeStride     = 20;
         public const int EdgeSourceOff  = 0x04;  // StdTuple2D<int>
         public const int EdgeTargetOff  = 0x0C;  // StdTuple2D<int>

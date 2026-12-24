@@ -12,7 +12,9 @@ namespace POE2Radar.Overlay.Web;
 /// latest <see cref="RadarState"/> published by <see cref="RadarApp"/> each world tick.
 ///
 /// Endpoints (localhost:7777, read-only — no CORS header, so only the same-origin dashboard can read them):
-///   GET /                         — the web dashboard (see <see cref="DashboardHtml"/>)
+///   GET /                         — the control panel (files in Web/Panel, see <see cref="PanelAssets"/>)
+///   GET /panel/*                  — its scripts, styles and fonts
+///   GET /classic                  — the previous dashboard (see <see cref="DashboardHtml"/>)
 ///   GET /health                   — liveness probe
 ///   GET /state                    — player, area, map visibility, entity counts by category
 ///   GET /entities                 — all entities (id, category, metadata, pos, hp, dist)
@@ -21,12 +23,12 @@ namespace POE2Radar.Overlay.Web;
 ///       &amp;radius=80                — only within N grid units of the player
 ///       &amp;limit=50                 — cap results (default 500)
 ///   GET  /api/icons               — the icon library (name + viewBox + paths) for the dashboard pickers
-///   GET  /api/settings            — current radar/visual settings (+ read-only flask mirror)
+///   GET  /api/settings            — current radar/visual settings
 ///   POST /api/settings            — write whitelisted radar/visual settings only (flags + calibration);
-///                                   loopback-Host-gated; never exposes flask/automation writes
+///                                   loopback-Host-gated
 ///   GET  /api/features            — every FeatureToggles feature: id/name/group/enabled/binding + built-in keys
 ///   POST /api/features            — {id, enabled?, binding?: {vk,ctrl,alt,shift}|null}; loopback-gated;
-///                                   auto-flask is read-only, built-in hotkeys can't be bound
+///                                   built-in hotkeys can't be bound
 ///   GET  /api/nav                 — current navigation-target selection (ids + color slots)
 ///   POST /api/nav                 — toggle/clear a navigation target (draw-only; never sends input to
 ///                                   the game); loopback-Host-gated like POST /api/settings
@@ -68,6 +70,8 @@ public sealed class ApiServer : IDisposable
     private readonly Func<object>? _atlas;
     // Lightweight public player-hideout list (/api/atlas-hideouts) the dashboard polls while the Atlas tab is open.
     private readonly Func<object>? _atlasHideouts;
+    // Every reward a hideout can offer, with today's prices (/api/hideout-rewards), for the panel's reward table.
+    private readonly Func<object>? _hideoutRewards;
     // Atlas node selection (element addresses) to highlight in-game; draw-only, loopback-gated.
     private readonly Action<IReadOnlyList<long>>? _atlasSelect;
     // Atlas highlight rules (tag + colour + track/arrow) — only matching nodes draw in-game; loopback-gated.
@@ -99,11 +103,13 @@ public sealed class ApiServer : IDisposable
         Func<object>? versionProvider = null,
         Func<object>? diagHealthProvider = null,
         int port = 7777,
-        Func<object>? atlasHideoutsProvider = null)
+        Func<object>? atlasHideoutsProvider = null,
+        Func<object>? hideoutRewardsProvider = null)
     {
         _state = state;
         _atlas = atlasProvider;
         _atlasHideouts = atlasHideoutsProvider;
+        _hideoutRewards = hideoutRewardsProvider;
         _atlasSelect = atlasSelect;
         _atlasHighlight = atlasHighlight;
         _version = versionProvider;
@@ -150,6 +156,11 @@ public sealed class ApiServer : IDisposable
         switch (path)
         {
             case "/":
+                PanelAssets.Serve(ctx, "index.html");
+                break;
+
+            case "/classic":
+                // The previous single-page dashboard, kept while the new panel (Web/Panel) settles in.
                 WriteHtml(ctx, DashboardHtml.Page);
                 break;
 
@@ -223,6 +234,20 @@ public sealed class ApiServer : IDisposable
                 // Read-only icon library for the dashboard's icon picker previews (name + viewBox + paths).
                 var icons = IconLibrary.Ordered.Select(d => new { name = d.Name, viewBox = d.ViewBox, paths = d.Paths });
                 Write(ctx, 200, JsonSerializer.Serialize(icons, Json));
+                break;
+            }
+
+            case "/api/game-icons":     // names in sheet order; the art is /api/game-icons.png, a grid of `columns` cells
+                Write(ctx, 200, JsonSerializer.Serialize(new { columns = GameIcons.Columns, names = GameIcons.Names }, Json));
+                break;
+
+            case "/api/game-icons.png":
+            {
+                using var sheet = GameIcons.OpenSheet();
+                ctx.Response.ContentType = "image/png";
+                ctx.Response.ContentLength64 = sheet.Length;
+                sheet.CopyTo(ctx.Response.OutputStream);
+                ctx.Response.OutputStream.Close();
                 break;
             }
 
@@ -426,6 +451,10 @@ public sealed class ApiServer : IDisposable
                 Write(ctx, 200, JsonSerializer.Serialize(_atlasHideouts?.Invoke() ?? new { open = false, list = Array.Empty<object>() }, Json));
                 break;
 
+            case "/api/hideout-rewards":
+                Write(ctx, 200, JsonSerializer.Serialize(_hideoutRewards?.Invoke() ?? new { rewards = Array.Empty<object>() }, Json));
+                break;
+
             case "/api/atlas-select":
             {
                 // Set which atlas nodes (by element address) to highlight in-game. Draw-only; loopback-gated.
@@ -507,7 +536,7 @@ public sealed class ApiServer : IDisposable
             {
                 if (ctx.Request.HttpMethod == "GET")
                 {
-                    Write(ctx, 200, JsonSerializer.Serialize(new { rules = _displayRules.All }, Json));
+                    Write(ctx, 200, JsonSerializer.Serialize(new { rules = _displayRules.All, auto = _displayRules.All.Select(GameIcons.ForRule) }, Json));
                 }
                 else if (ctx.Request.HttpMethod == "POST")
                 {
@@ -517,7 +546,7 @@ public sealed class ApiServer : IDisposable
                         break;
                     }
                     ApplyDisplayRules(ReadBody(ctx));
-                    Write(ctx, 200, JsonSerializer.Serialize(new { ok = true, rules = _displayRules.All }, Json));
+                    Write(ctx, 200, JsonSerializer.Serialize(new { ok = true, rules = _displayRules.All, auto = _displayRules.All.Select(GameIcons.ForRule) }, Json));
                 }
                 else
                 {
@@ -526,6 +555,10 @@ public sealed class ApiServer : IDisposable
                 break;
             }
 
+            case not null when path.StartsWith(PanelAssets.Prefix, StringComparison.Ordinal)
+                               && PanelAssets.Serve(ctx, path[PanelAssets.Prefix.Length..]):
+                break;
+
             default:
                 Write(ctx, 404, JsonSerializer.Serialize(new { error = "not found", path }, Json));
                 break;
@@ -533,8 +566,8 @@ public sealed class ApiServer : IDisposable
     }
 
     /// <summary>
-    /// The settings the dashboard may read AND write. Covers radar/visual options plus auto-flask
-    /// tuning (thresholds, cooldowns, keys). All writes are loopback-Host-gated (see Handle), so a
+    /// The settings the dashboard may read AND write. Covers the radar/visual options.
+    /// All writes are loopback-Host-gated (see Handle), so a
     /// cross-origin site can't reach them. The API port is read-only here (changing it needs a
     /// restart). This object also doubles as the GET payload.
     /// </summary>
@@ -554,6 +587,9 @@ public sealed class ApiServer : IDisposable
         showMonsters = _settings.ShowMonsters,
         showTerrain = _settings.ShowTerrain,
         showPlayerBlip = _settings.ShowPlayerBlip,
+        gameIcons = _settings.GameIcons,
+        gameIconScale = _settings.GameIconScale,
+        showIconLabels = _settings.ShowIconLabels,
         alwaysMarkRareUnique = _settings.AlwaysMarkRareUnique,
         rememberRareUnique = _settings.RememberRareUnique,
         fpsCap = _settings.FpsCap,
@@ -564,14 +600,6 @@ public sealed class ApiServer : IDisposable
         scaleMul = _settings.ScaleMul,
         offX = _settings.OffX,
         offY = _settings.OffY,
-        lifeFlaskMode = _settings.LifeFlaskMode,
-        lifeThresholdPct = _settings.LifeThresholdPct,
-        esThresholdPct = _settings.EsThresholdPct,
-        manaThresholdPct = _settings.ManaThresholdPct,
-        lifeCooldownMs = _settings.LifeCooldownMs,
-        manaCooldownMs = _settings.ManaCooldownMs,
-        lifeKey = _settings.LifeKey,
-        manaKey = _settings.ManaKey,
         apiPort = _settings.ApiPort, // display only — changing it needs a restart
         styles = _settings.Styles,   // per-item icon shapes/colors/sizes + mechanic overrides
         hpBars = _settings.HpBars,   // monster HP-bar geometry (width/height/offset)
@@ -581,6 +609,7 @@ public sealed class ApiServer : IDisposable
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
         currencyExchange = _settings.CurrencyExchange, // currency-exchange order-book depth panel (enabled / max rows)
+        temple = _settings.Temple, // Temple Console guide
         // Atlas declutter / content-icon / route-chevron options + colour groups (#3/#4/#5/#7).
         atlasHideCompleted = _settings.AtlasHideCompleted,
         atlasHideAccessible = _settings.AtlasHideAccessible,
@@ -590,6 +619,8 @@ public sealed class ApiServer : IDisposable
         atlasShowRumours = _settings.AtlasShowRumours,
         atlasShowBoatLinks = _settings.AtlasShowBoatLinks,
         atlasShowPlayerHideouts = _settings.AtlasShowPlayerHideouts,
+        atlasHideoutRewards = _settings.AtlasHideoutRewards ?? new List<HideoutRewardRule>(),
+        atlasHideoutOthers = _settings.AtlasHideoutOthers,
         atlasHideoutRewardFilter = _settings.AtlasHideoutRewardFilter,
         atlasHideoutUnselected = _settings.AtlasHideoutUnselected ?? new List<string>(),
         atlasRumourHidden = _settings.AtlasRumourHidden ?? new List<string>(),
@@ -618,12 +649,11 @@ public sealed class ApiServer : IDisposable
                 };
             }),
             builtins = FeatureToggles.BuiltInHotkeys(_settings).Select(x => new { vk = x.Vk, label = x.Label }),
-            flaskKeys = new[] { _settings.LifeKey, _settings.ManaKey },
         };
     }
 
     /// <summary>POST /api/features: <c>{ id, enabled?: bool, binding?: {vk,ctrl,alt,shift} | null }</c>.
-    /// Sets the feature on/off (refused for non-API-writable features, i.e. auto-flask) and/or binds/clears its
+    /// Sets the feature on/off (refused for non-API-writable features) and/or binds/clears its
     /// toggle hotkey (refused when the key is a built-in hotkey or a bare modifier). Persists via the normal
     /// settings save; the overlay live-applies side effects from its per-tick settings diff. Null = OK, else error.</summary>
     private string? ApplyFeature(string body)
@@ -639,7 +669,7 @@ public sealed class ApiServer : IDisposable
         if (root.TryGetProperty("enabled", out var en))
         {
             if (!TryBool(en, out var on)) return "enabled must be true/false";
-            if (!f.ApiWritable) return $"{f.Name} can only be toggled from the keyboard (F8 or its bound hotkey)";
+            if (!f.ApiWritable) return $"{f.Name} can only be toggled from the keyboard";
             f.Set(_settings, on);
             changed |= !f.IsAction;   // an action fires on "true" and persists nothing
         }
@@ -689,22 +719,16 @@ public sealed class ApiServer : IDisposable
                 case "showMonsters" when TryBool(p.Value, out var b): _settings.ShowMonsters = b; applied.Add(p.Name); break;
                 case "showTerrain" when TryBool(p.Value, out var b): _settings.ShowTerrain = b; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
+                case "gameIcons" when TryBool(p.Value, out var b): _settings.GameIcons = b; applied.Add(p.Name); break;
+                case "gameIconScale" when TryFloat(p.Value, out var f): _settings.GameIconScale = Math.Clamp(f, 0.5f, 2.5f); applied.Add(p.Name); break;
+                case "showIconLabels" when TryBool(p.Value, out var b): _settings.ShowIconLabels = b; applied.Add(p.Name); break;
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;
                 case "rememberRareUnique" when TryBool(p.Value, out var b): _settings.RememberRareUnique = b; applied.Add(p.Name); break;
-                case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
+                case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = n <= 0 ? 0 : Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
                 case "hpBarNormal" when TryBool(p.Value, out var b): _settings.HpBarNormal = b; applied.Add(p.Name); break;
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;
                 case "hpBarRare" when TryBool(p.Value, out var b): _settings.HpBarRare = b; applied.Add(p.Name); break;
                 case "hpBarUnique" when TryBool(p.Value, out var b): _settings.HpBarUnique = b; applied.Add(p.Name); break;
-                case "lifeFlaskMode" when p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { } m
-                    && (m is "Health" or "EnergyShield" or "Either"): _settings.LifeFlaskMode = m; applied.Add(p.Name); break;
-                case "lifeThresholdPct" when TryFloat(p.Value, out var f): _settings.LifeThresholdPct = Math.Clamp(f, 0f, 100f); applied.Add(p.Name); break;
-                case "esThresholdPct" when TryFloat(p.Value, out var f): _settings.EsThresholdPct = Math.Clamp(f, 0f, 100f); applied.Add(p.Name); break;
-                case "manaThresholdPct" when TryFloat(p.Value, out var f): _settings.ManaThresholdPct = Math.Clamp(f, 0f, 100f); applied.Add(p.Name); break;
-                case "lifeCooldownMs" when TryInt(p.Value, out var n): _settings.LifeCooldownMs = Math.Clamp(n, 0, 60000); applied.Add(p.Name); break;
-                case "manaCooldownMs" when TryInt(p.Value, out var n): _settings.ManaCooldownMs = Math.Clamp(n, 0, 60000); applied.Add(p.Name); break;
-                case "lifeKey" when TryInt(p.Value, out var n): _settings.LifeKey = Math.Clamp(n, 1, 255); applied.Add(p.Name); break;
-                case "manaKey" when TryInt(p.Value, out var n): _settings.ManaKey = Math.Clamp(n, 1, 255); applied.Add(p.Name); break;
                 // Atlas declutter + content-icon + route-chevron options (#3/#4/#5).
                 case "atlasHideCompleted" when TryBool(p.Value, out var b): _settings.AtlasHideCompleted = b; applied.Add(p.Name); break;
                 case "atlasHideAccessible" when TryBool(p.Value, out var b): _settings.AtlasHideAccessible = b; applied.Add(p.Name); break;
@@ -714,6 +738,15 @@ public sealed class ApiServer : IDisposable
                 case "atlasShowRumours" when TryBool(p.Value, out var b): _settings.AtlasShowRumours = b; applied.Add(p.Name); break;
                 case "atlasShowBoatLinks" when TryBool(p.Value, out var b): _settings.AtlasShowBoatLinks = b; applied.Add(p.Name); break;
                 case "atlasShowPlayerHideouts" when TryBool(p.Value, out var b): _settings.AtlasShowPlayerHideouts = b; applied.Add(p.Name); break;
+                case "atlasHideoutOthers" when TryBool(p.Value, out var b): _settings.AtlasHideoutOthers = b; applied.Add(p.Name); break;
+                // The panel re-POSTs the whole reward table.
+                case "atlasHideoutRewards" when p.Value.ValueKind == JsonValueKind.Array:
+                    _settings.AtlasHideoutRewards = (p.Value.Deserialize<List<HideoutRewardRule>>(Json) ?? new())
+                        .Where(r => r is { Name: not null } && r.Name.Trim().Length is > 0 and <= 100)
+                        .Select(r => new HideoutRewardRule { Name = r.Name.Trim(), Show = r.Show, Star = r.Star, Min = Math.Clamp(r.Min, 1, 1_000_000) })
+                        .DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Take(300).ToList();
+                    applied.Add(p.Name);
+                    break;
                 case "atlasHideoutRewardFilter" when p.Value.ValueKind == JsonValueKind.String:
                     { var hf = (p.Value.GetString() ?? "").Trim(); _settings.AtlasHideoutRewardFilter = hf.Length > 200 ? hf[..200] : hf; applied.Add(p.Name); }
                     break;
@@ -768,12 +801,15 @@ public sealed class ApiServer : IDisposable
                 case "currencyExchange" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseCurrencyExchange(p.Value, out var ce)) { _settings.CurrencyExchange = ce; applied.Add(p.Name); }
                     break;
+                case "temple" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<TempleSettings>(p.Value) is { } temple) { _settings.Temple = temple; applied.Add(p.Name); }
+                    break;
                 // Atlas colour groups (#7): the dashboard re-POSTs the full array on edit.
                 case "atlasGroups" when p.Value.ValueKind == JsonValueKind.Array:
                     if (TryParseAtlasGroups(p.Value, out var grps)) { _settings.AtlasGroups = grps; _settings.AtlasGroupsSeeded = true; applied.Add(p.Name); }
                     break;
                 // Any other top-level FeatureToggles bool (overlayEnabled, showNavPaths, atlasShowRoute, …) — the
-                // registry is the whitelist; non-API-writable features (auto-flask) are refused.
+                // registry is the whitelist; non-API-writable features are refused.
                 case var k when FeatureToggles.TryGet(k) is { ApiWritable: true } ft && !k.Contains('.') && TryBool(p.Value, out var fb):
                     ft.Set(_settings, fb); applied.Add(p.Name); break;
                 // Anything else (apiPort, unknown keys) is ignored by design.
@@ -1008,6 +1044,13 @@ public sealed class ApiServer : IDisposable
         catch (JsonException) { return false; }
     }
 
+    /// <summary>A settings object with nothing to clamp; null (settings untouched) on a parse failure.</summary>
+    private static T? TryParse<T>(JsonElement el) where T : class
+    {
+        try { return JsonSerializer.Deserialize<T>(el.GetRawText(), Json); }
+        catch (JsonException) { return null; }
+    }
+
     /// <summary>Deserialize + sanitize a full <see cref="CurrencyExchangeSettings"/> from posted JSON.
     /// Mirrors <see cref="TryParseGroundItems"/>. Returns false (settings untouched) on a parse failure.</summary>
     private static bool TryParseCurrencyExchange(JsonElement el, out CurrencyExchangeSettings c)
@@ -1135,6 +1178,7 @@ public sealed class ApiServer : IDisposable
         r.Poi       = OneOf(r.Poi, "Yes", "No");
         r.Encounter = OneOf(r.Encounter, "Active", "Complete");
         r.Shape = SanitizeShape(r.Shape);
+        r.Icon = r.Icon == GameIcons.None || GameIcons.Has(r.Icon) ? r.Icon : null;
         r.Color = SanitizeColor(r.Color);
         r.Opacity = Math.Clamp(r.Opacity, 0f, 1f);
         r.Size = Math.Clamp(r.Size, 0.5f, 40f);
@@ -1218,7 +1262,7 @@ public sealed class ApiServer : IDisposable
             areaName = ZoneGuide.Shared.FriendlyName(s.AreaCode),
             areaAct = ZoneGuide.Shared.Area(s.AreaCode)?.Act ?? 0,
             mapVisible = s.MapVisible, zoom = s.Zoom,
-            hpPct = s.HpPct, manaPct = s.ManaPct, esPct = s.EsPct, autoFlask = s.AutoFlask, flask = s.FlaskNote,
+            hpPct = s.HpPct, manaPct = s.ManaPct, esPct = s.EsPct,
             player = new { x = s.Player.X, y = s.Player.Y },
             entityCount = s.Entities.Count,
             poiCount = s.Entities.Count(e => e.Poi),
@@ -1277,6 +1321,8 @@ public sealed class ApiServer : IDisposable
     {
         var host = req.UserHostName; // includes port, e.g. "localhost:7777"
         if (string.IsNullOrEmpty(host)) return false;
+        // Any site can post to localhost with the right Host; the browser then says which site it was in Origin.
+        if (req.Headers["Origin"] is { } origin && !origin.Equals("http://" + host, StringComparison.OrdinalIgnoreCase)) return false;
         var name = host.Split(':')[0];
         return name is "localhost" or "127.0.0.1" or "[::1]" or "::1";
     }
@@ -1340,8 +1386,6 @@ public sealed record RadarState(
     float HpPct,
     float ManaPct,
     float EsPct,
-    bool AutoFlask,
-    string FlaskNote,
     string AreaCode,
     string CharName,
     int CharLevel,
@@ -1366,5 +1410,5 @@ public sealed record RadarState(
 {
     public static readonly RadarState Empty =
         new(false, 0, 0, false, 0, System.Numerics.Vector2.Zero,
-            Array.Empty<Poe2Live.EntityDot>(), Array.Empty<Poe2Live.Landmark>(), 100, 100, 100, false, "", "", "", 0);
+            Array.Empty<Poe2Live.EntityDot>(), Array.Empty<Poe2Live.Landmark>(), 100, 100, 100, "", "", 0);
 }

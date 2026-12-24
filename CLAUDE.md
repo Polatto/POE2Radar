@@ -1,8 +1,12 @@
-# POE2Radar — Contributor Guide
+# PoE2 Round Radar Plus (POE2Radar) — Contributor Guide
+
+**Name.** Everything the user reads says "PoE2 Round Radar Plus" ("Radar Plus" next to the mark in the in-game menu, where the full name
+would cover the game). The repository, exe, zip, namespaces, window classes, settings folder and User-Agents stay `POE2Radar`: the update
+check and existing installs depend on them.
 
 External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Windows, x64 only.
-Reads game state out of process (no injection) and draws an overlay; an opt-in auto-flask feature
-sends keystrokes. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
+Reads game state out of process (no injection) and draws an overlay; it never
+sends input to the game. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
 
 ## Non-negotiable rules
 
@@ -12,17 +16,15 @@ sends keystrokes. Forked from a PoE1 framework, since rewritten around the live 
 **Stay external.** Memory access via `OpenProcess` + `ReadProcessMemory`. **Never** inject into the
 PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 
-**Input/automation (opt-in).** The overlay may send keystrokes via `SendInput`
-(`Input/SendInputNative`) for auto-flask only. Rules: foreground-gated (only when PoE2 is focused),
-in-game-gated, per-action cooldowns, master kill-switch hotkey (F8). Keep automation minimal and
-clearly gated — a personal QoL tool, not a headless bot.
+**No input to the game.** Never send a key, a click or a window message to PoE2 (`SendInput`, `PostMessage`,
+…). The auto-flask that did was removed on 2026-12-23: too risky. The radar only shows information.
 
 **Offset discovery lives in Research.** The overlay just reads; reverse-engineering/probes live in
 `POE2Radar.Research`. When a patch breaks reads, run the Research probes, re-validate, commit.
 
 **Three-pillar layout.** Exactly three projects:
 - `src/POE2Radar.Core` — memory plumbing + the PoE2 offset table + the live read layer. Read-side.
-- `src/POE2Radar.Overlay` — tick loop, Direct2D overlay, HTTP API, opt-in input. The deliverable `.exe`.
+- `src/POE2Radar.Overlay` — tick loop, Direct2D overlay, HTTP API. The deliverable `.exe`.
 - `src/POE2Radar.Research` — dev-time discovery/validation tooling. Never linked into the overlay.
 
 ## Architecture
@@ -54,7 +56,7 @@ clearly gated — a personal QoL tool, not a headless bot.
 **Overlay** (`src/POE2Radar.Overlay/`):
 - `RadarApp.cs` — **two threads** (the render thread is never blocked by the heavy walk):
   - *Render loop* (`Tick`, ~`FpsCap` Hz): fast per-frame reads on its OWN reader stack (`_liveRender`) —
-    live player/vitals/camera/map + auto-flask + HP-bar live pos — then draws from the lock-free
+    live player/vitals/camera/map + HP-bar live pos — then draws from the lock-free
     published snapshots. Publishes `RadarState` for the API.
   - *World loop* (`WorldLoop`→`WorldTick`, ~30 Hz, own thread + reader `_live`): the heavy entity/terrain/
     landmark walk + mod catalog + HP-bar specs + item labels + atlas update + nav/route maintenance.
@@ -65,7 +67,7 @@ clearly gated — a personal QoL tool, not a headless bot.
     is internally locked, so it's shared. HP-bar live reads carry the mob's Render/Life component addresses
     in the spec (`Poe2Live.TryBarComponents`/`TryLiveBarAt`) so the render thread reads them with no shared
     cache. The render thread gates drawing of snapshot data on `snap.AreaHash == liveAreaHash` (zone-load
-    guard). `/state` exposes `worldMs`/`renderMs` timers. Auto-flask STAYS on the render thread.
+    guard). `/state` exposes `worldMs`/`renderMs` timers.
 - `Overlay/OverlayWindow.cs` — per-pixel-alpha layered window (`UpdateLayeredWindow`), tracks the
   game window. `Overlay/OverlayRenderer.cs` — Direct2D: terrain bitmap + entity dots + landmark
   markers + world-space HP bars + player blip + HUD. Drawn only when PoE2 is focused. Icon
@@ -77,15 +79,46 @@ clearly gated — a personal QoL tool, not a headless bot.
   (single/multi `<path>`) overrides a built-in or adds a new icon. `Overlay/SvgPath.cs` parses each
   path `d` (M/L/H/V/C/S/Q/T/Z + A→cubic) into figures the renderer normalizes (viewBox→unit) and
   caches as an `ID2D1PathGeometry` per name.
+- `Overlay/OverlayPen.cs` — **the look of everything drawn over the game**: `Skin` (the panel's palette) and `OverlayPen` (embedded
+  fonts from `Assets/Fonts`, measured text, `Plate`, `Chip`, `Chevron`). Sizes are written for 1080p through `U()` and scale with the
+  window height. New panel or tag: use these, never a raw color or a width guessed from the character count.
+  The look is shared with PoE2 Round Radar: near-black, one light blue (action, selection, focus), Jost for titles, Fira Sans Condensed for
+  text. The palette lives in two places that must match: `Skin` here and `:root` in `Web/Panel/style.css`. Copies that can't import it:
+  `WaitingPage.cs`, `PanelWindow.Background`, `Web/Panel/preview.js`, `ROUTE` in `pages/home.js`, the value colors in `RadarApp.cs`.
+  The mark is drawn in `OverlayPen.Mark`, `index.html` (small drawing) and `WaitingPage.cs` (large drawing); `radar.ico` and `icon.svg` are the icon.
+- `Overlay/GameIcons.cs` — the game's own map icons (848, `Assets/GameIcons`, rebuilt after a patch by
+  `tools/game-icons/regenerate.py` from the installed game). `EntityDot.IconId` (the MinimapIcons.dat id) picks the exact art; the
+  `Terms` table covers what the game leaves unmarked; `DisplayRule.Icon` overrides it (null = automatic, a name, or "none" = the
+  rule's drawn shape). Settings `gameIcons`, `gameIconScale`, `showIconLabels`. Markers draw through `OverlayRenderer.DrawMark`.
+- Temple guide (`temple.*` settings): `Core/Game/Poe2Live.Temple.cs` reads the console (`Poe2Offsets.Temple`; returns null, never a
+  guess, when the layout doesn't match), `TempleRules.cs` / `TemplePlanner.cs` / `TempleRoute.cs` are pure logic ported from the
+  PoE2 Round Radar overlay (same tie-breaking order: keep it when editing), `RadarApp.UpdateTemple` plans on a worker task,
+  `Overlay/TempleGuide.cs` writes the text and `OverlayRenderer.DrawTemple` draws. After a patch run Research `--temple-fields --span 0`
+  with the console open: it prints the board and compares our rules (links, tiers, power) with the game's own values.
+  `--ui-visible` dumps only what is on screen, to find where a new window lives.
+- Ritual guide (`groundItems.ritualGuide`): `Core/Game/Poe2Live.Ritual.cs` reads the Favours window by its buttons' element names (tribute, rerolls, exact
+  cost of each offer, deferred ones, hourglass on), `RitualPlanner.cs` is the rule (pure logic), `RadarApp.UpdateRitualRewards` prices and plans,
+  `Overlay/RitualGuide.cs` writes the text. Probes with the window open: Research `--ritual-shop` (what we read), `--ritual-cost N` (finds the cost field again
+  from one known cost), `--ritual-watch --out dir` (records every change).
 - `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).
+- `Overlay/PanelWindow.cs` — the control panel's window: raw Win32 + WebView2 (Core only, no WinForms/WPF) on its own
+  STA thread. `Program.cs` opens it first and waits for the game (`WaitingPage.cs`); the X hides it once the radar runs.
+  The exe is `WinExe`: use `--console` for live output, `--no-panel` for the old exit-if-no-game behaviour.
+- `Web/Panel/` — the control panel (plain HTML/CSS/ES modules, no build step), embedded and served by `Web/PanelAssets.cs`.
+  **`settings.js` lists every setting** (page, section, name, help, limits): rows, search and key binding come from it. A
+  feature registered in `FeatureToggles.cs` but not listed there shows up by itself under "New"; a new number needs a
+  row in `settings.js` plus the usual `/api/settings` support. All UI text is in English, in the panel and over the game (numbers too: `Program.cs` sets the invariant culture). Set
+  `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
+- Hideout reward table (`atlasHideoutRewards`, `atlasHideoutOthers`): `Core/Game/HideoutRewards.cs` is the rule (pure logic, `Pick` = hidden / shown / star),
+  `Web/hideout_rewards.json` the list of rewards the panel offers, read from the game's reward table (vector at `*(*(node+0x408)+0x28)`, stride
+  0x4B, 1290 rows on 2026-12-23). A starred hideout is an `AtlasMark.Star` and an `always` goal of `AtlasNav.Solve`.
 - `Config/FeatureToggles.cs` — **registry of every on/off feature** (id = settings JSON path, name, group,
   getter/setter): drives the dashboard Hotkeys tab, `GET/POST /api/features` and the user toggle hotkeys
   (`RadarSettings.ToggleHotkeys`, polled in `RadarApp.HandleToggleHotkeys`). **Register every new bool
   setting there** (or add it to `NotFeatures` if it's a one-shot/debug flag); unregistered ones are logged at startup.
   One-shot actions (e.g. `expeditionPlanner.replan`) register with `IsAction: true` — bindable like a toggle, fire `Set(true)`.
-- `Input/SendInputNative.cs` — scancode `SendInput` for auto-flask.
 - `Diagnostics/RadarLog.cs` — tees Console.Out/Error into `logs\radar-<session>.log` (timestamp + thread
   tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes/snapshots/zip export behind
   `/api/diag/{status,note,snapshot,export}` (dashboard Diagnostics tab). Redacts profile path, user/machine
@@ -103,7 +136,7 @@ silently hides the very fields you are looking for.
 
 Other probes: `--hp` (value-scan), `--vitals`
 (dump the local player's Life component — what the configured Health/Mana/ES offsets read + every
-valid VitalStruct in the component; the per-patch re-validation for the auto-flask pools), `--chain`,
+valid VitalStruct in the component; the per-patch re-validation for the displayed pools), `--chain`,
 `--entity`, `--find`/`--find-entities`/`--find-terrain`/`--find-map`, `--tiles`, `--rarity`,
 `--info`, `--inventory` (player inventory + item structure: lists every inventory with box dims, dumps
 each item's slot/rarity/identified/art/stack/components, `--inv N` for one inventory by id, `--itemmods`
@@ -187,7 +220,7 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   (feature `expeditionPlanner.enabled`). Objective (v2.2) = Σ remnant value + Σ chest/marker weight: remnant value = best
   offered reward in div × `RemnantWeightPerDiv` (20) + rune tier + 1; ≥ `HighValueDiv` (1 div) = PRIORITY (dropped for budget
   only when nothing cheaper can go; cheap remnants are traded for chests only if the alternative is worth more); an
-  uncovered high-value remnant is shown red "⚠ fora da rota: …" (panel top + map). Replans log WHICH input component changed
+  uncovered high-value remnant is shown red "⚠ off route: …" (panel top + map). Replans log WHICH input component changed
   (remnants/recipes/fixed/propagate/values/chests/markers/detonator/range/budget/settings/terrain). First plan waits for
   settled inputs (≥1.5 s, terrain loaded or 4 s, same state twice); Preparation re-plans on any change but recipes, debounced
   (2 checks); Placement is FROZEN — only deviation / chain illegal / explosive removed (2 missed checks) / NEW remnant / NEW
@@ -222,4 +255,5 @@ The workflow publishes a self-contained single-file win-x64 exe, zips it, and cr
 GitHub Release. **Don't push a release tag unless asked** — tagging is what ships a build to users.
 
 ## Dependencies
+- `Microsoft.Web.WebView2` (control-panel window; Core assembly only).
 - `Vortice.Direct2D1` (overlay rendering). Targets `net10.0-windows`, x64.

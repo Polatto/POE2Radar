@@ -63,8 +63,10 @@ public sealed partial class Poe2Live
     public readonly record struct EntityDot(
         uint Id, nint Address, System.Numerics.Vector2 Grid, Vector3 World, EntityCategory Category, string Metadata,
         int HpCur, int HpMax, bool Poi, byte Reaction, Rarity Rarity, bool Opened, bool IconComplete = false,
-        IReadOnlyList<string>? Mods = null, string? ItemArt = null, bool ItemIdentified = true, string? ItemName = null)
+        IReadOnlyList<string>? Mods = null, string? ItemArt = null, bool ItemIdentified = true, string? ItemName = null,
+        string IconId = "")
     {
+        // IconId (positional): the MinimapIcons.dat id of the icon the game shows for it (ReadMinimapIconId); "" = none.
         // ItemName (positional): a dropped item's rendered BASE-TYPE display name (Base +0x10 → +0x30),
         // e.g. "Greater Orb of Augmentation". The price key for NON-uniques (currency/runes/essences),
         // where one .dds art is shared across tiers so art can't disambiguate. Null for non-items / unread.
@@ -242,8 +244,8 @@ public sealed partial class Poe2Live
     {
         public float HpPct   => HpUnreserved   > 0 ? 100f * HpCur   / HpUnreserved   : 100f;
         public float ManaPct => ManaUnreserved > 0 ? 100f * ManaCur / ManaUnreserved : 100f;
-        // ES% is 100 when there is no ES pool (Max 0, or the offset couldn't be confirmed) so an
-        // "ES" / "Either" flask trigger never fires on a build that has no shield to restore.
+        // ES% is 100 when there is no ES pool (Max 0, or the offset couldn't be confirmed) so a
+        // build without a shield never looks like it lost one.
         public float EsPct   => EsUnreserved   > 0 ? 100f * EsCur   / EsUnreserved   : 100f;
         public bool  HasEs   => EsUnreserved > 0;
     }
@@ -254,14 +256,13 @@ public sealed partial class Poe2Live
     // VitalStruct offsets WITHIN the Life component slide between patches (e.g. 2026-06-04: Health
     // 0x1A8→0x1B0, Mana 0x1F8→0x208, ES 0x230→0x248 — each by a different small amount). We validate
     // each configured offset against a live Life component once; if it doesn't read a valid pool we
-    // re-anchor it (see ResolveVitalOffset) so a minor layout shift degrades gracefully (auto-flask +
+    // re-anchor it (see ResolveVitalOffset) so a minor layout shift degrades gracefully (vitals +
     // HP bars keep working) instead of silently reading 0. The same offsets back the monster HP reads
     // (identical component layout). Logged loudly so the table still gets updated.
     //
-    // Health and ES BOTH self-heal; Mana is best-effort (kept for the mana flask but never gated on).
+    // Health and ES BOTH self-heal; Mana is best-effort (never gated on).
     // _esOffKnown gates the ES read: if ES can't be confirmed near its offset we suppress the read
-    // entirely (→ ES% reads 100 → the ES/Either trigger never fires) rather than risk reading a decoy
-    // and misfiring the flask.
+    // entirely (→ ES% reads 100) rather than risk reading a decoy.
     private int _healthOff = Poe2.Life.Health, _manaOff = Poe2.Life.Mana, _esOff = Poe2.Life.EnergyShield;
     private bool _esOffKnown = true;
     private bool _vitalOffsetsResolved;
@@ -311,7 +312,7 @@ public sealed partial class Poe2Live
         _healthOff = health;
         if (_healthOff != Poe2.Life.Health)
             Console.WriteLine($"Poe2Live: Life Health offset appears to have drifted — auto-relocated " +
-                $"0x{Poe2.Life.Health:X}->0x{_healthOff:X} (life flask + HP bars keep working). Update " +
+                $"0x{Poe2.Life.Health:X}->0x{_healthOff:X} (vitals + HP bars keep working). Update " +
                 $"Poe2.Life + re-validate (Research --vitals).");
 
         // ES self-heals the same way; if it can't be confirmed we suppress the read (safe: ES% → 100).
@@ -322,25 +323,25 @@ public sealed partial class Poe2Live
             _esOff = es;
             if (_esOff != Poe2.Life.EnergyShield)
                 Console.WriteLine($"Poe2Live: Life EnergyShield offset appears to have drifted — auto-relocated " +
-                    $"0x{Poe2.Life.EnergyShield:X}->0x{_esOff:X} (ES flask keeps working). Update Poe2.Life + re-validate (Research --vitals).");
+                    $"0x{Poe2.Life.EnergyShield:X}->0x{_esOff:X} (still read correctly). Update Poe2.Life + re-validate (Research --vitals).");
         }
         else
         {
             Console.WriteLine($"Poe2Live: Life EnergyShield offset (0x{Poe2.Life.EnergyShield:X}) couldn't be confirmed — " +
-                "ES flask trigger suppressed (reads as full) until the table is updated (Research --vitals).");
+                "not read (shown as full) until the table is updated (Research --vitals).");
         }
 
-        // Mana: best-effort relocation only. The mana flask is never gated on a confident read — if it
-        // drifts past the window it keeps the configured offset (reads 0 → mana% 100 → no misfire).
+        // Mana: best-effort relocation only. If it
+        // drifts past the window it keeps the configured offset (reads 0 → mana% 100).
         var mana = ResolveVitalOffset(lifeComp, Poe2.Life.Mana);
         if (mana >= 0) _manaOff = mana;
     }
 
     /// <summary>
     /// Local player HP/mana as current vs. *unreserved* max (auras reserve part of the pool, so
-    /// raw Max would understate the real % full). Drives the auto-flask thresholds. Returns null
+    /// raw Max would understate the real % full). Returns null
     /// when the Life component / vitals can't be read plausibly (Max &lt;= 0) — the caller MUST treat
-    /// that as "unknown" and NOT fire flasks, rather than assuming full/empty.
+    /// that as "unknown" rather than assuming full/empty.
     /// </summary>
     public Vitals? PlayerVitals(nint localPlayer)
     {
@@ -433,7 +434,8 @@ public sealed partial class Poe2Live
 
             var (poi, iconComplete) = ReadIcon(entity);
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
-                poi, ReadReaction(entity), rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName));
+                poi, ReadReaction(entity), rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
+                poi ? ReadMinimapIconId(entity) : ""));
         }
         return dots;
     }
@@ -1478,90 +1480,6 @@ public sealed partial class Poe2Live
         return (ppx + rel.X, ppy + rel.Y);
     }
 
-    /// <summary>One offered reward in the post-ritual TRIBUTE SHOP: the reward item's identity (for pricing —
-    /// uniques key off <see cref="Art"/>, everything else off the base-type <see cref="Name"/>) and its tile's
-    /// SCREEN rect (already scaled). Value lookup + drawing happen overlay-side.</summary>
-    public readonly record struct RitualReward(Rarity Rarity, string? Art, string? Name, bool Identified, float X, float Y, float W, float H);
-
-    /// <summary>Read the post-ritual tribute shop's offered rewards (full item entities) so the overlay can
-    /// price each. The reward tiles are item-slot UiElements carrying their item Entity at
-    /// <see cref="Poe2Offsets.Ritual.TileSlotItem"/> (+0x4F8); ALL are present with no hover. Returns empty
-    /// when the shop is closed — gated on a shop-signature text element, so it's cheap when not shopping.
-    /// World thread (resolves item components via the per-area cache). See the ritual-rewards RE notes.</summary>
-    public List<RitualReward> ReadRitualRewards(nint inGameState, float winW, float winH)
-    {
-        var result = new List<RitualReward>();
-        var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        if (uiRoot == 0) return result;
-        const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
-
-        // 1) Confirm the shop is open + find a signature text element. BFS the VISIBLE tree (invisible
-        //    subtrees pruned → cheap); the signature only renders while the tribute shop is up.
-        nint sigEl = 0;
-        var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
-        var visited = new HashSet<nint>();
-        while (queue.Count > 0 && visited.Count < 20000)
-        {
-            var el = queue.Dequeue();
-            if (el == 0 || !visited.Add(el)) continue;
-            var visible = _reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags) && (flags & visBit) != 0;
-            if (!visible && el != uiRoot) continue;             // prune invisible subtree
-            if (ChildSpan(el, out var f, out var nn))
-                for (long k = 0; k < nn; k++) queue.Enqueue(Ptr(f + (nint)(k * 8)));
-            if (sigEl == 0)
-            {
-                var t = ReadStdWString(el + Poe2.UiElement.Text);
-                if (t.Length >= 6 && (t.Contains("Rituals Remaining", StringComparison.OrdinalIgnoreCase)
-                                      || t.Contains("tribute to the king", StringComparison.OrdinalIgnoreCase)))
-                    sigEl = el;
-            }
-        }
-        if (sigEl == 0) return result;   // shop closed
-
-        // 2) Walk UP from the signature element; at each ancestor look among its DIRECT children for the
-        //    reward grid (a container of item-slot tiles). Grid + signature share the shop-window ancestor;
-        //    the flask bar — the only other multi-slot item grid — is NOT under that window, so it's excluded.
-        var cur = sigEl;
-        nint grid = 0;
-        for (var up = 0; up < 8 && grid == 0; up++)
-        {
-            grid = FindRewardGrid(cur);
-            var parent = Ptr(cur + Poe2.UiElement.Parent);
-            if (parent == 0) break;
-            cur = parent;
-        }
-        if (grid == 0 || !ChildSpan(grid, out var gf, out var gn)) return result;
-
-        // 3) Read each tile's item entity (+0x4F8) → identity, and its live screen rect.
-        for (long i = 0; i < gn; i++)
-        {
-            var tile = Ptr(gf + (nint)(i * 8));
-            var item = TileItem(tile);
-            if (item == 0) continue;
-            var (rarity, art, identified, name) = ReadIdentityFromItem(item);
-            if (!TryUiElementRect(tile, winW, winH, out var x, out var y, out var w, out var h)) continue;
-            result.Add(new RitualReward(rarity, art, name, identified, x, y, w, h));
-        }
-        return result;
-    }
-
-    /// <summary>A reward-grid container among <paramref name="parent"/>'s DIRECT children: the child whose
-    /// own children are mostly item-slot tiles (item entity at +0x4F8). Returns the best (≥2 tiles) or 0.</summary>
-    private nint FindRewardGrid(nint parent)
-    {
-        if (!ChildSpan(parent, out var first, out var n)) return 0;
-        nint best = 0; var bestItems = 0;
-        for (long i = 0; i < n; i++)
-        {
-            var c = Ptr(first + (nint)(i * 8));
-            if (!ChildSpan(c, out var cf, out var cn) || cn is < 1 or > 16) continue;
-            var items = 0;
-            for (long k = 0; k < cn; k++) if (TileItem(Ptr(cf + (nint)(k * 8))) != 0) items++;
-            if (items >= 2 && items > bestItems && items * 2 >= cn) { best = c; bestItems = items; }
-        }
-        return best;
-    }
-
     /// <summary>The item Entity held by an item-slot tile (+0x4F8), or 0 when empty / not an item element
     /// (validated by requiring a RenderItem component).</summary>
     private nint TileItem(nint tile)
@@ -1570,6 +1488,9 @@ public sealed partial class Poe2Live
         var item = Ptr(tile + Poe2.Ritual.TileSlotItem);
         return item != 0 && ResolveComponent(item, "RenderItem") != 0 ? item : 0;
     }
+
+    /// <summary>For the Research probes: is this element an item-slot tile holding an item?</summary>
+    public bool IsItemTile(nint el) => TileItem(el) != 0;
 
     private bool ChildSpan(nint el, out nint first, out long n)
     {

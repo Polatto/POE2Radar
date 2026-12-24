@@ -46,9 +46,10 @@ public readonly record struct ItemLabel(Vector3 World, string Name, string Value
 /// "AtlasIconContentBreach") drawn in a row above the node (#5); null/empty = no icons. <see cref="Visible"/>
 /// is the node's live in-game visibility — icons are suppressed on visible nodes (the game draws its own
 /// there) and shown on fogged/off-screen ones.</summary>
-public readonly record struct AtlasMark(float X, float Y, bool Selected, bool HasContent, bool Visited, bool Unlocked, int Biome, int IconType, string? Label = null, string? Color = null, bool Arrow = false, bool Nav = false, nint Element = 0, IReadOnlyList<string>? ContentIcons = null, bool Visible = false, string? FogLabel = null, bool Rumour = false, int Focus = 0);
-// Focus (AtlasNavNearestOnly): 0 = normal, 1 = THE routed nearest target (larger/brighter, route colour),
-// 2 = another Nav target that is NOT routed (ring/arrow dimmed so the routed one stands out).
+public readonly record struct AtlasMark(float X, float Y, bool Selected, bool HasContent, bool Visited, bool Unlocked, int Biome, int IconType, string? Label = null, string? Color = null, bool Arrow = false, bool Nav = false, nint Element = 0, IReadOnlyList<string>? ContentIcons = null, bool Visible = false, string? FogLabel = null, bool Rumour = false, int Focus = 0, bool Star = false);
+// Star = a highlighted player hideout: gold, the largest ring, a gold chip.
+// Focus (AtlasNavNearestOnly): 0 = normal, 1 = a routed target, the nearest of its Nav rule (larger/brighter, route colour),
+// 2 = another Nav target that is NOT routed (ring/arrow dimmed so the routed ones stand out).
 
 /// <summary>One auto-route polyline from the player's current atlas node (or the accessible frontier) to a
 /// tracked target tile. <see cref="Points"/> are canvas-space node centers (relPos), projected with the
@@ -131,11 +132,11 @@ public enum ExpeditionPhase { Preparation, Placement, Detonated }
 public enum ExpeditionDecision { Ok, Change, Reroll, Ignore }
 
 /// <summary>A Grand Expedition remnant as drawn by the planner. <see cref="Tag"/> = the one-line decision
-/// ("#3 ✔ Opulent → Exalted x3", "#3 ⚠ escolher: Divine x2", "#3 ↻ reroll"); <see cref="Details"/> = the full lines
+/// ("#3 ✔ Opulent → Exalted x3", "#3 ⚠ choose: Divine x2", "#3 ↻ reroll"); <see cref="Details"/> = the full lines
 /// (current / best reward + value, runes + tier, propagation, fixed / dup) shown only for the remnant nearest the player
 /// or while the detail hold key is down. <see cref="Order"/> = 1-based activation order over the whole chain (0 = not in
 /// plan); <see cref="Done"/> = already inside a placed explosion; <see cref="Missed"/> = a HIGH-VALUE remnant (best reward ≥
-/// <c>HighValueDiv</c>) the plan does NOT cover — drawn red with its tag ("⚠ fora da rota: Divine x2 (5,2 div)") in every phase.</summary>
+/// <c>HighValueDiv</c>) the plan does NOT cover — drawn red with its tag ("⚠ off route: Divine x2 (5.2 div)") in every phase.</summary>
 public sealed record ExpeditionRemnantView(
     NumVec2 Grid, int Order, ExpeditionDecision Decision, string Tag, IReadOnlyList<string> Details, bool Done, bool Missed = false);
 
@@ -184,9 +185,9 @@ public sealed record ExpeditionPlanView(
 {
     public static string PhaseName(ExpeditionPhase p) => p switch
     {
-        ExpeditionPhase.Preparation => "Preparação",
-        ExpeditionPhase.Placement => "Colocação",
-        _ => "Detonado",
+        ExpeditionPhase.Preparation => "Preparation",
+        ExpeditionPhase.Placement => "Placement",
+        _ => "Detonated",
     };
 }
 
@@ -210,11 +211,10 @@ public sealed record RenderContext(
     float ScaleMul,
     float OffsetX,
     float OffsetY,
-    // Auto-flask status.
+    // Player pools.
     float HpPct,
     float ManaPct,
     float EsPct,
-    string FlaskNote,
     // Area / character HUD.
     string AreaCode,
     int CharLevel,
@@ -307,6 +307,7 @@ public sealed record RenderContext(
     IReadOnlyList<RuneLabel>? RuneLabels = null,
     // Priced ritual tribute-shop reward labels (screen-space; drawn whenever the shop is open).
     IReadOnlyList<RitualLabel>? RitualRewards = null,
+    RitualGuideView? RitualGuide = null,   // what to click now in the Favours window
     // Value chips drawn ON the game's own loot tags (screen-space rects, re-read live each frame). Covers
     // items the game already names; unidentified uniques use the world-projected ItemLabels instead.
     IReadOnlyList<LootTagLabel>? LootTags = null,
@@ -336,9 +337,17 @@ public sealed record RenderContext(
     float ExchangePanelX = 0f,         // exchange-window screen rect top-left (pin anchor; 0 = default corner)
     float ExchangePanelY = 0f,
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
+    // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
+    TempleGuideView? Temple = null,
+    // Exalted value → text in the chosen price unit (PriceBook.Format).
+    Func<double, string>? PriceText = null,
     // Master "Overlay visible" switch OFF (RadarSettings.OverlayEnabled): draw nothing but the toast.
     bool OverlayHidden = false,
     // Draw the A* guidance routes to the selected nav targets (RadarSettings.ShowNavPaths).
     bool ShowNavPaths = true,
+    // Map markers: the game's own icons (RadarSettings.GameIcons), their scale, and rule texts next to them.
+    bool GameIcons = true,
+    float GameIconScale = 1f,
+    bool ShowIconLabels = true,
     // Brief on-screen notice (e.g. "Price unit: Divine" after the unit hotkey); null = none.
     string? Toast = null);

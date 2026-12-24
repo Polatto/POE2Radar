@@ -159,6 +159,20 @@ if (HasFlag(args, "--boat-links"))
     return 0;
 }
 
+if (HasFlag(args, "--temple-fields"))
+    return POE2Radar.Research.TempleFields.Run(process, reader, (int)(TryGetHexArg(args, "--span") ?? 0x600));
+
+if (HasFlag(args, "--ui-visible"))
+    return POE2Radar.Research.VisibleUiDump.Run(process, reader,
+        TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "ui-visible.txt"));
+
+if (TryGetIntArg(args, "--ritual-cost") is { } ritualCost)
+    return POE2Radar.Research.RitualCost.Run(process, reader, ritualCost);
+
+if (HasFlag(args, "--ritual-watch"))
+    return POE2Radar.Research.RitualWatch.Run(process, reader,
+        TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "ritual-watch"), TryGetIntArg(args, "--minutes") ?? 90);
+
 if (HasFlag(args, "--ui-strings-dump"))
     return POE2Radar.Research.UiStringsDump.Run(process, reader,
         TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "ui-strings.txt"));
@@ -3812,7 +3826,10 @@ static int RunRitualShop(ProcessHandle process, MemoryReader reader)
     Console.WriteLine($"window {winW}x{winH} — ReadRitualRewards returned {rewards.Count} reward(s):\n");
     foreach (var r in rewards)
         Console.WriteLine($"  {r.Rarity,-7} {(r.Identified ? "ID  " : "unID")} art={r.Art,-22} name=\"{r.Name}\"  rect=({r.X:0},{r.Y:0} {r.W:0}x{r.H:0})");
-    if (rewards.Count == 0) Console.WriteLine("(none — is the tribute shop open? signature text not found, or grid walk failed)");
+    if (rewards.Count == 0) { Console.WriteLine("(none — is the Favours window open?)"); return 0; }
+    var view = live.ReadRitual(igs, winW, winH)!;
+    Console.WriteLine($"\ntribute {view.Tribute}, rerolls {view.Rerolls}, hourglass {(view.Deferring ? "on" : "off")}, window {view.Window}\n  reroll {view.RerollButton}  defer {view.DeferButton}  king {view.KingButton}");
+    foreach (var r in view.Rewards) Console.WriteLine($"  {r.Name,-36} x{r.Stack}  cost {r.Cost,5} of {r.FullCost,5}{(r.Deferred ? "  DEFERRED" : "")}");
     return 0;
 }
 

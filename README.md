@@ -1,16 +1,17 @@
-# POE2Radar
+# PoE2 Round Radar Plus
 
-An external, mostly read-only **map/radar overlay for Path of Exile 2**.
+An external, read-only **map/radar overlay for Path of Exile 2**.
 
 It attaches to the PoE2 client, reads game state directly out of process memory (no injection, no
-hooks), and draws a terrain + entity overlay on top of the game's map — plus an optional auto-flask
-quality-of-life feature.
+hooks), and draws a terrain + entity overlay on top of the game's map. It only shows
+information: it never sends a key or a click to the game.
 
-> ⚠️ **Use at your own risk.** This reads another process's memory and can send keystrokes to the
-> game. Automating input may violate Path of Exile's Terms of Service and could put your account at
-> risk. This is a personal/educational tool — you are responsible for how you use it.
+> ⚠️ **Use at your own risk.** This reads another process's memory, which may violate Path of Exile's
+> Terms of Service and could put your account at risk. This is a personal/educational tool — you are responsible for how you use it.
 
 ## About this fork
+
+**PoE2 Round Radar Plus** is the new name of this fork, since 0.24.0. The repository, the exe and the zip keep the name POE2Radar.
 
 This repository is a fork of [Sikaka/POE2Radar](https://github.com/Sikaka/POE2Radar). All credit
 for the original overlay goes to its authors; this fork keeps the upstream history and tracks it as
@@ -18,9 +19,11 @@ the `upstream` remote. Releases linked below are this fork's own builds (startin
 include the changes listed here; the in-app update check also points at this fork. Everything added
 stays read-only: nothing in this fork writes to game memory.
 
+What changed in each version is in the [changelog](CHANGELOG.md).
+
 - Built-in **Map Boss** marker: endgame maps mark their boss arena tile as soon as the map loads (toggle in the dashboard). It also covers the other endgame areas opened from the atlas, such as the Breachstone *Twisted Domain* and the Delirium, Abyss and Ritual pinnacle arenas, and it re-scans for a while if the tiles were not loaded yet.
 - **Remember rares & bosses**: rare and unique monsters keep a dimmed outline marker at their last-known spot after they leave network range. A marker is cleared when the monster is seen dead, when you come back and it is gone, or when you change area. Remembered uniques can still be picked as nav targets. Dashboard switch *Remember rares & bosses*, setting `RememberRareUnique` (on by default).
-- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F6–F12) can't be reused; duplicate or flask-key combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing. Auto-flask stays keyboard-only (F8 or its bound key), never armed from the dashboard.
+- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F6–F12) can't be reused; duplicate combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing.
 - **Terrain refresh**: the radar map now re-reads the walkable grid when it changes after load (a Breach expanding, doors opening, a grid still streaming in). Before, it was read once per area, so the map could stay incomplete.
 
 Fixes and additions so far:
@@ -46,6 +49,9 @@ Fixes and additions so far:
   (comma-separated, case-insensitive, matched against reward, reward id and owner, e.g.
   `divine, exalted`; empty = all) and a live table of every player hideout (`/api/atlas-hideouts`,
   also `playerHideouts` in `/api/atlas`). The hideout's mechanic modifier is not read yet.
+- **Hideout reward table** — the panel's Atlas *Hideouts* tab picks which player hideouts are marked: one line per reward, with the smallest
+  amount, today's value and a star that highlights it (gold, arrow and route). *Any other reward* covers what has no line. It replaces the
+  text filter in the panel; a filter saved by an older version still applies until it is cleared.
 - **Atlas nav fix** — the atlas graph was read once and went stale as the atlas grew, so routes to
   fogged targets were missing. The graph is now rebuilt whenever the edge vector changes, and the
   new `Game/AtlasNav.cs` does a multi-source BFS from every accessible node to **every** matching
@@ -60,15 +66,21 @@ Fixes and additions so far:
 - **Navigation respects the display rules** — an entity or landmark the rules hide (rule disabled, Hide
   rule, junk) is no longer an auto-path / F6 / nav-menu target, and an existing route to it is dropped
   as soon as its rule is turned off (e.g. disable the Breach rule → no more path to the Breach).
-- **Atlas "Nearest only"** — Atlas tab toggle that auto-routes only to the single nearest tracked map
-  (fewest hops) instead of to every match. The routed target's ring and off-screen arrow are drawn
-  larger with a white halo (arrow labelled "ROUTE: …"); the other Nav targets are dimmed.
+- **Atlas "Nearest only"** — Atlas tab toggle that auto-routes only to the nearest map (fewest hops) of each
+  tracked rule, one route per rule, instead of to every match. The routed targets' rings and off-screen arrows are drawn
+  larger with a white halo (arrow labelled "Route: …"); the other Nav targets are dimmed.
+- **Temple guide** — with the Temple Console open, points at the next card or Medallion and the cell it goes on, and lists every
+  step with the reason (dashboard *Temple* page). Three goals: most currency, reaching Atziri, or most experience. The board, cards and medallions are read from memory; the order is an estimate (nobody published what each
+  room drops). Placing Restricted Rooms at the Architect's console gets advice only, not a cell.
+- **Ritual guide** — with the Ritual Favours window open, suggests the next click: take, defer, reroll or give the tribute to
+  the king. It uses the exact cost of each offer, the tribute and the rerolls left, all read from memory, and shows nothing when one
+  of them can't be read (dashboard *Prices* page, *Ritual guide*).
 - **Atlas sub-tabs** — the dashboard Atlas tab is split into *Maps*, *Expeditions* and *Player
   Hideouts* (the chosen sub-tab is remembered). The hideout table no longer jumps back to the top on
   its 3-second refresh (it only re-renders when the data changes and keeps scroll and focus).
-- **Price unit** — *Value unit* (Auto / Exalted / Divine) in the dashboard Item Value → On Hover card,
-  applied to every price chip (hover, loot tags, ground labels, ritual, runeforge). Auto keeps the old
-  behaviour (div from 1 div up, else ex). **F11** in-game cycles the unit with a short on-screen notice
+- **Price unit** — *Price currency* (Exalted and Divine, Chaos and Divine, or only one of the three) in the dashboard *Prices* page,
+  applied to every price chip (hover, loot tags, ground labels, ritual, runeforge). The pairs show
+  div from 1 div up. **F11** in-game cycles the unit with a short on-screen notice
   (`hoverPrice.unitHotkey` in the config, 0 = off).
 - **No duplicate Ritual value** — the hover price chip is hidden while hovering a Ritual tribute tile
   that already shows its own value chip (*Hide on Ritual tiles*, on by default).
@@ -107,16 +119,19 @@ Fixes and additions so far:
   smoothed A* route to it: on the in-game map when it's open, or as waypoints on the world ground
   when it's closed. Multi-select (each route its own color). Auto-nav patterns (e.g. the expedition
   encounter) re-acquire their target automatically in each new zone.
+- **The game's own map icons** — whatever Path of Exile 2 marks on its map is drawn with the same art (848 icons), plus
+  skulls for rares and bosses. Each display rule can keep it, pick another game icon or use a drawn shape. Turn it off or resize
+  it under *Map*.
 - **Customizable icons & display rules** — per-rule icon shape/color/size/opacity, editable live in
   the dashboard; drop your own `*.svg` into the `icons/` folder next to the exe to add or override
   any icon.
-- **Auto-flask** (opt-in input) — presses the life/mana flask key below a Life, Energy Shield, or
-  mana threshold (selectable). Hard-gated: only when PoE2 is the foreground window, with cooldowns
-  and an **F8 kill-switch**.
-- **Web dashboard** (`http://localhost:7777`, or **F12** in-game) — a local control panel: a
+- **Control panel** — its own app window (**F12** in-game, or the tray icon). It opens with the exe and
+  waits for the game; closing it only hides it. The same page is served at `http://localhost:7777`, and
+  the previous dashboard stays at `/classic`. `--no-panel` skips the window, `--console` shows the live
+  log. Without the WebView2 runtime (built into Windows 11) it opens in the browser instead. It has a
   searchable list of every entity/landmark you can click to navigate to, plus settings tabs (radar
   display + icon styling, monster HP bars, atlas tracking, loot-value pricing/league, monster-mod
-  rules, auto-flask tuning). Served same-origin only; setting/navigation writes are loopback-gated.
+  rules). Served same-origin only; setting/navigation writes are loopback-gated.
   Read endpoints: `GET /state`, `/entities`, `/landmarks`, `/api/icons`.
 
 ## Download (no build required)
@@ -129,7 +144,7 @@ The build is self-contained — no .NET install needed.
 Notes:
 - Windows SmartScreen may warn about an unsigned exe (expected for a community tool) — "More info →
   Run anyway".
-- Antivirus may flag it because it reads game memory and (optionally) sends keystrokes; that's
+- Antivirus may flag it because it reads game memory; that's
   inherent to what the tool does.
 
 ## Build from source
@@ -144,10 +159,9 @@ src\POE2Radar.Overlay\bin\Debug\net10.0-windows\POE2Radar.Overlay.exe
 
 Reading another process generally requires running the overlay **as Administrator**.
 
-To **exit**: right-click the **POE2Radar system-tray icon → Exit**, or press **F9** (or close the
-console window).
+To **exit**: right-click the **system-tray icon → Exit PoE2 Round Radar Plus**, or press **F9**.
 
-Hotkeys: **F8** toggles auto-flask; **F9** quits; **F12** opens the web dashboard; **F6** routes to
+Hotkeys: **F9** quits; **F12** opens the control panel; **F6** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
 hovered tile and sets a route start/end. All other settings live in the dashboard (no calibration
 hotkeys, to avoid accidental presses).
@@ -176,7 +190,7 @@ Three projects:
 - `src/POE2Radar.Core` — memory plumbing (`OpenProcess` + `ReadProcessMemory`), the PoE2 offset
   table (`Game/Poe2Offsets.cs`), and the live read layer (`Game/Poe2Live.cs`).
 - `src/POE2Radar.Overlay` — the radar `.exe`: attaches, AOB-resolves the game roots, runs the tick
-  loop, renders the Direct2D overlay, serves the API, and (opt-in) drives auto-flask input.
+  loop, renders the Direct2D overlay, and serves the API.
 - `src/POE2Radar.Research` — dev-time offset discovery/validation tools (AOB scan, HP value-scan,
   entity/tile/UI probes, an area-change watcher). Never linked into the overlay binary.
 
