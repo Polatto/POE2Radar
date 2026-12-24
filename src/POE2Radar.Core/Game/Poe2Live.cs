@@ -533,17 +533,10 @@ public sealed partial class Poe2Live
         return (true, complete);
     }
 
-    /// <summary>The Grand Expedition detonator's StateMachine word at <see cref="Poe2.StateMachine.DetonatorWord"/>
-    /// (int; null when the component can't be resolved/read). Research saw it go 0→1 around the first placement /
-    /// detonation — the exact meaning is UNVERIFIED, so the overlay only uses a CHANGE of it (outside a placement
-    /// window) as one detonation signal and logs every change. Re-resolves the component each call (2 Hz caller).</summary>
-    public int? ReadDetonatorState(nint detonator)
-    {
-        if (detonator == 0) return null;
-        var sm = ResolveComponent(detonator, "StateMachine");
-        if (sm == 0) return null;
-        return _reader.TryReadStruct<int>(sm + Poe2.StateMachine.DetonatorWord, out var v) ? v : null;
-    }
+    /// <summary>Whether the expedition's detonator was used: its state "activated" (first of the three ExpeditionDetonator.ot declares: activated,
+    /// light_colour, explosives_placed). Null when it can't be read. Explosives that vanish are no signal: the player may have taken them back
+    /// (seen 2026-12-24: that hid the plan of an expedition still to be done).</summary>
+    public bool? DetonatorUsed(nint detonator) => detonator == 0 ? null : State(detonator, 0) switch { < 0 => null, 0 => false, _ => true };
 
     private const int IconIdMissRetries = 4;   // empty reads before an entity is cached as "no icon id"
 

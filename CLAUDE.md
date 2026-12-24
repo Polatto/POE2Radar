@@ -233,9 +233,8 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   exists near the detonator, so until then the total is assumed. What changed since the plan = `ExpeditionInputs` (never hand a `HashCode` to a lambda: it is a struct, and until 2026-12-24 nothing ever re-planned).
   Unverified: blasts through walls
   (assumed yes, `ExpeditionPlanner.BlastIgnoresWalls`), fuse bend rules (modelled as walkable path length ≤ range).
-  UX (v2.1): phases Preparation (0 placed) / Placement / Detonated (latched: first explosive of a ≥2 chain vanished; the
-  detonator StateMachine `+0x10` word is NOT a detonation signal — live it flips 0→1 on each placement and back ~2 s later; logged only;
-  replan action un-latches; `HideAfterDetonation`). Large map: faint route, only the NEXT explosive highlighted (+ blast
+  UX (v2.1): phases Preparation (0 placed) / Placement / Detonated (the detonator's own state
+  "activated", `Poe2Live.DetonatorUsed`. Explosives that vanish are no signal: they may have been taken back; replan action shows the plan again; `HideAfterDetonation`). Large map: faint route, only the NEXT explosive highlighted (+ blast
   circles on the next `NextCircles`), chests = type-coloured dots (rare currency = gold diamond), one decision tag per
   remnant (`RadarApp.ExpReadRemnant`: ✔ ok/fixed, ⚠ choose best-priced offer, ↻ reroll heuristic, grey = not in plan);
   details only for the nearest remnant or while the `expeditionPlanner.detailHold` HOLD feature (`Feature.IsHold`) is

@@ -1427,12 +1427,10 @@ public sealed class RadarApp : IDisposable
     private const double ExpChangeMinGainEx = 1.0;  // a "choose" (⚠) also needs at least this absolute gain (Exalted)
     /// <summary>Tag/panel prefix of a high-value remnant the plan doesn't cover (the renderer colours these lines red).</summary>
     public const string ExpMissedPrefix = "⚠ off route: ";
-    // Phase detection (see UpdateExpeditionPlanner 2b): detonator entity, latched "detonated", StateMachine word baseline.
+    // Phase detection (see UpdateExpeditionPlanner 2b): detonator entity, latched "detonated".
+    private bool? _expDetUsed;                              // the detonator's last "activated"
     private nint _expDetAddr;
     private bool _expDetonated;
-    private int? _expSmBase, _expSmLast;
-    private long _expPlacedChangeMs;
-    private int _expLastPlacedCount;
     // Offered reward set per remnant (catalog, level-gated), keyed by anchor/holes/level — recomputed only when those change.
     private readonly Dictionary<uint, (int Key, List<RuneMonolithCatalog.Offer> Offers)> _expOffers = new();
 
@@ -1500,8 +1498,8 @@ public sealed class RadarApp : IDisposable
     /// <item><c>FreezeRoute = false</c>: v1 behaviour (any component change or new placement re-plans at once).</item>
     /// </list></para>
     /// <para>PHASES (<see cref="ExpeditionPhase"/>): Preparation = nothing placed; Placement = ≥1 placed; Detonated (latched per
-    /// area, hides everything when <c>HideAfterDetonation</c>; no planner work) = the first explosive of a ≥2 chain vanished
-    /// (the detonator StateMachine word is only logged — it flips on every placement). Remnant decisions: <see cref="ExpReadRemnant"/>
+    /// area, hides everything when <c>HideAfterDetonation</c>; no planner work) = the detonator
+    /// says "activated" (<see cref="Poe2Live.DetonatorUsed"/>; explosives taken back are not a detonation). Remnant decisions: <see cref="ExpReadRemnant"/>
     /// + the soft per-map reroll cap (see <see cref="ExpeditionPlannerSettings.RerollMaxPerMap"/>).</para></summary>
     private void UpdateExpeditionPlanner(nint inGameState, uint areaHash, string areaCode, NumVec2 player, int areaLevel)
     {
@@ -1515,7 +1513,7 @@ public sealed class RadarApp : IDisposable
             _expPlan = null; _expPlanPlacedIds = Array.Empty<uint>(); _expPlanReason = "";
             _expPlanInputs = null; _expPlanRemIds = new(); _expPlanChestIds = new(); _expPendingSig = 0; _expPendingCount = 0;
             _expMatchKey = 0; _expMatchCache = null; _expBudget.Reset();
-            _expDetAddr = 0; _expDetonated = false; _expSmBase = null; _expSmLast = null; _expPlacedChangeMs = 0; _expLastPlacedCount = 0;
+            _expDetAddr = 0; _expDetUsed = null; _expDetonated = false;
             _expOffers.Clear();
             if (_expPlanRender.View != null) _expPlanRender = ExpPlanRender.Empty;
         }
@@ -1530,6 +1528,7 @@ public sealed class RadarApp : IDisposable
         _expNextMs = now + 500;
 
         // 1) entities → caches
+        _expDetAddr = 0;
         var seen = new HashSet<uint>();
         var remnantEnts = new List<Poe2Live.EntityDot>();
         foreach (var e in _entities)
@@ -1568,8 +1567,6 @@ public sealed class RadarApp : IDisposable
         }
         if (gone != null)
         {
-            // detonation signal: the FIRST explosive of a ≥2 chain vanished (undoing a placement only removes the last one)
-            if (_expExplosives.Count >= 2 && gone.Contains(_expExplosives.Keys.Min())) ExpMarkDetonated("first explosive vanished");
             foreach (var id in gone) { _expTargets.Remove(id); _expExplosives.Remove(id); _expGoneStreak.Remove(id); }
         }
 
@@ -1588,26 +1585,17 @@ public sealed class RadarApp : IDisposable
         var placedIds = _expExplosives.Keys.Order().ToArray();
         var placedOrdered = placedIds.Select(id => _expExplosives[id]).ToList();
 
-        // 2b) phase. Detonated (latched per area) = the first explosive of the chain vanished (above). The detonator's
-        // StateMachine word is only logged (it flips on every placement). The "replan now" action un-latches a false positive.
+        // 2b) phase. Detonated = the detonator itself says so (kept while it is out of range). "Replan now" shows the plan again anyway.
+        if (_live.DetonatorUsed(_expDetAddr) is { } used && used != _expDetUsed)
+        {
+            _expDetUsed = used;
+            if (used) ExpMarkDetonated("detonator activated"); else _expDetonated = false;
+        }
         var replanReq = ExpeditionPlannerSettings.ReplanRequests;
         if (_expDetonated && replanReq != _expReplanSeen)
         {
-            _expDetonated = false; _expSmBase = null;
+            _expDetonated = false;
             Console.WriteLine("[expedition] detonated phase cleared (replan requested)");
-        }
-        if (placedOrdered.Count > _expLastPlacedCount) _expPlacedChangeMs = now;
-        _expLastPlacedCount = placedOrdered.Count;
-        if (_live.ReadDetonatorState(_expDetAddr) is { } smv)
-        {
-            if (_expSmLast != smv)
-            {
-                Console.WriteLine($"[expedition] detonator StateMachine+0x{Poe2.StateMachine.DetonatorWord:X} {(_expSmLast is { } o ? o.ToString() : "?")} -> {smv} ({placedOrdered.Count} placed)");
-                _expSmLast = smv;
-            }
-            // NOT a detonation signal (live 2026-12-20): the word goes 0→1 on a placement and back 1→0 ~2 s later
-            // (also toggles with nothing placed). Logged only; detonation = the first explosive vanished (above).
-            _expSmBase = smv;
         }
         if (_expDetonated && cfg.HideAfterDetonation)
         {
