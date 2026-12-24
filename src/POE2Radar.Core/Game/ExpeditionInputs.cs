@@ -28,16 +28,23 @@ public sealed class ExpeditionBudget
 {
     public static bool IsGrand(string? areaCode) => areaCode?.StartsWith("Expedition", StringComparison.Ordinal) == true;
 
-    private int _read;   // the last total the game showed in this area; 0 = never
+    private const int SameReads = 3;
+    private int _read;            // the last total the game showed in this area; 0 = never
+    private int _next, _times;    // another total, waiting to repeat
     /// <summary>True once the game has shown the count in this area.</summary>
     public bool Read => _read > 0;
-    public void Reset() => _read = 0;
+    public void Reset() => _read = _next = _times = 0;
 
     /// <summary>Total of this expedition, placed ones included. <paramref name="hudLeft"/> = what the game shows, -1 when it can't be read: a
-    /// blink of the HUD keeps the last total.</summary>
+    /// blink of the HUD keeps the last total. While an explosive is placed or taken back, the HUD and the entity list change at different moments
+    /// and the sum is off by one, so with something placed a new total only counts when it repeats.</summary>
     public int Total(int hudLeft, int placed, int assumed)
     {
-        if (hudLeft >= 0 && hudLeft + placed > 0) _read = hudLeft + placed;
+        if (hudLeft >= 0 && hudLeft + placed is > 0 and var seen)
+        {
+            _times = seen == _next ? _times + 1 : 1; _next = seen;
+            if (placed == 0 && !Read || _times >= SameReads) _read = seen;
+        }
         return Read ? _read : Math.Max(assumed, placed);
     }
 }
