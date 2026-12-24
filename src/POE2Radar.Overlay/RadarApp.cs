@@ -1782,7 +1782,8 @@ public sealed class RadarApp : IDisposable
         var orderIdx = new Dictionary<uint, int>();
         foreach (var id in plan.AlreadyCovered.Concat(plan.Order)) if (!orderIdx.ContainsKey(id)) orderIdx[id] = orderIdx.Count + 1;
         // reroll cap per map: remnants already rerolled (fixed) count; the cheapest in-plan candidates get the rest
-        var rerollCap = aggressive ? cfg.RerollMaxPerMapAggressive : cfg.RerollMaxPerMap;
+        var spend = cfg.SpendsVerisium(grand);     // off = never advise a reroll: the rest of the advice stays
+        var rerollCap = !spend ? 0 : aggressive ? cfg.RerollMaxPerMapAggressive : cfg.RerollMaxPerMap;
         var rerollUsed = rems.Count(r => r.M.Fixed);
         var rerollIds = rems.Where(r => r.RerollCand && orderIdx.ContainsKey(r.E.Id))
             .OrderBy(r => r.BestEx).ThenBy(r => r.E.Id).Take(Math.Max(0, rerollCap - rerollUsed)).Select(r => r.E.Id).ToHashSet();
@@ -1880,7 +1881,7 @@ public sealed class RadarApp : IDisposable
             : $"rerolls: conservative {rerollUsed + rerollIds.Count}/{rerollCap}";
         var header = $"{ExpeditionPlanView.PhaseName(phase)} · Explosives {placedOrdered.Count + steps.Count}/{total}{(_expBudget.Read ? "" : " (assumed)")} · next: "
                      + (steps.Count > 0 ? $"#{steps[0].Number}" : "—") + $" · {raresCovered} rare{(raresCovered == 1 ? "" : "s")} covered"
-                     + " · " + rerollLabel;
+                     + (spend ? " · " + rerollLabel : "");
 
         var ordered = remViews.OrderBy(v => v.Missed ? 0 : v.Order == 0 ? int.MaxValue : v.Order).ToList();
         var actions = ordered.Where(v => v.Missed || v.Decision is ExpeditionDecision.Change or ExpeditionDecision.Reroll).Select(v => v.Tag).ToList();
@@ -1891,7 +1892,7 @@ public sealed class RadarApp : IDisposable
             $"range {range:F0} · radius {radius:F0}" + (_expModsSeen && cfg.AutoMapMods ? " (map mods)" : "")
                 + (hudLeft < 0 ? $" · HUD not read, assuming {budget}" : "") + (walk == null ? " · no terrain" : ""),
             (cfg.FreezeRoute ? $"route frozen · {matchedIdx.Count} placed on plan" : "re-planning live") + $" · last re-plan: {_expPlanReason}",
-            rerollLabel + $" · ↻ when best < {_priceBook.Format(rerollMaxEx)} ({(aggressive ? cfg.RerollAggressiveCostMultiple : cfg.RerollCostMultiple):0.#}× Liquid Verisium {_priceBook.Format(verisiumEx)}"
+            !spend ? "rerolls: off, not spending Liquid Verisium" : rerollLabel + $" · ↻ when best < {_priceBook.Format(rerollMaxEx)} ({(aggressive ? cfg.RerollAggressiveCostMultiple : cfg.RerollCostMultiple):0.#}× Liquid Verisium {_priceBook.Format(verisiumEx)}"
                 + (verisiumLive > 0 ? "" : " fallback") + $"), no rune ≥{ExpeditionPlanner.TierLabel(cfg.RerollKeepTier)}, ≥{cfg.RerollMinHoles} holes",
             "chest legend: ◆ gold = rare Currency · orange = Unique · violet = Runes · green = Maps · beige = Currency · grey = other",
         };

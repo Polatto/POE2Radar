@@ -561,6 +561,10 @@ public sealed class ExpeditionPlannerSettings
     public bool ShowChests { get; set; } = true;         // reward chests as type-coloured dots on the map (rare currency = bigger icon)
     public bool PanelFullList { get; set; } = false;     // overlay panel shows the full list (off = top line + remnants needing action)
     public bool ShowOnGround { get; set; } = true;       // large map closed: route line + next point + rare chests on the ground
+    // Whether the player wants to spend Liquid Verisium (it costs a few chaos each): off = no reroll is ever suggested there.
+    public bool RerollInGrand { get; set; } = true;
+    public bool RerollInMaps { get; set; } = true;
+    public bool SpendsVerisium(bool grand) => grand ? RerollInGrand : RerollInMaps;
     public bool HideAfterDetonation { get; set; } = true; // auto "Detonated" phase hides everything planner-related
     public int NextCircles { get; set; } = 1;            // blast circles drawn on the next N planned explosives
     public float DetailMaxDist { get; set; } = 80f;      // grid: the nearest remnant within this shows its full details

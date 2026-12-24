@@ -121,6 +121,8 @@ export const PAGES = [
         { path: 'expeditionPlanner.weights.marker', ...num(0, 100, 0.5), name: 'Ordinary marker' },
       ] },
       { tab: 'planner', title: 'Remnants and rerolls', rows: [
+        { path: 'expeditionPlanner.rerollInMaps', name: 'Spend Liquid Verisium in maps', help: 'Off, the expedition inside a map never suggests a reroll. For when you are not carrying any.' },
+        { path: 'expeditionPlanner.rerollInGrand', name: 'Spend Liquid Verisium in a Grand Expedition', help: 'The same, on the islands.' },
         { path: 'expeditionPlanner.highValueDiv', ...num(0, 1000, 0.1, 'div'), name: 'Priority remnant from', help: 'Never leaves the plan to make room for a cheaper one.' },
         { path: 'expeditionPlanner.changeMinGainPct', ...num(0, 1000, 1, '%'), name: 'Suggest another reward', help: 'When another offer is worth at least this much more.' },
         { path: 'expeditionPlanner.rerollCostMultiple', ...num(0, 100, 0.5, '×'), name: 'Suggest a reroll below', help: 'How many times the price of Liquid Verisium the best reward must be worth.' },
