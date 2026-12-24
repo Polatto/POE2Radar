@@ -470,6 +470,7 @@ public sealed partial class Poe2Live
         switch (SeenMemory.Fixed(meta))
         {
             case FixedMechanic.Breach: done = State(entity, 0) is 3 or 4; iconId = "Breach"; break;
+            case FixedMechanic.BreachDefence: done = State(entity, 1) is 2 or 3; iconId = "Breach"; break;
             case FixedMechanic.Abyss: done = IconNow(entity).EndsWith("Inactive", StringComparison.Ordinal); iconId = "AbyssPitActive"; break;
             case FixedMechanic.Supply: done = opened; iconId = "ConquerorsEncounter"; break;
             case FixedMechanic.Ritual:

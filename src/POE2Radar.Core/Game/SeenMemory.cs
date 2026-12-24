@@ -13,6 +13,8 @@ public sealed class SeenMemory
 {
     /// <summary>The breach before it opens. It carries the league's internal name, not "Breach" (✓ live 2026-12-23).</summary>
     public const string BreachPath = "Brequel/BrequelInitiator";
+    /// <summary>The breach you defend (a hive that must survive a timer). It has its own object and its own "finished" signal (✓ live 2026-12-24).</summary>
+    public const string DefencePath = "Brequel/BrequelStabiliser";
     /// <summary>One per Abyss pit (the cracks between them are AbyssCrack). ✓ live 2026-12-23.</summary>
     public const string AbyssPath = "Abyss/AbyssFinalNode";
     public const string RitualPath = "Leagues/Ritual/RitualRuneObject", RitualShopPath = "Leagues/Ritual/RitualRuneInteractable";
@@ -29,7 +31,7 @@ public sealed class SeenMemory
     private static bool Has(string metadata, string term) => metadata.Contains(term, StringComparison.OrdinalIgnoreCase);
 
     public static FixedMechanic Fixed(string metadata) =>
-        Has(metadata, BreachPath) ? FixedMechanic.Breach : Has(metadata, AbyssPath) ? FixedMechanic.Abyss
+        Has(metadata, BreachPath) ? FixedMechanic.Breach : Has(metadata, DefencePath) ? FixedMechanic.BreachDefence : Has(metadata, AbyssPath) ? FixedMechanic.Abyss
         : Has(metadata, RitualPath) ? FixedMechanic.Ritual : Has(metadata, SupplyPath) ? FixedMechanic.Supply : FixedMechanic.None;
 
     /// <summary>What else the ritual puts on the map (light, blood pools, the altar's clickable half): the altar stands for all of it.</summary>
@@ -79,4 +81,4 @@ public sealed class SeenMemory
 }
 
 /// <summary>The map mechanics with a fixed spot: marked until the end of the map, in gray once finished.</summary>
-public enum FixedMechanic { None, Breach, Abyss, Ritual, Supply }
+public enum FixedMechanic { None, Breach, Abyss, Ritual, Supply, BreachDefence }

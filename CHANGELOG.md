@@ -2,6 +2,11 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## Unreleased
+
+- **The breach you defend** is marked like a breach, with the word *Defend*, stays on the map after you walk away and turns gray once it is over. It used to show as a small plain point.
+- **The temple entrance** (the waygate to the Vaal Ruins) shows up by that name, with an icon of its own, and no longer starts a route by itself. Pick it in the destination list to draw one.
+
 ## 0.25.0 (2026-12-24)
 
 ### Added

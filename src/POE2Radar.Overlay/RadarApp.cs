@@ -438,7 +438,7 @@ public sealed class RadarApp : IDisposable
             var added = 0;
             foreach (var tile in DisplayRules.BuiltInTileRules())
             {
-                if (rules.Any(r => string.Equals(r.Name, tile.Name, StringComparison.Ordinal))) continue;
+                if (rules.Any(r => string.Equals(r.Name, tile.Name, StringComparison.Ordinal) || tile.Match.All(r.Match.Contains))) continue;
                 rules.Add(tile); added++;
             }
             if (added > 0)
@@ -447,6 +447,13 @@ public sealed class RadarApp : IDisposable
                 Console.WriteLine($"Display rules: seeded {added} built-in tracked-tile rule(s).");
             }
             _settings.BuiltInTileRulesSeeded = true; _settings.Save();
+        }
+        // One-time: the temple entrance no longer starts a route on its own (the user can turn it back on in the rule).
+        if (!_settings.WaygateRuleV2)
+        {
+            var rules = _displayRules.All.ToList();
+            if (DisplayRules.RetuneWaygate(rules)) { _displayRules.Replace(rules); Console.WriteLine("Display rules: no automatic route to the temple entrance."); }
+            _settings.WaygateRuleV2 = true; _settings.Save();
         }
         // One-time (v2): apply the curated icon glyphs to the STOCK display rules. Names are matched
         // SEPARATOR-INSENSITIVELY (normalized to lowercase alphanumerics) because the stock names contain a
@@ -571,6 +578,25 @@ public sealed class RadarApp : IDisposable
             if (n > 0) _displayRules.Replace(rules);
             _settings.BreachRuleV1 = true; _settings.Save();
             Console.WriteLine($"Display rules: added the breach's own path to {n} Breach rule(s).");
+        }
+        // One-time: the breach you defend is a separate object ("Brequel/BrequelStabiliser", ✓ live 2026-12-24) that no rule
+        // matched, so it drew small. Same look as the Breach rule, plus a word to tell them apart.
+        if (!_settings.BreachDefenceRuleV1)
+        {
+            var rules = _displayRules.All.ToList();
+            if (!rules.Any(r => r.Match.Any(m => m.Contains("BrequelStabiliser", StringComparison.OrdinalIgnoreCase))))
+            {
+                var at = rules.FindIndex(r => string.Equals(r.Name, "Breach", StringComparison.OrdinalIgnoreCase));
+                var breach = at < 0 ? null : rules[at];
+                rules.Insert(at + 1, new DisplayRule
+                {
+                    Name = "Breach Defence", Match = new() { SeenMemory.DefencePath }, Categories = new() { "Object", "Other" },
+                    Shape = breach?.Shape ?? "Portal", Color = breach?.Color ?? "#A64DFF", Opacity = 1f, Size = breach?.Size ?? 7f, Label = "Defend",
+                });
+                _displayRules.Replace(rules);
+                Console.WriteLine("Display rules: added the Breach Defence rule.");
+            }
+            _settings.BreachDefenceRuleV1 = true; _settings.Save();
         }
         // One-time: the Abyss pits get a rule of their own; without it they drew small, as a plain point of interest.
         if (!_settings.AbyssRuleV1)
@@ -3580,7 +3606,7 @@ public sealed class RadarApp : IDisposable
     private static string EntityLabel(string metadata)
     {
         if (string.IsNullOrEmpty(metadata)) return "(entity)";
-        if (SeenMemory.Fixed(metadata) is var kind and not FixedMechanic.None) return kind == FixedMechanic.Supply ? "Supply Chest" : kind.ToString();
+        if (SeenMemory.Fixed(metadata) is var kind and not FixedMechanic.None) return kind == FixedMechanic.Supply ? "Supply Chest" : kind == FixedMechanic.BreachDefence ? "Breach Defence" : kind.ToString();
 
         // Prefer a curated friendly name from the entity-name table when one exists
         // (e.g. "Lightning Wraith"); fall back to the path-derived prettifier below.

@@ -230,6 +230,8 @@ public sealed class RadarSettings
     // WaygateDevice waygate) into existing display_rules.json configs. Additive; set true after seeding so a
     // user who deletes the rule keeps it gone. Fresh configs get them via DisplayRules.BuildDefault.
     public bool BuiltInTileRulesSeeded { get; set; }
+    // One-time guard: turns off the automatic route of the stock waygate rule and names it "Temple entrance".
+    public bool WaygateRuleV2 { get; set; }
 
     // ── HTTP API. ──
     public int ApiPort { get; set; } = 7777;
@@ -268,6 +270,8 @@ public sealed class RadarSettings
     public bool EssenceRuleV1 { get; set; }
     // One-time guard: adds the breach's own path ("Brequel/BrequelInitiator") to the Breach rule's Match.
     public bool BreachRuleV1 { get; set; }
+    // One-time guard: adds the "Breach Defence" rule ("Brequel/BrequelStabiliser") after the Breach one.
+    public bool BreachDefenceRuleV1 { get; set; }
     // One-time guard: adds the Abyss pit rule ("Abyss/AbyssFinalNode") after the Breach one.
     public bool AbyssRuleV1 { get; set; }
     // One-time guard: inserts the 1.0 league "Supplies" chest rule (Metadata/Chests/Conquerors/SuppliesChest*, unopened) at the top.

@@ -194,7 +194,8 @@ public static class Poe2
         /// <summary>✓ live 2026-12-23 → int64 array, one per state in the order the .ot declares them. A breach has only
         /// encounter_state: 0 closed, 1 expanding, 2 enraged, 3 and 4 over (names from BrequelInitiator.ot). A ritual altar starts with
         /// current_state: 0 monsters around, 1 ready, 2 running, 3 over, 4 over and Favours opened; on RitualRuneInteractable the
-        /// second is interaction_enabled, still 1 after the end only on the last altar, where the Favours are bought.</summary>
+        /// second is interaction_enabled, still 1 after the end only on the last altar, where the Favours are bought. The breach you defend
+        /// (BrequelStabiliser.ot): interaction_state (0 can interact, 1 cannot), then bomb_defence: 0 inactive, 1 running, 2 succeeded, 3 failed.</summary>
         public const int States = 0x160;
     }
 
