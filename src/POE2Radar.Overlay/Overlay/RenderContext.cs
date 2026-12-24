@@ -350,4 +350,7 @@ public sealed record RenderContext(
     float GameIconScale = 1f,
     bool ShowIconLabels = true,
     // Brief on-screen notice (e.g. "Price unit: Divine" after the unit hotkey); null = none.
-    string? Toast = null);
+    string? Toast = null,
+    // The in-overlay settings menu (Ctrl+F12) when it is open AND PoE2 is foreground; null = not shown. Drawn last
+    // (under the toast), independent of OverlayHidden / in-game / atlas state.
+    Menu.SettingsMenu? Menu = null);

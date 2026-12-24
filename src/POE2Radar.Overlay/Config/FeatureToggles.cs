@@ -156,7 +156,8 @@ public static class FeatureToggles
         var list = new List<(int, string)>
         {
             (0x75, "F6 · route to nearest"), (0x76, "F7 · clear routes"),
-            (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"), (0x7B, "F12 · open dashboard"),
+            (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"), (0x7B, "F12 · open control panel"),
+            (0x7B, "Ctrl+F12 · in-game settings menu"),
         };
         var unit = s.HoverPrice?.UnitHotkey ?? 0;
         if (unit > 0) list.Add((unit, $"{VkName(unit)} · price unit"));

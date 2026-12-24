@@ -133,6 +133,13 @@ Fixes and additions so far:
   display + icon styling, monster HP bars, atlas tracking, loot-value pricing/league, monster-mod
   rules). Served same-origin only; setting/navigation writes are loopback-gated.
   Read endpoints: `GET /state`, `/entities`, `/landmarks`, `/api/icons`.
+- **In-overlay settings menu** (**Ctrl+F12** in-game, **Esc** or × closes) — the common settings without
+  leaving the game: radar display + calibration, atlas presets/options, player hideouts, Expedition
+  planner switches, item-value pricing (ground loot / hover / monoliths / currency exchange), HP bars +
+  terrain colours, and every feature toggle with its bound key. Mouse only; the game keeps focus and the
+  overlay only captures clicks while the cursor is over the menu panel. Changes apply live and are saved
+  automatically. Rules, landmarks, diagnostics and anything that needs typing stay in the control panel
+  ("Control panel" button in the menu header, same as F12).
 
 ## Download (no build required)
 
@@ -161,9 +168,10 @@ Reading another process generally requires running the overlay **as Administrato
 
 To **exit**: right-click the **system-tray icon → Exit PoE2 Round Radar Plus**, or press **F9**.
 
-Hotkeys: **F9** quits; **F12** opens the control panel; **F6** routes to
+Hotkeys: **F9** quits; **F12** opens the control panel; **Ctrl+F12** opens/closes the in-overlay settings
+menu (**Esc** closes it); **F6** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
-hovered tile and sets a route start/end. All other settings live in the dashboard (no calibration
+hovered tile and sets a route start/end. All other settings live in the in-overlay menu or the control panel (no calibration
 hotkeys, to avoid accidental presses).
 
 ## Diagnostics / reporting a bug

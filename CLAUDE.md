@@ -124,6 +124,40 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   `/api/diag/{status,note,snapshot,export}` (dashboard Diagnostics tab). Redacts profile path, user/machine
   name, character name, e-mails.
 
+**In-overlay settings menu** (`Overlay/Menu/`, Ctrl+F12 toggles, Esc / × closes; phase 1 = mouse only):
+- Files: `SettingsMenu` (chrome: "Radar Plus" header with "Control panel" (= bare F12, `IMenuHost.OpenControlPanel` →
+  PanelWindow) + close, drag-to-move; sidebar; scroll region; public entry point), `MenuState` (open/section/scroll/drag/
+  pending input), `MenuTheme` (colour/metric tokens — colours are `Skin`'s, i.e. the panel's `:root`: near-black plates,
+  light blue for action/selection; the menu only keeps its own structure: caps section headers with a diamond, sidebar,
+  rows), `MenuUi` (immediate-mode widgets: SectionHeader, Row, Toggle, Slider, Segmented, Swatches, Chips,
+  Button(Strip/Row), Keycap, InfoRow, Hint), `MenuPage` (base + `IMenuHost`) and one page per section in `Pages/`
+  (Radar, Atlas, Hideouts, Expedition, Temple, Item Value, HP / Terrain, Hotkeys). All text is English; row names
+  follow `Web/Panel/settings.js`. `AtlasPresets` is the C# port of the classic dashboard's Quick-set presets (keep in
+  sync with `DashboardHtml` `ATLAS_PRESETS`/`atlasFilterRows`).
+- Fonts: the embedded Jost (titles, caps headers) / Fira Sans Condensed (everything else) from `OverlayPen.Fonts` —
+  the renderer passes the collection to `SettingsMenu.Draw`; `MenuUi` builds its formats from it once (Segoe UI if the
+  embedded fonts failed to load). Same factory as the pen (`OverlayWindow.DWriteFactory`).
+- Flow (all render thread): `OverlayWindow` WndProc forwards WM_LBUTTONDOWN (via `RadarApp.OnOverlayClick`, the menu
+  wins inside its panel), WM_LBUTTONUP and WM_MOUSEWHEEL; `RadarApp.Tick` polls cursor + button (`PollMenuInput`) and
+  passes the menu in `RenderContext.Menu` only while it is open AND PoE2 is foreground; `OverlayRenderer.Render` calls
+  `SettingsMenu.Draw` last (before the toast), independent of OverlayHidden / in-game / atlas.
+- Hit-testing: each widget draws and hit-tests in the SAME pass against the rect it just drew. A click = the queued
+  WM_LBUTTONDOWN (first widget containing it consumes it); drags claim `MenuState.ActiveId` and follow the polled cursor
+  until the button is up. Logical px under a uniform scale transform (`winH/1440`, clamped 1–2).
+- Input capture: `RadarApp.UpdateClickThrough` drops WS_EX_TRANSPARENT only while the cursor is inside the panel rect
+  drawn last frame (or a drag is active); WS_EX_NOACTIVATE is never touched, so PoE2 keeps focus.
+- Writes: top-level scalars assigned directly; sub-objects (GroundItems, HoverPrice, Monoliths, CurrencyExchange,
+  HpBars, Terrain, ExpeditionPlanner, Essences, Temple) are COPY-ON-WRITE (`Clone()` → edit → `SettingsLimits.Sanitize` →
+  swap); lists are replaced, never mutated. Feature bools go through `FeatureToggles` setters like the API.
+  **Validation ranges live in `Config/SettingsLimits.cs`, shared with `ApiServer`** — never clamp inline in either.
+  Saves are debounced: `IMenuHost.MarkDirty` schedules `Save()` ~500 ms after the last change, flushed on menu close
+  and app exit. Atlas presets read nodes on a worker task and apply via `SetAtlasHighlight` (same as the API).
+- Keys: `RadarApp.HandleHotkeys` — Ctrl+F12 toggles the menu (edge, `_menuKeyHeld` until F12 is released); bare F12
+  (no Ctrl) brings up the control panel. `FeatureToggles.BuiltInHotkeys` lists both, so F12 can't be bound with any modifier.
+- Phase-2 seam (focus only while typing): text fields / key capture will call a host hook that clears
+  WS_EX_NOACTIVATE and activates the overlay only while a field has focus, restoring both on commit/Esc/click-away;
+  nothing else in the menu assumes the window is non-activating. Until then text settings are shown read-only.
+
 **Research** (`src/POE2Radar.Research/Program.cs`) — **post-patch recovery starts here**:
 `--recover [--deep]` (relaxed AOB + structural GameState validation, then brute-forces
 InGameState→AreaInstance→LocalPlayer and prints the block shift), `--verify-fields` (re-locates the

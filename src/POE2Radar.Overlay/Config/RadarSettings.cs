@@ -461,6 +461,10 @@ public sealed class MechanicStyle
 /// </summary>
 public sealed class HpBarSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in. List
+    /// properties are shared with the original — replace them, never mutate them in place.</summary>
+    public HpBarSettings Clone() => (HpBarSettings)MemberwiseClone();
+
     public float Height { get; set; } = 5f;
     public float OffsetX { get; set; } = 0f;
     public float OffsetY { get; set; } = -30f; // px relative to the mob's screen position (neg = up)
@@ -489,6 +493,10 @@ public sealed class HpBarSettings
 /// </summary>
 public sealed class TerrainSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in. List
+    /// properties are shared with the original — replace them, never mutate them in place.</summary>
+    public TerrainSettings Clone() => (TerrainSettings)MemberwiseClone();
+
     public string InteriorColor { get; set; } = "#506482";
     public float InteriorOpacity { get; set; } = 0.118f; // → 30/255
     public string EdgeColor { get; set; } = "#3CDCFF";
@@ -504,6 +512,10 @@ public sealed class TerrainSettings
 /// </summary>
 public sealed class MonolithSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in. List
+    /// properties are shared with the original — replace them, never mutate them in place.</summary>
+    public MonolithSettings Clone() => (MonolithSettings)MemberwiseClone();
+
     public bool Enabled { get; set; } = true;
     // Value tiers (best offered reward, Exalted): green ≥ HighlightMinEx, yellow from 0.6×, neutral below.
     public double HighlightMinEx { get; set; } = 30.0;
@@ -533,6 +545,10 @@ public sealed class MonolithSettings
 /// (<see cref="RequestReplan"/>, the "Expedition planner: replan now" action hotkey).</summary>
 public sealed class ExpeditionPlannerSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in. List
+    /// properties are shared with the original — replace them, never mutate them in place.</summary>
+    public ExpeditionPlannerSettings Clone() => (ExpeditionPlannerSettings)MemberwiseClone();
+
     public bool Enabled { get; set; } = true;            // only does work in an area with an ExpeditionDetonator
     public bool ShowPanel { get; set; } = true;          // screen-space order/totals panel
     public bool ShowChests { get; set; } = true;         // reward chests as type-coloured dots on the map (rare currency = bigger icon)
@@ -608,6 +624,10 @@ public sealed class ExpeditionTargetWeights
 /// value, and a ring on the imprisoned rare.</summary>
 public sealed class EssenceSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in. List
+    /// properties are shared with the original — replace them, never mutate them in place.</summary>
+    public EssenceSettings Clone() => (EssenceSettings)MemberwiseClone();
+
     public bool Enabled { get; set; } = true;
     public bool HighlightRare { get; set; } = true;      // ring the imprisoned rare next to the crystal
     public double HighlightMinEx { get; set; } = 10.0;   // total value (Exalted) at/above which the marker turns green
@@ -620,6 +640,10 @@ public sealed class EssenceSettings
 /// </summary>
 public sealed class CurrencyExchangeSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in. List
+    /// properties are shared with the original — replace them, never mutate them in place.</summary>
+    public CurrencyExchangeSettings Clone() => (CurrencyExchangeSettings)MemberwiseClone();
+
     public bool Enabled { get; set; } = true;
     public int MaxRows { get; set; } = 8;        // how many ladder rows to draw per side
     public bool Collapsed { get; set; } = false; // card shrunk to a small "expand" tab (click to toggle)
@@ -628,6 +652,9 @@ public sealed class CurrencyExchangeSettings
 /// <summary>Guide for Atziri's Temple, shown while the Temple Console is open (<c>TemplePlanner</c>).</summary>
 public sealed class TempleSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in.</summary>
+    public TempleSettings Clone() => (TempleSettings)MemberwiseClone();
+
     public bool Enabled { get; set; } = true;
     public bool ShowPanel { get; set; } = true;   // the text panel; off = only the arrows
     public string Goal { get; set; } = nameof(TempleGoal.Currency);   // a TempleGoal name
@@ -639,6 +666,10 @@ public sealed class TempleSettings
 
 public sealed class GroundItemSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in. List
+    /// properties are shared with the original — replace them, never mutate them in place.</summary>
+    public GroundItemSettings Clone() => (GroundItemSettings)MemberwiseClone();
+
     public bool Enabled { get; set; } = true;
     public double HighlightMinEx { get; set; } = 10.0;   // border/emphasis when value ≥ this many Exalted
     // Per-bucket value FLOORS (Exalted): a drop is labelled only if its value clears the floor for its
@@ -677,6 +708,10 @@ public sealed class GroundItemSettings
 /// item shows.</summary>
 public sealed class HoverPriceSettings
 {
+    /// <summary>Shallow copy for copy-on-write edits (the in-overlay menu): change the copy, then swap it in. List
+    /// properties are shared with the original — replace them, never mutate them in place.</summary>
+    public HoverPriceSettings Clone() => (HoverPriceSettings)MemberwiseClone();
+
     public bool Enabled { get; set; } = true;
     public double HighlightMinEx { get; set; } = 10.0;   // emphasize the chip when the (stack) value ≥ this many Exalted
     // Display unit for EVERY price chip (hover, loot tags, ground labels, ritual, runeforge): "Auto" (div when

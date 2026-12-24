@@ -129,6 +129,8 @@ public sealed class OverlayRenderer : IDisposable
                 DrawExpeditionPanel(rt, ctx);          // Grand Expedition plan order + totals (screen-space, left)
                 DrawCurrencyExchange(rt, ctx);         // currency-exchange order-book depth panel (top-right, screen-space)
             }
+            // Settings menu (Ctrl+F12): drawn over everything except the toast, even with the overlay hidden.
+            ctx.Menu?.Draw(rt, ctx.WindowWidth, ctx.WindowHeight, _pen?.Fonts);
             if (ctx.Active && ctx.Toast is { Length: > 0 } toast) DrawToast(rt, ctx, toast);
         }
         finally { rt.EndDraw(); }

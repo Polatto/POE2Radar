@@ -16,7 +16,7 @@ namespace POE2Radar.Overlay;
 /// live); the heavier entity/terrain walk runs at ~30 Hz. Projection scale/offset are tweakable live
 /// via hotkeys for calibration.
 /// </summary>
-public sealed class RadarApp : IDisposable
+public sealed class RadarApp : IDisposable, Menu.IMenuHost
 {
     private const int WorldHz = 30;
 
@@ -302,6 +302,17 @@ public sealed class RadarApp : IDisposable
     // ── Collapsible "POE2Radar" navigation menu widget state (drawn always-on; persisted corner). ──
     private bool _navMenuExpanded;                                       // dropdown open? (default collapsed)
 
+    // ── In-overlay settings menu (Ctrl+F12; Overlay/Menu). Render thread only, except _pendingToast (set by the
+    //    atlas-preset worker) and _presetBusy. Menu edits save DEBOUNCED: _menuSaveDue = Stopwatch timestamp of the
+    //    pending save (0 = none), flushed on menu close and on Dispose. ──
+    private readonly Menu.SettingsMenu _menu;
+    private bool _menuKeyHeld;                 // Ctrl+F12 edge detect (stays set until F12 is released)
+    private bool _escHeld;                     // Esc edge detect while the menu is open
+    private long _menuSaveDue;
+    private volatile string? _pendingToast;    // toast queued off-thread (atlas preset worker) → shown by Tick
+    private volatile bool _presetBusy;
+    private const int MenuSaveDebounceMs = 500;
+
     public void RequestShutdown() => _shutdown = true;
 
     private readonly PanelWindow? _panel;   // the control panel's own window; null = open the dashboard in the browser
@@ -331,6 +342,10 @@ public sealed class RadarApp : IDisposable
         // click lands on our own overlay window (never forwarded to the game). See UpdateClickThrough.
         _window.OnClientClick = OnOverlayClick;
         _window.OnOpenPanel = OpenDashboard;
+        // Settings menu: mouse wheel / button-up from the overlay window (only delivered while it captures the mouse).
+        _menu = new Menu.SettingsMenu(this, _window.DWriteFactory);
+        _window.OnWheel = d => { if (_menu.Open) _menu.QueueWheel(d); };
+        _window.OnClientRelease = (_, _) => { if (_menu.Open) _menu.QueueRelease(); };
         _hidden = new HiddenEntities(Path.Combine(ConfigDir, "hidden_entities.json"));
         _watched = new WatchedEntities(Path.Combine(ConfigDir, "watched_entities.json"));
         _landmarkPatterns = new LandmarkPatterns(Path.Combine(ConfigDir, "landmark_patterns.json"));
@@ -2228,6 +2243,11 @@ public sealed class RadarApp : IDisposable
         var realActive = _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd;
         // "Always show" draws the overlay even when PoE2 isn't focused (for dashboard calibration).
         var drawActive = realActive || _settings.AlwaysShowOverlay;
+        // Settings menu: drawn only while PoE2 is really foreground (never over other apps), regardless of the
+        // master overlay switch / in-game / atlas state. Poll the cursor + button for hover and drags.
+        var menuVisible = _menu.Open && realActive;
+        if (menuVisible) PollMenuInput();
+        TickMenuHousekeeping();
         var atlasProj = AtlasProjection(); // resolution-correct (auto from window height) or manual calib
         var ctx = new RenderContext(
             InGame: inGame,
@@ -2334,13 +2354,14 @@ public sealed class RadarApp : IDisposable
             GameIcons: _settings.GameIcons,
             GameIconScale: _settings.GameIconScale,
             ShowIconLabels: _settings.ShowIconLabels,
-            Toast: DateTime.UtcNow < _toastUntilUtc ? _toastText : null);
+            Toast: DateTime.UtcNow < _toastUntilUtc ? _toastText : null,
+            Menu: menuVisible ? _menu : null);
         // The overlay is only visible while PoE2 is foreground (Render draws nothing otherwise). Skip
         // the whole draw + UpdateLayeredWindow blit when unfocused — but render once on the focus-loss
         // transition so the last visible frame is cleared rather than left frozen on screen.
         // With the master "Overlay visible" switch off, only a pending toast is drawn — so skip the blit
         // entirely once the frame is clear (no per-frame cost while hidden).
-        var hasContent = ctx.Active && (!ctx.OverlayHidden || ctx.Toast != null);
+        var hasContent = (ctx.Active && (!ctx.OverlayHidden || ctx.Toast != null)) || menuVisible;
         if (hasContent || _overlayHadContent)
         {
             _renderer.Render(ctx);
@@ -2351,7 +2372,7 @@ public sealed class RadarApp : IDisposable
         // otherwise stay click-through so the game receives the clicks. Runs after Render so
         // LegendRowRects reflects the frame just drawn. Gate on REAL focus (never grab clicks when
         // PoE2 isn't foreground, even if "always show overlay" is keeping it drawn).
-        UpdateClickThrough(realActive);
+        UpdateClickThrough(realActive, menuVisible);
         _renderMs = (float)System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
     }
 
@@ -2530,13 +2551,96 @@ public sealed class RadarApp : IDisposable
     /// other case — overlay hidden, PoE2 not foreground, or the map closed (legend empty) — it stays
     /// click-through so we never eat the user's game clicks. Reads only the cursor; sends nothing.
     /// </summary>
-    private void UpdateClickThrough(bool active)
+    private void UpdateClickThrough(bool active, bool menuVisible)
     {
-        var overWidget = active
-                         && _renderer.LegendRowRects.Count > 0
-                         && OverlayNative.GetCursorPos(out var pt)
-                         && HitTestWidget(ScreenToClientPoint(pt)) is not null;
+        var overWidget = false;
+        if (active && OverlayNative.GetCursorPos(out var pt))
+        {
+            var p = ScreenToClientPoint(pt);
+            // Settings menu: the whole panel rect captures (plus any drag in progress); outside it stays click-through.
+            overWidget = (menuVisible && _menu.WantsMouse(p.X, p.Y))
+                         || (_renderer.LegendRowRects.Count > 0 && HitTestWidget(p) is not null);
+        }
         _window.SetClickThrough(!overWidget);
+    }
+
+    /// <summary>Feed the settings menu this frame's polled cursor (client px) + left-button state. GetAsyncKeyState
+    /// reads the PHYSICAL button, so honour the "swap mouse buttons" setting.</summary>
+    private void PollMenuInput()
+    {
+        var p = OverlayNative.GetCursorPos(out var pt) ? ScreenToClientPoint(pt) : (-1, -1);
+        var leftVk = GetSystemMetrics(23 /* SM_SWAPBUTTON */) != 0 ? 0x02 : 0x01;
+        _menu.UpdateInput(p.Item1, p.Item2, Down(leftVk));
+    }
+
+    /// <summary>Per-frame menu chores: debounced save of menu edits and toasts queued by the atlas-preset worker.</summary>
+    private void TickMenuHousekeeping()
+    {
+        if (_menuSaveDue != 0 && System.Diagnostics.Stopwatch.GetTimestamp() >= _menuSaveDue) FlushMenuSave();
+        if (_pendingToast is { } t) { _pendingToast = null; ShowToast(t); }
+    }
+
+    private void FlushMenuSave()
+    {
+        if (_menuSaveDue == 0) return;
+        _menuSaveDue = 0;
+        _settings.Save();
+    }
+
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int nIndex);
+
+    // ── Menu.IMenuHost (render thread). ──
+    RadarSettings Menu.IMenuHost.Settings => _settings;
+
+    void Menu.IMenuHost.MarkDirty()
+        => _menuSaveDue = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * MenuSaveDebounceMs / 1000;
+
+    void Menu.IMenuHost.OpenControlPanel() => OpenDashboard();
+
+    void Menu.IMenuHost.CloseMenu() => CloseMenu();
+
+    void Menu.IMenuHost.Toast(string text) => ShowToast(text);
+
+    /// <summary>Atlas quick preset from the menu: read the open Atlas' nodes OFF the render thread (a node walk can
+    /// take tens of ms), merge the preset into the current rules exactly like the dashboard button, then apply via
+    /// <see cref="SetAtlasHighlight"/> (the same path as POST /api/atlas-highlight). Draw-only.</summary>
+    void Menu.IMenuHost.ApplyAtlasPreset(string key, string label)
+    {
+        if (_presetBusy) return;
+        var igs = _inGameStateForApi;
+        if (igs == 0) { ShowToast("Atlas: enter the game and open the Atlas"); return; }
+        _presetBusy = true;
+        Task.Run(() =>
+        {
+            try
+            {
+                var nodes = _atlas.ReadNodes(igs);   // _atlas is internally locked (shared by all threads)
+                if (nodes.Count == 0) { _pendingToast = "Atlas: open the Atlas to apply the preset"; return; }
+                var rules = Menu.AtlasPresets.Merge(key, nodes, _settings, out var matched);
+                if (matched == 0) { _pendingToast = $"{label}: nothing on the current Atlas"; return; }
+                SetAtlasHighlight(rules);
+                _pendingToast = $"{label}: {matched} rule(s) applied";
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[menu] atlas preset '{key}' failed: {ex.Message}");
+                _pendingToast = "Atlas: the preset failed";
+            }
+            finally { _presetBusy = false; }
+        });
+    }
+
+    private void ToggleMenu()
+    {
+        if (_menu.Open) CloseMenu();
+        else { _menu.SetOpen(true); _escHeld = Down(0x1B); }
+    }
+
+    private void CloseMenu()
+    {
+        if (!_menu.Open) return;
+        _menu.SetOpen(false);
+        FlushMenuSave();
     }
 
     /// <summary>Convert a screen-space cursor point to the overlay window's client coords.</summary>
@@ -2573,6 +2677,8 @@ public sealed class RadarApp : IDisposable
     /// </summary>
     private void OnOverlayClick(int clientX, int clientY)
     {
+        // The settings menu sits on top of everything: a click inside its panel is the menu's alone.
+        if (_menu.OwnsClick(clientX, clientY)) { _menu.QueueClick(clientX, clientY); return; }
         var action = HitTestWidget((clientX, clientY));
         if (action is null) return;
 
@@ -2772,10 +2878,25 @@ public sealed class RadarApp : IDisposable
         // F9 quits the overlay (besides the tray-icon Exit).
         if (Down(0x78)) { Console.WriteLine("\nF9 — exiting."); RequestShutdown(); }
 
-        // F12 brings the control panel to the front — only while PoE2 is the foreground window (debounced).
+        // Ctrl+F12 toggles the in-overlay settings menu (edge-triggered, foreground-gated). _menuKeyHeld stays set
+        // until F12 itself is released, so letting go of Ctrl first never falls through to the bare-F12 panel.
+        var gameFocused = _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd;
+        var f12 = Down(0x7B);
+        if (f12 && Down(0x11) && gameFocused && !_menuKeyHeld) { _menuKeyHeld = true; ToggleMenu(); }
+        if (!f12) _menuKeyHeld = false;
+        // Esc closes the menu (polled; only while it is open + PoE2 focused). The game sees Esc too — phase 1 has no
+        // keyboard hook by design.
+        if (_menu.Open && gameFocused)
+        {
+            var esc = Down(0x1B);
+            if (esc && !_escHeld) CloseMenu();
+            _escHeld = esc;
+        }
+
+        // Bare F12 brings the control panel to the front — only while PoE2 is the foreground window (debounced).
         // Purely shows a window; sends nothing to the game.
-        if (Down(0x7B) && DateTime.UtcNow >= _nextBrowserAt
-            && _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd)
+        if (f12 && !_menuKeyHeld && !Down(0x11) && DateTime.UtcNow >= _nextBrowserAt
+            && gameFocused)
         {
             _nextBrowserAt = DateTime.UtcNow.AddMilliseconds(800);
             OpenDashboard();
@@ -4317,6 +4438,8 @@ public sealed class RadarApp : IDisposable
         _shutdown = true;
         _worldThread?.Join(1000);   // let the background world loop observe _shutdown and exit
         _modCatalog.Flush(); // persist any mods seen since the last debounced write
+        FlushMenuSave();     // persist a settings-menu edit still inside its debounce window
+        _menu.Dispose();
         _replanner.Dispose();
         _api.Dispose();
         _renderer.Dispose();
