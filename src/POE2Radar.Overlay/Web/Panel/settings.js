@@ -183,6 +183,11 @@ export const PAGES = [
         { path: 'priceCheck.accountName', kind: 'text', name: 'Your account name', help: 'With the number, as in Account#1234. Only used to leave your own listings out.' },
         { path: 'priceCheck.scale', ...num(0.7, 1.6, 0.05, '×'), name: 'Size of the price and regex windows' },
       ] },
+      { title: 'Stash and inventory', rows: [
+        { path: 'stashPrices.enabled', name: 'Prices on your currency', help: 'With the stash or the inventory open, F3 puts a label on each currency and adds up the tab. F3 again, or closing the window, hides it.' },
+        { path: 'stashPrices.minChaos', ...num(0, 100000, 0.1, 'chaos'), name: 'Show from', help: 'The value of one unit, not of the stack. What stays without a label still counts in the total. 0 shows everything.' },
+        { path: 'stashPrices.highlightMinChaos', ...num(0, 100000, 1, 'chaos'), name: 'Outline from', help: '0 turns the outline off.' },
+      ] },
       { title: 'Items on the ground', rows: [
         { path: 'groundItems.enabled', name: 'Prices on ground items', help: 'Turning it off also hides the Ritual and Runeforge prices.' },
         { path: 'groundItems.onlyOnHover', name: 'Only with the mouse on the item', help: 'The price of a drop appears when you point at it. Anything with a price shows it, whatever its value or type.' },

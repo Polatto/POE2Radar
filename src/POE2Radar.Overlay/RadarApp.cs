@@ -141,6 +141,13 @@ public sealed class RadarApp : IDisposable
     private const int HoverScanThrottleMs = 120;                 // ~8×/s (pruned visible-tree walk)
     private HoverPriceLabel? _hoverFrame;                        // render-thread scratch (this frame's bar, if any)
 
+    // ── Stash and inventory: prices on the currency of the open tab. Read at world rate, drawn from this snapshot. ──
+    private volatile IReadOnlyList<StashPrices>? _stash;          // null = no such window open
+    private DateTime _nextStashScanUtc = DateTime.MinValue;
+    private const int StashScanThrottleMs = 200;
+    private bool _stashKeyDown;
+    private volatile bool _stashOn, _stashAsked;                  // F3 shows them until F3 again or the windows close; asked = the key was just pressed
+
     // ── Runeshape monoliths (priced offered rewards, read off the in-world device — works area-wide,
     //    before the panel is opened). World-space markers; published per area-hash for the zone-load guard. ──
     private readonly RuneMonolithCatalog _monoCatalog = RuneMonolithCatalog.Instance;
@@ -1253,6 +1260,26 @@ public sealed class RadarApp : IDisposable
             h.BoxX, h.BoxY, h.BoxW, h.BoxH, text, sub, highlight));
     }
 
+    /// <summary>Price the currency of the stash tab and the inventory on screen (<see cref="StashPrices"/>). World thread, throttled.</summary>
+    private void UpdateStash(nint inGameState)
+    {
+        var cfg = _settings.StashPrices;
+        if (!cfg.Enabled) _stashOn = false;
+        if (!_stashOn) { _stash = null; return; }
+        var now = DateTime.UtcNow; var asked = _stashAsked;
+        if (now < _nextStashScanUtc && !asked) return;
+        _stashAsked = false;
+        if (!_priceBook.IsLoaded) { _stashOn = false; ShowToast("Prices are still loading"); return; }
+        _nextStashScanUtc = now.AddMilliseconds(StashScanThrottleMs);
+        List<StashPrices>? open = null;
+        var windows = _live.ReadStash(inGameState, _window.Width, _window.Height);
+        foreach (var v in windows)
+            if (StashPrices.Build(v, _priceBook, cfg.MinChaos, cfg.HighlightMinChaos, _window.Height * 0.034f, LowConfidence) is { } p) (open ??= new()).Add(p);
+        _stash = open;
+        if (windows.Count == 0) _stashOn = false;       // closed: the next time starts hidden
+        if (asked && open is null) { _stashOn = false; ShowToast(windows.Count == 0 ? "Open the stash or the inventory first" : "No priced currency here"); }
+    }
+
     /// <summary>Strip a leading "&lt;count&gt;x " from a stack tag ("5x Chaos Orb" → "Chaos Orb") so the name
     /// matches the PriceBook key; returns the input trimmed when there's no count prefix.</summary>
     private static string StripCount(string raw)
@@ -2354,6 +2381,7 @@ public sealed class RadarApp : IDisposable
             LootTags: _lootTagFrame.Count > 0 ? _lootTagFrame : null,
             GroundCursor: groundCursor,
             HoverPrice: _hoverFrame,
+            Stash: _stash,
             // Runeshape monoliths: value-coloured map markers + nearby reward panel (world-space).
             Monoliths: monoliths,
             Essences: worldFresh && _essRender.AreaHash == _areaHash ? _essRender.Markers : null,
@@ -2527,6 +2555,7 @@ public sealed class RadarApp : IDisposable
         // Hover price — the item under the cursor in an item UI (inventory/stash/vendor), priced + published
         // as a spec the render thread anchors beside the game tooltip (its rect re-read live).
         UpdateHoverPrice(inGameState);
+        UpdateStash(inGameState);
 
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
@@ -2863,6 +2892,14 @@ public sealed class RadarApp : IDisposable
         }
 
         HandleToolKeys();
+
+        // F3 shows and hides the prices on the stash and the inventory (StashPrices.Hotkey; 0 = off).
+        var stashKey = _settings.StashPrices is { Enabled: true, Hotkey: > 0 } sp && Down(sp.Hotkey);
+        if (stashKey && !_stashKeyDown && _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd)
+        {
+            _stashOn = !_stashOn; _stashAsked = _stashOn;
+        }
+        _stashKeyDown = stashKey;
 
         // F5 adds the nearest not-yet-selected landmark to the path selection; F7 clears it.
         // Both debounced.

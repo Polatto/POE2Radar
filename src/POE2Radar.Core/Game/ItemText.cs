@@ -13,7 +13,7 @@ public readonly record struct ItemModFact(char Kind, string Id, IReadOnlyList<in
 
 /// <summary>Everything the price check needs from one item, read from memory by <see cref="Poe2Live.ReadItemFacts"/>.</summary>
 public sealed record ItemFacts(string Metadata, string BaseName, Poe2Live.Rarity Rarity, string? Art, bool Identified, int ItemLevel, int RequiredLevel, int Quality, bool Corrupted,
-    int Sockets, IReadOnlyList<string> Runes, IReadOnlyList<ItemModFact> Mods, int Stack = 1, int GemLevel = 0);
+    int Sockets, IReadOnlyList<string> Runes, IReadOnlyList<ItemModFact> Mods, int Stack = 1, int GemLevel = 0, bool TwiceCorrupted = false);
 
 /// <summary>Bases, modifiers, runes and uniques (<c>poe2_items.json</c>, rebuilt after a patch by <c>tools/item-data/regenerate.py</c>).</summary>
 public sealed class ItemTables
@@ -156,7 +156,7 @@ public static partial class ItemText
             Section(explicits.SelectMany(m => m.Shown.Prepend(m.Header)));
             if (!f.Identified) Section(["Unidentified"]);
         }
-        if (f.Corrupted) Section(["Corrupted"]);
+        if (f.Corrupted) Section([f.TwiceCorrupted ? "Twice Corrupted" : "Corrupted"]);
         return o.ToString().TrimEnd('\n');
     }
 

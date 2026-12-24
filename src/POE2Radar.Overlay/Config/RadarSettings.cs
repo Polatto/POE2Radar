@@ -253,6 +253,8 @@ public sealed class RadarSettings
     /// <summary>Price check of the item under the mouse, and the menu of saved searches (Tools/ToolsHub.cs).</summary>
     public PriceCheckSettings PriceCheck { get; set; } = new();
     public RegexMenuSettings RegexMenu { get; set; } = new();
+    /// <summary>Prices on the currency of the open stash tab and the inventory (Overlay/StashPrices.cs).</summary>
+    public StashPriceSettings StashPrices { get; set; } = new();
 
     // ── Runeshape-monolith reward overlay: value-coloured map icon + N badge + nearby reward panel. ──
     public MonolithSettings Monoliths { get; set; } = new();
@@ -698,6 +700,16 @@ public sealed class RegexMenuSettings
 {
     public bool Enabled { get; set; } = true;
     public int Hotkey { get; set; } = 0x75;                  // F6; 0 = off
+}
+
+/// <summary>The key puts a label on each currency of the open stash tab and the inventory, and the total of each window. Hidden until asked for. The floors are the value of ONE unit in
+/// chaos; 0 = off.</summary>
+public sealed class StashPriceSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int Hotkey { get; set; } = 0x72;                  // F3 shows and hides them; 0 = off
+    public double MinChaos { get; set; } = 1.0;              // no label under this
+    public double HighlightMinChaos { get; set; } = 10.0;    // a frame from here up
 }
 
 /// <summary>Hover price chip: while you hover an item in ANY item UI (inventory / stash / vendor / reward),

@@ -67,6 +67,7 @@ public static class FeatureToggles
         // ── Prices ──
         new("priceCheck.enabled", "Price check", "Prices", s => s.PriceCheck.Enabled, (s, v) => s.PriceCheck.Enabled = v, "Price of the item under the mouse, from the trade site"),
         new("regexMenu.enabled", "Regex menu", "Prices", s => s.RegexMenu.Enabled, (s, v) => s.RegexMenu.Enabled = v, "Copies one of your saved stash searches"),
+        new("stashPrices.enabled", "Stash prices", "Prices", s => s.StashPrices.Enabled, (s, v) => s.StashPrices.Enabled = v, "The key that prices the currency of the open stash tab and the inventory"),
         new("groundItems.enabled", "Ground loot values", "Prices", s => s.GroundItems.Enabled, (s, v) => s.GroundItems.Enabled = v,
             "Value labels on dropped items (also gates runeforge/ritual chips)"),
         new("groundItems.anchorValuesToTags", "Anchor values to loot tags", "Prices", s => s.GroundItems.AnchorValuesToTags, (s, v) => s.GroundItems.AnchorValuesToTags = v),
@@ -166,6 +167,7 @@ public static class FeatureToggles
         if (unit > 0) list.Add((unit, $"{VkName(unit)} · price unit"));
         if (s.PriceCheck is { Enabled: true, Hotkey: > 0 } pc) list.Add((pc.Hotkey, $"{VkName(pc.Hotkey)} · price check"));
         if (s.RegexMenu is { Enabled: true, Hotkey: > 0 } rx) list.Add((rx.Hotkey, $"{VkName(rx.Hotkey)} · regex menu"));
+        if (s.StashPrices is { Enabled: true, Hotkey: > 0 } sp) list.Add((sp.Hotkey, $"{VkName(sp.Hotkey)} · stash prices"));
         return list;
     }
 

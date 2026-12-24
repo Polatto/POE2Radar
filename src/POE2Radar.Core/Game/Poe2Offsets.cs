@@ -296,7 +296,7 @@ public static class Poe2
         public const int NameRow        = 0x10; // → row carrying the rendered display name
         public const int RowDisplayName = 0x30; // row + this → UTF-16 display base-type name
         public const int Flags = 0xC7;          // byte; bit 0 = corrupted (⚠ one corrupted item in the 2026-12-24 check, 12 clean ones)
-        public const byte CorruptedBit = 0x01;
+        public const byte CorruptedBit = 0x01; public const byte TwiceCorruptedBit = 0x40;   // the game's "Twice Corrupted": set on the one such item seen (a gem), clear on 51 others
     }
 
     /// <summary>Mods component (on items) — rarity lives at a DIFFERENT offset than ObjectMagicProperties.
@@ -336,7 +336,7 @@ public static class Poe2
     /// <summary>✓ 2026-12-24: 12 of 12 items.</summary>
     public static class QualityComponent { public const int Value = 0x18; }
     /// <summary>The gem's own level, without levels from gear. ✓ 2026-12-24: 11 gems against a character import.</summary>
-    public static class SkillGemComponent { public const int Level = 0x24; }
+    public static class SkillGemComponent { public const int Level = 0x24; public const int LevelBonus = 0x34; }   // Bonus = "+1 Level from Corruption": 1 on the one corrupted gem seen (21 in the game), 0 on 16 others
 
     /// <summary>Player inventory chain. ✓ validated live 2026-06-16 (--inventory): every inventory
     /// (equipment + backpack + flasks + stash-style) resolved with correct box dimensions and items.

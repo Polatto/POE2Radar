@@ -315,6 +315,8 @@ public sealed record RenderContext(
     (float X, float Y)? GroundCursor = null,
     // Hover price chip for the item under the cursor (inventory/stash/vendor). Null → nothing hovered.
     HoverPriceLabel? HoverPrice = null,
+    // Prices on the currency of the open stash tab and the inventory, one per window. Null → none open.
+    IReadOnlyList<StashPrices>? Stash = null,
     // Runeshape monoliths to mark on the map (value-coloured icon + N badge + value/reward label) and
     // list in the nearby-monolith panel. World-space (grid). Null/empty → none.
     IReadOnlyList<MonolithMarker>? Monoliths = null,

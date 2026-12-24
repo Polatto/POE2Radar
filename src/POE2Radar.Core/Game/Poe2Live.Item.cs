@@ -21,7 +21,8 @@ public sealed partial class Poe2Live
             _reader.TryReadStruct(mc + Poe2.ModsComponent.ItemLevel, out ilvl); _reader.TryReadStruct(mc + Poe2.ModsComponent.RequiredLevel, out req);
         }
         var bc = ResolveComponent(item, "Base");
-        var corrupted = bc != 0 && _reader.TryReadStruct<byte>(bc + Poe2.BaseComponent.Flags, out var flags) && (flags & Poe2.BaseComponent.CorruptedBit) != 0;
+        byte flags = 0; if (bc != 0) _reader.TryReadStruct(bc + Poe2.BaseComponent.Flags, out flags);
+        var corrupted = (flags & Poe2.BaseComponent.CorruptedBit) != 0;
 
         var sockets = 0; var runes = new List<string>();
         var sc = ResolveComponent(item, "Sockets");
@@ -35,8 +36,11 @@ public sealed partial class Poe2Live
             }
         }
         return new ItemFacts(meta, name ?? "", rarity, art, identified, In(ilvl, 100), In(req, 100), In(Int("Quality", Poe2.QualityComponent.Value), 100), corrupted, sockets, runes, mods,
-            Math.Max(1, Int("Stack", Poe2.StackComponent.Count)), In(Int("SkillGem", Poe2.SkillGemComponent.Level), 40));
+            Math.Max(1, Int("Stack", Poe2.StackComponent.Count)), GemLevel(Int("SkillGem", Poe2.SkillGemComponent.Level), corrupted ? Int("SkillGem", Poe2.SkillGemComponent.LevelBonus) : 0), corrupted && (flags & Poe2.BaseComponent.TwiceCorruptedBit) != 0);
     }
+
+    /// <summary>The level the game shows: the gem's own levels plus what corruption added or took. The component keeps them apart.</summary>
+    private static int GemLevel(int own, int bonus) => own is > 0 and <= 40 ? own + (Math.Abs(bonus) <= 3 ? bonus : 0) : 0;
 
     /// <summary>The item inside a drop on the ground (0 when <paramref name="entity"/> isn't one).</summary>
     public nint GroundItem(nint entity) => entity != 0 && ResolveComponent(entity, "WorldItem") is var w && w != 0 ? Ptr(w + Poe2.WorldItemComponent.ItemEntity) : 0;

@@ -6,8 +6,9 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Added
 
-- **Price check.** Point at an item, in any window or on the ground, and press **F2**: the radar reads it from memory (nothing is copied, no key goes to the game) and searches the trade site. Check or uncheck the mods to compare by. When mods are left out, it says the price is probably low.
+- **Price check.** Point at an item, in any window or on the ground, and press **F2**: the radar reads it from memory (nothing is copied, no key goes to the game) and searches the trade site. Check or uncheck the mods to compare by. When mods are left out, it says the price is probably low. Resistances are compared by their totals, so the single resistance lines start unchecked; a belt always starts with its charm slots checked.
 - **Regex menu.** **F6** lists your starred stash searches and one search per map preset. Pick one and paste it with Ctrl+F, Ctrl+V. The new *Regex* page creates and saves them; if PoE2 Round Radar is installed, its searches are brought over the first time.
+- **Prices on your currency.** With the stash or the inventory open, press **F3**: each currency shows what one unit is worth, and a strip under the window adds up the open tab and names what is worth most. F3 again, or closing the window, hides it. Labels start at 1 chaos and the outline at 10, both under *Prices*, *Stash and inventory*.
 - **Ground prices only on hover**, off by default: *Prices*, *Only with the mouse on the item*.
 - **Mechanics from farther away.** Breaches, Abyss pits, supply chests, strongboxes, shrines and rare chests show up on the map, faded, before the game marks them, and stay there after you walk away. Turn it off under *Map*, *Mechanics from farther away*.
 - **Finished mechanics turn gray**: Breach, Abyss, Ritual and the supply chest. The last ritual, where you buy the Favours, turns red instead. Strongboxes, shrines and chests disappear once used.
