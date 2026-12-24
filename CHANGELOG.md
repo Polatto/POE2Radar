@@ -2,21 +2,29 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
-## Unreleased
+## 0.26.0 (2026-12-24)
 
+### Added
+
+- **The radar updates itself.** When it opens, it looks for a newer version here on GitHub, checks the file against the SHA-256 GitHub publishes, installs it and opens again. *Not now* puts it off. If a version comes out while you play, the radar says so in the game and the panel gets an *Update now* button. The version it replaced stays in the same folder as `POE2Radar.Overlay.previous.exe`, and opening that one is the way back. Turn it off under *Diagnostics*, *Update when the radar opens*. This is the last version you need to download by hand.
 - **Market scout.** Tell it the item, the stats and the most you would pay, and it repeats the search on the trade site while the game is open. When something shows up at your price, a small box on the left of the game shows it with a soft sound, and *View on site* opens that listing. While it only scans, the mouse goes through the box, and it nearly vanishes when the cursor gets close. With the game in the background, Windows shows a notice instead. It never buys, has no login and sends nothing to the game. It leaves most of the trade site's limit to your price checks, and waits while PoE2 Round Radar is scanning on the same computer. The new *Market scout* page has the list, takes an import code or a trade site link, and brings the searches of PoE2 Round Radar the first time.
 - **Minimum quality** in a scout search. *Corrupted only* starts it at 20, because a corrupted item can no longer gain quality.
-- **The breach you defend** is marked like a breach, with the word *Defend*, stays on the map after you walk away and turns gray once it is over. It used to show as a small plain point.
+- **You choose whether to spend Liquid Verisium**, with one switch for maps and one for Grand Expeditions, both on: *Expedition*, *Planner*. Off, the planner never suggests a reroll there.
+
+### Changed
+
+- **F3 opens the control panel**, instead of F12, which is the Steam screenshot key.
+- **Clearer expedition markings.** Every explosive is a numbered spot, only the next one is filled and shows its blast, and arrows lead to it. Off the screen, an arrow at the edge points to it. The lines to the remnants step aside while you place, and come back after the detonation. Remnants are now called by letters (A, B, C), on the panel and on the ground, so they are not mistaken for the explosives.
 - **The temple entrance** (the waygate to the Vaal Ruins) shows up by that name, with an icon of its own, and no longer starts a route by itself. Pick it in the destination list to draw one.
+- **Removed: prices on the stash and the inventory** (F3). The price of the item under the mouse and the price check are still there.
+
+### Fixed
+
 - **The expedition inside a map is planned with its own number of explosives** (5, or what your Atlas passives give: the radar keeps the last count it saw). It was planned with the 15 of a Grand Expedition, and the panel called it one.
 - **The route of the expedition inside a map uses its real range and blast**, both smaller than in a Grand Expedition, so the spots are where the game lets you place them. The range grows on its own if your Atlas passives allow longer steps. The arrows go around what you can't walk through, such as a bridge.
-- **Clearer expedition markings.** Every explosive is a numbered spot, only the next one is filled and shows its blast, and arrows lead to it. Off the screen, an arrow at the edge points to it. The lines to the remnants step aside while you place, and come back after the detonation. Remnants are now called by letters (A, B, C), on the panel and on the ground, so they are not mistaken for the explosives.
-- **You choose whether to spend Liquid Verisium**, with one switch for maps and one for Grand Expeditions, both on: *Expedition*, *Planner*. Off, the planner never suggests a reroll there.
-- **Taking your explosives back no longer hides the plan.** The radar took it for a detonation.
 - **The expedition route follows what changes before you place the first explosive**: the real count of explosives, new chests and remnants, prices and your settings. It used to stay as first drawn.
-- **The radar updates itself.** When it opens, it looks for a newer version here on GitHub, checks the file against the SHA-256 GitHub publishes, installs it and opens again. *Not now* puts it off. If a version comes out while you play, the radar says so in the game and the panel gets an *Update now* button. The version it replaced stays in the same folder as `POE2Radar.Overlay.previous.exe`, and opening that one is the way back. Turn it off under *Diagnostics*, *Update when the radar opens*. This is the last version you need to download by hand.
-- **F3 opens the control panel**, instead of F12, which is the Steam screenshot key.
-- **Removed: prices on the stash and the inventory** (F3). The price of the item under the mouse and the price check are still there.
+- **Taking your explosives back no longer hides the plan.** The radar took it for a detonation.
+- **The breach you defend** is marked like a breach, with the word *Defend*, stays on the map after you walk away and turns gray once it is over. It used to show as a small plain point.
 
 ## 0.25.0 (2026-12-24)
 
