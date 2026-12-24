@@ -138,7 +138,12 @@ public enum ExpeditionDecision { Ok, Change, Reroll, Ignore }
 /// plan); <see cref="Done"/> = already inside a placed explosion; <see cref="Missed"/> = a HIGH-VALUE remnant (best reward ≥
 /// <c>HighValueDiv</c>) the plan does NOT cover — drawn red with its tag ("⚠ off route: Divine x2 (5.2 div)") in every phase.</summary>
 public sealed record ExpeditionRemnantView(
-    NumVec2 Grid, int Order, ExpeditionDecision Decision, string Tag, IReadOnlyList<string> Details, bool Done, bool Missed = false);
+    NumVec2 Grid, int Order, ExpeditionDecision Decision, string Tag, IReadOnlyList<string> Details, bool Done, bool Missed = false)
+{
+    /// <summary>What the player calls it by: a letter, because the numbers are the explosives. "!" = valuable and off the route.</summary>
+    public string Letter => Missed ? "!" : LetterOf(Order);
+    public static string LetterOf(int order) => order is > 0 and <= 26 ? ((char)('A' + order - 1)).ToString() : order > 0 ? order.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+}
 
 /// <summary>One planned explosive still to place: its chain number (counting already-placed explosives, so it matches
 /// the game's own count) and grid position.</summary>

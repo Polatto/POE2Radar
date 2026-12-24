@@ -1817,7 +1817,7 @@ public sealed class RadarApp : IDisposable
             var dec = order == 0 ? ExpeditionDecision.Ignore : rerollIds.Contains(r.E.Id) ? ExpeditionDecision.Reroll : r.Decision;
             var cur = ExpShort(r.CurName, r.CurCount);
             var propBest = r.Prop.Count == 0 ? -1 : r.Prop.OrderByDescending(i => i >= 0 ? ExpeditionPlanner.RuneTier(cat.RuneName(i)) : 0).First();
-            var head = order > 0 ? $"#{order} " : "";
+            var head = order > 0 ? ExpeditionRemnantView.LetterOf(order) + "  " : "";
             var why = droppedIds.Contains(r.E.Id) ? " · budget" : blockedIds.Contains(r.E.Id) ? " · unreachable (terrain)" : "";
             var tag = missed
                 ? ExpMissedPrefix + (r.M.Fixed ? cur : ExpShort(r.BestName, r.BestCount)) + $" ({_priceBook.Format(r.ValueEx, r.M.Fixed ? r.CurName : r.BestName)})" + why
@@ -3550,9 +3550,12 @@ public sealed class RadarApp : IDisposable
     private void RebuildSelectedPaths(List<string> selected)
     {
         var paths = new List<SelectedPath>(selected.Count);
+        var planning = _expPlanRender.View is { Phase: not ExpeditionPhase.Detonated };
         for (var i = 0; i < selected.Count; i++)
         {
             if (!_trackers.TryGetValue(selected[i], out var tracker)) continue;
+            // While the expedition is being planned, the way to go is the next explosive: lines to the remnants only cover it.
+            if (planning && selected[i].StartsWith("e:", StringComparison.Ordinal) && uint.TryParse(selected[i].AsSpan(2), out var eid) && _expRemCache.ContainsKey(eid)) continue;
             var pts = tracker.CurrentPoints;
             if (pts.Count > 0) paths.Add(new SelectedPath(Math.Min(i, MaxSelectedTargets - 1), pts));
         }

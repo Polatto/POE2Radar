@@ -269,6 +269,8 @@ public sealed class RadarSettings
     public ExpeditionPlannerSettings ExpeditionPlanner { get; set; } = new();
     // One-time guard: adds the 1.0 essence-crystal path ("MiscellaneousObjects/Monolith") to the Essence rule's Match.
     public bool EssenceRuleV1 { get; set; }
+    /// <summary>One-time guard of <see cref="Migrate"/>: one blast circle instead of two.</summary>
+    public bool OneBlastV1 { get; set; }
     // One-time guard: adds the breach's own path ("Brequel/BrequelInitiator") to the Breach rule's Match.
     public bool BreachRuleV1 { get; set; }
     // One-time guard: adds the "Breach Defence" rule ("Brequel/BrequelStabiliser") after the Breach one.
@@ -353,6 +355,9 @@ public sealed class RadarSettings
             string.Equals(p, "ExpeditionEncounter", StringComparison.OrdinalIgnoreCase);
 
         var changed = false;
+
+        // One-time: the blast of the next explosive only. Two overlapping circles (the old default) hid which one to do.
+        if (!OneBlastV1) { if (ExpeditionPlanner?.NextCircles == 2) ExpeditionPlanner.NextCircles = 1; OneBlastV1 = changed = true; }
 
         static bool IsBroadStrongbox(string p) => string.Equals(p, "Strongbox", StringComparison.OrdinalIgnoreCase);
 
@@ -556,7 +561,7 @@ public sealed class ExpeditionPlannerSettings
     public bool PanelFullList { get; set; } = false;     // overlay panel shows the full list (off = top line + remnants needing action)
     public bool ShowOnGround { get; set; } = true;       // large map closed: route line + next point + rare chests on the ground
     public bool HideAfterDetonation { get; set; } = true; // auto "Detonated" phase hides everything planner-related
-    public int NextCircles { get; set; } = 2;            // blast circles drawn on the next N planned explosives
+    public int NextCircles { get; set; } = 1;            // blast circles drawn on the next N planned explosives
     public float DetailMaxDist { get; set; } = 80f;      // grid: the nearest remnant within this shows its full details
     // Remnant decision tag (see RadarApp.ExpReadRemnant): ⚠ "choose" when the best offered reward is worth ≥ this % more
     // than the current one; ↻ "reroll" (expected-value rule) when not fixed, ≥ RerollMinHoles holes, no

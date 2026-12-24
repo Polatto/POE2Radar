@@ -863,49 +863,13 @@ public sealed class OverlayRenderer : IDisposable
                 }
             }
 
-        // blast circles on the next N planned explosives
-        void Circle(NumVec2 g, Color4 c, float width)
+        if (!full)
         {
-            b.Color = c;
-            const int seg = 28;
-            var prev = P(g + new NumVec2(ep.Radius, 0));
-            for (var i = 1; i <= seg; i++)
-            {
-                var a = i * MathF.Tau / seg;
-                var cur = P(g + new NumVec2(MathF.Cos(a) * ep.Radius, MathF.Sin(a) * ep.Radius));
-                if (prev is { } pp && cur is { } cc) rt.DrawLine(pp, cc, b, width * pen.S);
-                prev = cur;
-            }
+            foreach (var r in ep.Remnants) if (r.Letter.Length > 0 && !r.Done && (r.Missed || r.Decision is ExpeditionDecision.Change or ExpeditionDecision.Reroll) && P(r.Grid) is { } at)
+                Badge(at, r.Letter, r.Missed ? ColExpDup : ColExpAct);
+            DrawExpeditionSteps(rt, ctx, ep, P, full);
+            return;
         }
-        var nCircles = Math.Min(ep.NextCircles, ep.Steps.Count);
-        for (var i = nCircles - 1; i >= 0; i--)
-            Circle(ep.Steps[i].Grid, WithAlpha(ColExpPlan, i == 0 ? (prep ? 0.45f : 0.75f) : 0.28f), i == 0 ? 1.6f : 1.1f);
-
-        // faint route line
-        b.Color = WithAlpha(ColExpPlan, prep ? 0.35f : 0.55f);
-        var from = P(ep.Start);
-        foreach (var s in ep.Steps)
-        {
-            var sp = P(s.Grid);
-            if (from is { } f && sp is { } t) rt.DrawLine(f, t, b, 1.4f * pen.S);
-            from = sp;
-        }
-
-        // the next explosive
-        if (ep.Steps.Count > 0 && P(ep.Steps[0].Grid) is { } np)
-        {
-            var a = prep ? 0.75f : 1f;
-            var r = pen.U(12);
-            b.Color = Skin.Steel.Fade(0.8f * a);
-            rt.FillEllipse(new Ellipse(np, r + 2f, r + 2f), b);
-            b.Color = WithAlpha(ColExpPlan, a);
-            rt.FillEllipse(new Ellipse(np, r, r), b);
-            rt.DrawEllipse(new Ellipse(np, r + 5f, r + 5f), b, 1.8f * pen.S);
-            var txt = ep.Steps[0].Number.ToString(CultureInfo.InvariantCulture);
-            pen.Text(txt, Face.Strong, np.X - pen.Width(txt, Face.Strong) * 0.5f, np.Y - r, r * 2f, Skin.OnBlue);
-        }
-
-        if (!full) return;
 
         // remnants: one-line decision tag (Preparation) / small dot (Placement); details for the nearest or while held
         ExpeditionRemnantView? nearest = null;
@@ -942,6 +906,79 @@ public sealed class OverlayRenderer : IDisposable
             for (var i = 0; i < nLines; i++)
                 pen.Text(r.Details[i], Face.Small, x + pad, y + pen.U(4) + row + i * line, line,
                     r.Details[i].Contains("!dup", StringComparison.Ordinal) ? ColExpDup : Skin.Ivory2);
+        }
+        DrawExpeditionSteps(rt, ctx, ep, P, full);      // last: a remnant's tag must not cover where to place
+
+        // The letter the panel calls this remnant by, on the ground: only where there is something to decide.
+        void Badge(NumVec2 at, string letter, Color4 col)
+        {
+            float w = pen.U(24), x = MathF.Round(at.X - w * 0.5f), y = MathF.Round(at.Y - w * 0.5f);
+            var box = new Vortice.RawRectF(x, y, x + w, y + w);
+            pen.Fill(box, Skin.Plate.Fade(0.93f), pen.U(4)); pen.Frame(box, col, pen.U(4), 1.8f * pen.S);
+            pen.Text(letter, Face.Strong, x + (w - pen.Width(letter, Face.Strong)) * 0.5f, y, w, col);
+        }
+    }
+
+    /// <summary>Where each explosive goes: a numbered spot per explosive, and only the NEXT one stands out (filled, larger, with the edge of its
+    /// blast), with arrows leading to it from the last one placed. Closed map: when the next spot is off the screen, an arrow at the edge points to it. Everything has a dark edge, because
+    /// the ground can be of any color.</summary>
+    private void DrawExpeditionSteps(ID2D1RenderTarget rt, RenderContext ctx, ExpeditionPlanView ep, Func<NumVec2, NumVec2?> P, bool full)
+    {
+        if (ep.Steps.Count == 0) return;
+        var b = _bStyle!; var pen = _pen!;
+        float big = pen.U(full ? 11 : 16), small = pen.U(full ? 7.5f : 12);
+
+        void Blast(NumVec2 g, float alpha)
+        {
+            _line.Clear();
+            for (var i = 0; i <= 40; i++)
+            {
+                var a = i * MathF.Tau / 40;
+                if (P(g + new NumVec2(MathF.Cos(a), MathF.Sin(a)) * ep.Radius) is { } p) _line.Add(p);
+            }
+            for (var pass = 0; pass < 2; pass++)
+            {
+                b.Color = pass == 0 ? Skin.Steel.Fade(0.55f * alpha) : WithAlpha(ColExpPlan, 0.9f * alpha);
+                for (var i = 1; i < _line.Count; i++) rt.DrawLine(_line[i - 1], _line[i], b, (pass == 0 ? 5f : 2.2f) * pen.S);
+            }
+        }
+        for (var i = Math.Min(ep.NextCircles, ep.Steps.Count) - 1; i >= 0; i--) Blast(ep.Steps[i].Grid, i == 0 ? 1f : 0.35f);
+
+        void Arrow(NumVec2 at, NumVec2 dir, float size, Color4 col, float width)
+        {
+            var side = new NumVec2(-dir.Y, dir.X); NumVec2 tip = at + dir * size * 0.5f, l = at - dir * size * 0.4f + side * size * 0.6f, r = at - dir * size * 0.4f - side * size * 0.6f;
+            b.Color = Skin.Steel.Fade(0.65f * col.A); rt.DrawLine(l, tip, b, width + 3f * pen.S); rt.DrawLine(tip, r, b, width + 3f * pen.S);
+            b.Color = col; rt.DrawLine(l, tip, b, width); rt.DrawLine(tip, r, b, width);
+        }
+        if (P(ep.Start) is { } f && P(ep.Steps[0].Grid) is { } t && t - f is var d && d.Length() is var len && len > 1f)
+        {
+            float gap = pen.U(full ? 15 : 46), size = pen.U(full ? 6 : 16);
+            var u = d / len;
+            for (var at = gap * 0.6f; at < len - big - size; at += gap) Arrow(f + u * at, u, size, ColExpPlan, (full ? 2f : 3f) * pen.S);
+        }
+
+        void Spot(NumVec2 p, int number, bool next)
+        {
+            var r = next ? big : small;
+            b.Color = Skin.Steel.Fade(0.85f); rt.FillEllipse(new Ellipse(p, r + 2.5f * pen.S, r + 2.5f * pen.S), b);
+            b.Color = ColExpPlan;
+            if (next) rt.FillEllipse(new Ellipse(p, r, r), b); else rt.DrawEllipse(new Ellipse(p, r, r), b, 1.8f * pen.S);
+            var txt = number.ToString(CultureInfo.InvariantCulture); var face = next && !full ? Face.Title : full && !next ? Face.SmallStrong : Face.Strong;
+            pen.Text(txt, face, p.X - pen.Width(txt, face) * 0.5f, p.Y - r, r * 2f, next ? Skin.OnBlue : Skin.Ivory);
+        }
+        for (var i = ep.Steps.Count - 1; i >= 0; i--)
+        {
+            if (P(ep.Steps[i].Grid) is not { } p) continue;
+            if (i > 0 || full) { Spot(p, ep.Steps[i].Number, i == 0); continue; }
+            // Kept clear of the orbs and of the edges. Nothing to clamp while the spot is in view.
+            float mx = pen.U(70), top = pen.U(70), bottom = ctx.WindowHeight - pen.U(190), W = ctx.WindowWidth;
+            var inset = big + pen.U(5);
+            if (p.X >= inset && p.X <= W - inset && p.Y >= inset && p.Y <= ctx.WindowHeight - inset) { Spot(p, ep.Steps[0].Number, true); continue; }
+            var c = new NumVec2(W * 0.5f, ctx.WindowHeight * 0.45f); var dir = p - c; var k = 1f;
+            if (dir.X != 0) k = MathF.Min(k, ((dir.X > 0 ? W - mx : mx) - c.X) / dir.X);
+            if (dir.Y != 0) k = MathF.Min(k, ((dir.Y > 0 ? bottom : top) - c.Y) / dir.Y);
+            var edge = c + dir * k; dir /= dir.Length();
+            Spot(edge, ep.Steps[0].Number, true); Arrow(edge + dir * (big + pen.U(16)), dir, pen.U(20), ColExpPlan, 3.5f * pen.S);
         }
     }
 
