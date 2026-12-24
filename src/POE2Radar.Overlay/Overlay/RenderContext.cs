@@ -181,8 +181,10 @@ public sealed record ExpeditionPlanView(
     ExpeditionPhase Phase, NumVec2 Detonator, NumVec2 Start, IReadOnlyList<ExpeditionStepView> Steps,
     IReadOnlyList<ExpeditionRemnantView> Remnants, IReadOnlyList<ExpeditionChestView> Chests, float Radius,
     string Header, IReadOnlyList<string> ActionLines, IReadOnlyList<string> FullLines,
-    bool ShowPanel, bool FullList, bool ShowChests, bool ShowOnGround, int NextCircles, float DetailMaxDist)
+    bool ShowPanel, bool FullList, bool ShowChests, bool ShowOnGround, int NextCircles, float DetailMaxDist, bool Grand = true)
 {
+    /// <summary>An island of the Grand Expedition, or the small one inside a map.</summary>
+    public string Title => Grand ? "Grand Expedition" : "Expedition";
     public static string PhaseName(ExpeditionPhase p) => p switch
     {
         ExpeditionPhase.Preparation => "Preparation",

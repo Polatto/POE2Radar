@@ -16,7 +16,7 @@ export default function home() {
     redraw(notes, z?.notes || '', () => z?.notes?.trim() ? h('details', { class: 'notes', open: true }, h('summary', {}, h('h2', {}, 'Tips for this area'), icon('chevron')), h('p', {}, z.notes.trim())) : null);
 
     const xp = s?.expeditionPlan;
-    redraw(plan, JSON.stringify(xp || null), () => xp && h('section', { class: 'section' }, h('h2', {}, 'Grand Expedition'), h('p', { class: 'strong' }, xp.header || xp.phase),
+    redraw(plan, JSON.stringify(xp || null), () => xp && h('section', { class: 'section' }, h('h2', {}, xp.title || 'Expedition'), h('p', { class: 'strong' }, xp.header || xp.phase),
       h('ul', { class: 'lines' }, (xp.remnants || []).map(r => h('li', { class: r.missed ? 'bad' : r.done ? 'done' : '' }, h('p', {}, r.tag), r.details?.length ? h('p', { class: 'help' }, r.details.join('. ')) : null)))));
     const ms = [...(s?.monoliths || [])].sort((a, b) => b.bestEx - a.bestEx);
     redraw(monos, JSON.stringify(ms), () => ms.length ? h('section', { class: 'section' }, h('h2', {}, 'Monoliths in this area'),

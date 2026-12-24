@@ -1410,14 +1410,15 @@ public sealed class RadarApp : IDisposable
     // The current (possibly frozen) plan and what it was computed on — see UpdateExpeditionPlanner for the replan rules.
     private ExpeditionPlanner.Plan? _expPlan;
     private uint[] _expPlanPlacedIds = Array.Empty<uint>(); // placed chain the plan was computed on (its fixed prefix)
-    private Dictionary<string, (int Sig, string Info)> _expPlanSigs = new();   // input components the plan was computed on
+    private ExpeditionInputs? _expPlanInputs;                // what the plan was computed on
+    private bool _expPlanAssumed;                            // … with a guessed number of explosives
     private HashSet<uint> _expPlanRemIds = new(), _expPlanChestIds = new();    // remnants / high-value chests it knew
     private int _expPlanTotal, _expReplanSeen, _expReplans;
     private int _expPendingSig, _expPendingCount;            // Preparation debounce: changed input state + checks in a row seen
     private string _expPlanReason = "";
     private int _expMatchKey;                                // placed-set key of the cached match (null cache = chain broken)
     private int[]? _expMatchCache;
-    private int _expLastHudTotal;                            // last HUD-derived explosive total (HUD left + placed)
+    private readonly ExpeditionBudget _expBudget = new();
     private const float ExpStreamCheckDist = 60f;   // grid; well inside the entity network bubble
     private const int ExpGoneChecks = 2;            // an explosive must be missing this many checks (500 ms apart) in a row
     private const int ExpSettleChecks = 2;          // Preparation: a changed input state must be seen this many checks in a row
@@ -1502,7 +1503,7 @@ public sealed class RadarApp : IDisposable
     /// area, hides everything when <c>HideAfterDetonation</c>; no planner work) = the first explosive of a ≥2 chain vanished
     /// (the detonator StateMachine word is only logged — it flips on every placement). Remnant decisions: <see cref="ExpReadRemnant"/>
     /// + the soft per-map reroll cap (see <see cref="ExpeditionPlannerSettings.RerollMaxPerMap"/>).</para></summary>
-    private void UpdateExpeditionPlanner(nint inGameState, uint areaHash, NumVec2 player, int areaLevel)
+    private void UpdateExpeditionPlanner(nint inGameState, uint areaHash, string areaCode, NumVec2 player, int areaLevel)
     {
         var cfg = _settings.ExpeditionPlanner;
         if (areaHash != _expArea)
@@ -1512,8 +1513,8 @@ public sealed class RadarApp : IDisposable
             _expHudEl = 0; _expHudNextMs = 0; _expModScans = 0; _expModsSeen = false; _expFirstSeenMs = 0;
             _expModRangePct = 0f; _expModRadiusPct = 0f; _expMinRuneSlots = 0; _expSig = 0;
             _expPlan = null; _expPlanPlacedIds = Array.Empty<uint>(); _expPlanReason = "";
-            _expPlanSigs = new(); _expPlanRemIds = new(); _expPlanChestIds = new(); _expPendingSig = 0; _expPendingCount = 0;
-            _expMatchKey = 0; _expMatchCache = null; _expLastHudTotal = 0;
+            _expPlanInputs = null; _expPlanRemIds = new(); _expPlanChestIds = new(); _expPendingSig = 0; _expPendingCount = 0;
+            _expMatchKey = 0; _expMatchCache = null; _expBudget.Reset();
             _expDetAddr = 0; _expDetonated = false; _expSmBase = null; _expSmLast = null; _expPlacedChangeMs = 0; _expLastPlacedCount = 0;
             _expOffers.Clear();
             if (_expPlanRender.View != null) _expPlanRender = ExpPlanRender.Empty;
@@ -1551,7 +1552,7 @@ public sealed class RadarApp : IDisposable
         if (_expDetonator is not { } det)
         {
             if (_expPlanRender.View != null) _expPlanRender = ExpPlanRender.Empty;
-            return;   // not a Grand Expedition area (or detonator never streamed in yet)
+            return;   // no expedition here (or detonator never streamed in yet)
         }
         if (_expFirstSeenMs == 0) _expFirstSeenMs = now;
         List<uint>? gone = null;
@@ -1615,17 +1616,20 @@ public sealed class RadarApp : IDisposable
                     Array.Empty<ExpeditionStepView>(), Array.Empty<ExpeditionRemnantView>(), Array.Empty<ExpeditionChestView>(), 0f,
                     ExpeditionPlanView.PhaseName(ExpeditionPhase.Detonated), Array.Empty<string>(),
                     new[] { "planner hidden after the detonation (\"replan now\" shows it again)" },
-                    cfg.ShowPanel, false, false, false, 0, 0f));
+                    cfg.ShowPanel, false, false, false, 0, 0f, ExpeditionBudget.IsGrand(areaCode)));
             _expSig = 0;
             return;
         }
         var phase = placedOrdered.Count == 0 ? ExpeditionPhase.Preparation : ExpeditionPhase.Placement;
 
-        // TODO: confirm the base count per map (15 seen) — the fallback only applies when the HUD counter isn't readable.
-        // A transiently unreadable HUD (stale element, re-scan pending) keeps the last HUD-derived total instead of
-        // falling back to DefaultExplosives — otherwise a HUD blink would change the budget.
-        if (hudLeft >= 0) _expLastHudTotal = hudLeft + placedOrdered.Count;
-        var total = hudLeft >= 0 ? _expLastHudTotal : _expLastHudTotal > 0 ? _expLastHudTotal : cfg.DefaultExplosives;
+        var grand = ExpeditionBudget.IsGrand(areaCode);
+        var total = _expBudget.Total(hudLeft, placedOrdered.Count, grand ? cfg.DefaultExplosives : cfg.MapExplosives);
+        // The Atlas passives add explosives to the ones in maps: what the game shows here is the best guess for the next map.
+        if (!grand && hudLeft > 0 && placedOrdered.Count == 0 && cfg.MapExplosives != hudLeft)
+        {
+            Console.WriteLine($"[expedition] explosives in a map: {cfg.MapExplosives} -> {hudLeft}");
+            cfg.MapExplosives = hudLeft; _settings.Save();
+        }
         var budget = Math.Max(0, total - placedOrdered.Count);
         var modR = cfg.AutoMapMods ? _expModRangePct : 0f;
         var modA = cfg.AutoMapMods ? _expModRadiusPct : 0f;
@@ -1664,8 +1668,8 @@ public sealed class RadarApp : IDisposable
         bool HighChest(ExpTarget t) => t.Kind != ExpeditionTargetKind.Marker && ExpTargetWeight(t.Kind, w) >= cfg.ReplanChestMinWeight;
 
         // 4) input components (named, so every replan can say WHAT changed)
-        var comps = new Dictionary<string, (int Sig, string Info)>();
-        void Comp(string name, string info, Action<HashCode> f) { var h = new HashCode(); f(h); comps[name] = (h.ToHashCode(), info); }
+        var inputs = new ExpeditionInputs(); var comps = inputs.Parts;
+        void Comp(string name, string info, Action<ExpeditionInputs.Mark> f) => inputs.Set(name, info, f);
         Comp("remnants", rems.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), h => { foreach (var r in rems) { h.Add(r.E.Id); h.Add((int)r.E.Grid.X); h.Add((int)r.E.Grid.Y); } });
         Comp("recipes", "", h => { foreach (var r in rems) h.Add(r.M.RecipeId); });
         Comp("fixed", rems.Count(r => r.M.Fixed).ToString(System.Globalization.CultureInfo.InvariantCulture), h => { foreach (var r in rems) h.Add(r.M.Fixed); });
@@ -1683,9 +1687,9 @@ public sealed class RadarApp : IDisposable
             h.Add(w.CurrencyRare); h.Add(w.Unique); h.Add(w.Maps); h.Add(w.Runes); h.Add(w.Currency); h.Add(w.Generic); h.Add(w.Marker); h.Add(w.Relic);
         });
         Comp("terrain", walk == null ? "none" : "grid", h => h.Add(walk != null ? _terrain?.Signature ?? 0UL : 0UL));
-        var changed = comps.Where(kv => !_expPlanSigs.TryGetValue(kv.Key, out var o) || o.Sig != kv.Value.Sig).Select(kv => kv.Key).ToList();
+        var changed = inputs.ChangedSince(_expPlanInputs);
         string Describe(IEnumerable<string> names) => string.Join(", ", names.Select(n =>
-            _expPlanSigs.TryGetValue(n, out var o) && o.Info != comps[n].Info && comps[n].Info.Length > 0 ? $"{n} {o.Info}→{comps[n].Info}" : n));
+            _expPlanInputs is { } was && was.Parts.TryGetValue(n, out var o) && o.Info != comps[n].Info && comps[n].Info.Length > 0 ? $"{n} {o.Info}→{comps[n].Info}" : n));
         // Preparation debounce over every component but "recipes"; true once the same changed state was seen N checks in a row
         bool Settled()
         {
@@ -1730,7 +1734,8 @@ public sealed class RadarApp : IDisposable
             var circles = new List<NumVec2>(placedOrdered); circles.AddRange(_expPlan.Steps.Select(s => s.Pos));
             var newChest = _expTargets.Where(kv => HighChest(kv.Value) && !_expPlanChestIds.Contains(kv.Key)
                                                    && !circles.Any(c => NumVec2.Distance(c, kv.Value.Pos) <= radius)).ToList();
-            if (newRem.Count > 0) reason = $"new remnant {string.Join(",", newRem)}";
+            if (_expPlanAssumed && _expBudget.Read && total != _expPlanTotal) reason = $"explosives {_expPlanTotal}→{total}";   // planned on a guess
+            else if (newRem.Count > 0) reason = $"new remnant {string.Join(",", newRem)}";
             else if (newChest.Count > 0) reason = "new chest " + string.Join(", ", newChest.Select(kv => $"{kv.Value.Kind}#{kv.Key}"));
             else if (newIds.Length > 0)
             {
@@ -1762,7 +1767,7 @@ public sealed class RadarApp : IDisposable
                 .Select(kv => new ExpeditionPlanner.Target(kv.Key, kv.Value.Pos, ExpTargetWeight(kv.Value.Kind, w))).ToList();
             _expPlan = ExpeditionPlanner.Compute(new ExpeditionPlanner.Input(det, placedOrdered, inputRems, targetsIn, budget, range, radius,
                 cfg.TierWeight, walk, cfg.OverlapPenalty));
-            _expPlanPlacedIds = placedIds; _expPlanSigs = comps; _expPlanTotal = total;
+            _expPlanPlacedIds = placedIds; _expPlanInputs = inputs; _expPlanTotal = total; _expPlanAssumed = !_expBudget.Read;
             _expPlanRemIds = rems.Select(r => r.E.Id).ToHashSet();
             _expPlanChestIds = _expTargets.Where(kv => HighChest(kv.Value)).Select(kv => kv.Key).ToHashSet();
             _expPlanReason = reason; _expReplans++;
@@ -1877,7 +1882,7 @@ public sealed class RadarApp : IDisposable
         var rerollLabel = aggressive
             ? $"rerolls: aggressive (map ≥{_expMinRuneSlots} runes) {rerollUsed + rerollIds.Count}" + (rerollCap < 99 ? $"/{rerollCap}" : "")
             : $"rerolls: conservative {rerollUsed + rerollIds.Count}/{rerollCap}";
-        var header = $"{ExpeditionPlanView.PhaseName(phase)} · Explosives {placedOrdered.Count + steps.Count}/{total} · next: "
+        var header = $"{ExpeditionPlanView.PhaseName(phase)} · Explosives {placedOrdered.Count + steps.Count}/{total}{(_expBudget.Read ? "" : " (assumed)")} · next: "
                      + (steps.Count > 0 ? $"#{steps[0].Number}" : "—") + $" · {raresCovered} rare{(raresCovered == 1 ? "" : "s")} covered"
                      + " · " + rerollLabel;
 
@@ -1905,7 +1910,7 @@ public sealed class RadarApp : IDisposable
 
         _expPlanRender = new ExpPlanRender(areaHash, new ExpeditionPlanView(phase, det, startPos, steps, remViews, chests, radius,
             header, actions, lines, cfg.ShowPanel, cfg.PanelFullList, cfg.ShowChests, cfg.ShowOnGround,
-            Math.Clamp(cfg.NextCircles, 0, 5), cfg.DetailMaxDist));
+            Math.Clamp(cfg.NextCircles, 0, 5), cfg.DetailMaxDist, grand));
     }
 
     /// <summary>One map-mod UI scan's texts (see <see cref="Poe2Live.ScanExpeditionUi"/>): "% increased/reduced Explosive
@@ -1916,6 +1921,7 @@ public sealed class RadarApp : IDisposable
     {
         _expModScans++;
         var texts = rawTexts.Select(raw => System.Text.RegularExpressions.Regex.Replace(raw, @"\[[^\]|]*\|([^\]]*)\]", "$1"))   // "[A|B]" → "B"
+                            .Where(t => t.Any(char.IsDigit))   // a mod always has a number: the quest "The Grand Expedition" is not one
                             .Distinct().ToList();
         if (texts.Count == 0)
         {
@@ -2576,7 +2582,7 @@ public sealed class RadarApp : IDisposable
         UpdateEssences(areaInstance, areaHash);
         // Grand Expedition route planner — only does work in an area with an ExpeditionDetonator; recomputes the
         // plan only when its inputs change. Publishes its own _expPlanRender bundle.
-        UpdateExpeditionPlanner(inGameState, areaHash, player, areaLevel);
+        UpdateExpeditionPlanner(inGameState, areaHash, areaCode, player, areaLevel);
 
 
         // Rebuild the unified navigation-target list (tiles + entity POIs) for this tick.

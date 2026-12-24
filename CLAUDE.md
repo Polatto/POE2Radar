@@ -229,6 +229,8 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   Targets are never dropped before detonation; remnants keep their last good read. Rerolls (EV rule): ↻ when best reward <
   `RerollCostMultiple` (2) × Liquid Verisium price (live, else 20 ex), no S/SS, ≥5 holes; soft cap 4/map; map mod "Remnants
   have at least N Rune slots" (UI text, wording unverified — logged as `[expedition] map mods:`) → aggressive (×8, no cap).
+  Two kinds (`ExpeditionBudget`): a Grand Expedition (area code "ExpeditionLogBook_*", ~15 explosives) and the one inside a map (5, plus Atlas passives; ✓ live 2026-12-24). The HUD count only
+  exists near the detonator, so until then the total is assumed. What changed since the plan = `ExpeditionInputs` (never hand a `HashCode` to a lambda: it is a struct, and until 2026-12-24 nothing ever re-planned).
   Unverified: blasts through walls
   (assumed yes, `ExpeditionPlanner.BlastIgnoresWalls`), fuse bend rules (modelled as walkable path length ≤ range).
   UX (v2.1): phases Preparation (0 placed) / Placement / Detonated (latched: first explosive of a ≥2 chain vanished; the

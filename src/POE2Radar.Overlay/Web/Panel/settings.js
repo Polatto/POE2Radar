@@ -94,11 +94,11 @@ export const PAGES = [
     ],
   },
   {
-    id: 'expedition', title: 'Expedition', icon: 'expedition', group: 2, lead: 'Grand Expedition planner, monoliths, essences and islands.',
+    id: 'expedition', title: 'Expedition', icon: 'expedition', group: 2, lead: 'Expedition planner, monoliths, essences and islands.',
     tabs: [['planner', 'Planner'], ['monoliths', 'Monoliths and essences'], ['islands', 'Islands']], keywords: 'rumour rumor boat logbook runeshape',
     sections: [
       { tab: 'planner', title: 'Planner', rows: [
-        { path: 'expeditionPlanner.enabled', name: 'Plan the Grand Expedition', help: 'Tells you where to place each explosive and in what order.' },
+        { path: 'expeditionPlanner.enabled', name: 'Plan the expedition', help: 'Tells you where to place each explosive and in what order.' },
         { path: 'expeditionPlanner.showPanel', name: 'Plan panel in the game' },
         { path: 'expeditionPlanner.panelFullList', name: 'Panel with the full list', help: 'When off, only the remnants that need a decision.' },
         { path: 'expeditionPlanner.showOnGround', name: 'Ground guide', help: 'With the map closed, shows the route and the next explosive.' },
@@ -132,7 +132,8 @@ export const PAGES = [
         { path: 'expeditionPlanner.baseRadius', ...num(5, 300), name: 'Blast radius' },
         { path: 'expeditionPlanner.extraRangePct', ...num(-90, 500, 1, '%'), name: 'Extra range', help: 'What comes from the logbook or the Atlas, not from the map.' },
         { path: 'expeditionPlanner.extraRadiusPct', ...num(-90, 500, 1, '%'), name: 'Extra radius' },
-        { path: 'expeditionPlanner.defaultExplosives', ...num(0, 100), name: 'Explosives when they cannot be read' },
+        { path: 'expeditionPlanner.defaultExplosives', ...num(0, 100), name: 'Explosives in a Grand Expedition', help: 'Used until the game shows the count, near the detonator.' },
+        { path: 'expeditionPlanner.mapExplosives', ...num(0, 100), name: 'Explosives in a map', help: 'The same, for the expedition inside a map. The radar keeps the last count it saw in one.' },
         { path: 'expeditionPlanner.nextCircles', ...num(0, 5), name: 'Next blasts drawn' },
         { path: 'expeditionPlanner.detailMaxDist', ...num(0, 1000), name: 'Distance to open the details' },
         { path: 'expeditionPlanner.remnantWeightPerDiv', ...num(0, 1000, 0.5), name: 'Weight of 1 divine in a remnant' },

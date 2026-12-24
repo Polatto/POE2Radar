@@ -996,6 +996,7 @@ public sealed class ApiServer : IDisposable
             parsed.ExtraRangePct = Math.Clamp(parsed.ExtraRangePct, -90f, 500f);
             parsed.ExtraRadiusPct = Math.Clamp(parsed.ExtraRadiusPct, -90f, 500f);
             parsed.DefaultExplosives = Math.Clamp(parsed.DefaultExplosives, 0, 100);
+            parsed.MapExplosives = Math.Clamp(parsed.MapExplosives, 0, 100);
             parsed.TierWeight = Math.Clamp(parsed.TierWeight, 0f, 5f);
             parsed.MatchTolerance = Math.Clamp(parsed.MatchTolerance, 5f, 200f);
             parsed.OverlapPenalty = Math.Clamp(parsed.OverlapPenalty, 0f, 20f);
@@ -1329,7 +1330,7 @@ public sealed class ApiServer : IDisposable
             // needing action unless its full-list toggle is on). Null when not in a Grand Expedition area / disabled.
             expeditionPlan = s.ExpeditionPlan is not { } ep ? null : new
             {
-                phase = ExpeditionPlanView.PhaseName(ep.Phase), header = ep.Header, actions = ep.ActionLines, lines = ep.FullLines,
+                title = ep.Title, phase = ExpeditionPlanView.PhaseName(ep.Phase), header = ep.Header, actions = ep.ActionLines, lines = ep.FullLines,
                 remnants = ep.Remnants.OrderBy(r => r.Order == 0 ? int.MaxValue : r.Order).Select(r => new
                 {
                     order = r.Order, decision = r.Decision.ToString(), tag = r.Tag, details = r.Details, done = r.Done, missed = r.Missed,

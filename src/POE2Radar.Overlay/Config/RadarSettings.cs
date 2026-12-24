@@ -589,7 +589,8 @@ public sealed class ExpeditionPlannerSettings
     public float BaseRadius { get; set; } = 33f;
     public float ExtraRangePct { get; set; } = 0f;       // added on top of the parsed map mods (logbook/atlas sources)
     public float ExtraRadiusPct { get; set; } = 0f;
-    public int DefaultExplosives { get; set; } = 15;     // fallback budget when the HUD counter can't be read
+    public int DefaultExplosives { get; set; } = 15;     // Grand Expedition: assumed until the game shows the count
+    public int MapExplosives { get; set; } = 5;          // the expedition inside a map: same, and replaced by the last count seen in one
     public float TierWeight { get; set; } = 0.15f;       // explosives-equivalent penalty per (tier × chain position)
     public float MatchTolerance { get; set; } = 30f;     // grid units: a placed explosive this close to a planned point "follows the plan"
     public float OverlapPenalty { get; set; } = 1f;      // weight units lost per fully-overlapped blast circle (0 = ignore overlap)

@@ -957,7 +957,7 @@ public sealed class OverlayRenderer : IDisposable
         var lines = ep.FullList ? ep.FullLines : ep.ActionLines;
         // "Phase · fact · fact", spaced out on the line below the title.
         var facts = ep.Header.Split(" · ");
-        const string title = "Grand Expedition";
+        var title = ep.Title;
         var factsW = 0f;
         for (var i = 0; i < facts.Length; i++) factsW += pen.Width(facts[i], Face.Small) + gap;
         var w = MathF.Max(factsW, arrow + pen.U(6) + pen.Width(title, Face.Title));
