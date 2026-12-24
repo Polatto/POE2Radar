@@ -65,9 +65,12 @@ public static class FeatureToggles
         new("hpBarUnique", "HP bars: unique", "Monsters", s => s.HpBarUnique, (s, v) => s.HpBarUnique = v),
 
         // ── Prices ──
+        new("priceCheck.enabled", "Price check", "Prices", s => s.PriceCheck.Enabled, (s, v) => s.PriceCheck.Enabled = v, "Price of the item under the mouse, from the trade site"),
+        new("regexMenu.enabled", "Regex menu", "Prices", s => s.RegexMenu.Enabled, (s, v) => s.RegexMenu.Enabled = v, "Copies one of your saved stash searches"),
         new("groundItems.enabled", "Ground loot values", "Prices", s => s.GroundItems.Enabled, (s, v) => s.GroundItems.Enabled = v,
             "Value labels on dropped items (also gates runeforge/ritual chips)"),
         new("groundItems.anchorValuesToTags", "Anchor values to loot tags", "Prices", s => s.GroundItems.AnchorValuesToTags, (s, v) => s.GroundItems.AnchorValuesToTags = v),
+        new("groundItems.onlyOnHover", "Ground price only on hover", "Prices", s => s.GroundItems.OnlyOnHover, (s, v) => s.GroundItems.OnlyOnHover = v, "The price of a drop shows only with the mouse on it"),
         new("groundItems.showRuneforge", "Runeforge reward values", "Prices", s => s.GroundItems.ShowRuneforge, (s, v) => s.GroundItems.ShowRuneforge = v),
         new("groundItems.ritualGuide", "Ritual guide", "Prices", s => s.GroundItems.RitualGuide, (s, v) => s.GroundItems.RitualGuide = v, "What to take, defer or reroll in the Favours window"),
         new("groundItems.showRitual", "Ritual tribute values", "Prices", s => s.GroundItems.ShowRitual, (s, v) => s.GroundItems.ShowRitual = v),
@@ -150,17 +153,19 @@ public static class FeatureToggles
     public static Feature? TryGet(string? id) => id != null && ById.TryGetValue(id, out var f) ? f : null;
 
     /// <summary>Built-in (hard-wired) overlay hotkeys; a toggle binding on one of these VKs is rejected.
-    /// Mirrors RadarApp.HandleHotkeys (F6/F7 paths, F9 quit, F10 atlas route pick,
+    /// Mirrors RadarApp.HandleHotkeys (F5/F7 paths, F9 quit, F10 atlas route pick,
     /// F12 dashboard) plus the configurable price-unit key (HoverPrice.UnitHotkey, default F11).</summary>
     public static IReadOnlyList<(int Vk, string Label)> BuiltInHotkeys(RadarSettings s)
     {
         var list = new List<(int, string)>
         {
-            (0x75, "F6 · route to nearest"), (0x76, "F7 · clear routes"),
+            (0x74, "F5 · route to nearest"), (0x76, "F7 · clear routes"),
             (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"), (0x7B, "F12 · open dashboard"),
         };
         var unit = s.HoverPrice?.UnitHotkey ?? 0;
         if (unit > 0) list.Add((unit, $"{VkName(unit)} · price unit"));
+        if (s.PriceCheck is { Enabled: true, Hotkey: > 0 } pc) list.Add((pc.Hotkey, $"{VkName(pc.Hotkey)} · price check"));
+        if (s.RegexMenu is { Enabled: true, Hotkey: > 0 } rx) list.Add((rx.Hotkey, $"{VkName(rx.Hotkey)} · regex menu"));
         return list;
     }
 

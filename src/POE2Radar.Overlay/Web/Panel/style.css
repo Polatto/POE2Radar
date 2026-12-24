@@ -80,6 +80,8 @@ h1 { font-size: 28px; } #lead { color: var(--mail); text-wrap: pretty; }
 #content.wide > * { flex: 1; min-height: 0; } #content.wide > .column { overflow-y: auto; max-width: 780px; padding-right: 20px; }
 .column > :empty { display: none; }
 .column { max-width: 760px; min-width: 0; display: flex; flex-direction: column; gap: 32px; }
+.tool-page { display: flex; flex-direction: column; gap: 12px; } .tool-page iframe { flex: 1; min-height: 480px; width: 100%; border: 1px solid var(--rivet-2); border-radius: 8px; background: var(--steel); }
+.quick-switch { display: flex; align-items: center; gap: 12px; width: fit-content; }
 #content.with-sample { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 40px; align-items: start; }
 
 /* ── settings ── */

@@ -126,6 +126,7 @@ public sealed class RadarApp : IDisposable
     private volatile LootTagRender _lootTags = LootTagRender.Empty;
     private DateTime _nextLootScanUtc = DateTime.MinValue;        // world-thread scan throttle
     private const int LootScanThrottleMs = 200;                  // re-scan the UI tree ~5×/s (cheap, pruned)
+    private readonly GroundHover _groundHover = new();
     private readonly List<LootTagLabel> _lootTagFrame = new();   // render-thread scratch (rebuilt per frame)
 
     // ── Hover price: the item under the cursor in an item UI (inventory/stash/vendor). Scanned at world
@@ -262,12 +263,12 @@ public sealed class RadarApp : IDisposable
     // Unified navigation targets: a single list built each world tick from BOTH terrain-tile
     // landmarks AND entity POIs (bosses, expedition, waypoints…), each addressed by a STABLE STRING
     // id ("t:<path>" / "e:<entityId>"). Multi-select: each selected target draws its OWN full A*
-    // route in its OWN color (by selection-order slot). F6 adds the nearest not-yet-selected target;
+    // route in its OWN color (by selection-order slot). F5 adds the nearest not-yet-selected target;
     // F7 clears the whole selection; clicking a legend row toggles that target. Selection is capped
     // at the palette size so colors stay distinct (and per-tick planning stays bounded). On a zone
     // change the selection is cleared, then the persistent auto-nav patterns re-select matching
     // targets in the new zone.
-    private const int AddNearestVk = 0x75; // F6
+    private const int AddNearestVk = 0x74; // F5 (F6 is the regex menu; F8 is the game's own screenshot key)
     private const int ClearPathsVk = 0x76; // F7
     private const int MaxSelectedTargets = 8; // == Skin.Routes.Length
     // Background A* replanner (single reused PathPlanner on a worker thread) + one RouteTracker per
@@ -303,6 +304,7 @@ public sealed class RadarApp : IDisposable
 
     public void RequestShutdown() => _shutdown = true;
 
+    private readonly Tools.ToolsHub? _tools;   // price check (F2) and regex menu (F6)
     private readonly PanelWindow? _panel;   // the control panel's own window; null = open the dashboard in the browser
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, PanelWindow? panel = null)
@@ -654,6 +656,13 @@ public sealed class RadarApp : IDisposable
                              () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format));
         try
         {
+            _tools = new Tools.ToolsHub(_settings, new MemoryReader(process), gameStateSlot, () => _priceBook.League, ShowToast);
+            _tradeGems.Sent = _tools.Trade.CountOther; _tradeGems.SiteBlocked = () => _tools.Trade.Blocked;
+            _api.Tools = _tools;
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"Price check and regex menu disabled: {ex.Message}"); }
+        try
+        {
             _api.Start();
             Console.WriteLine($"API on http://localhost:{_settings.ApiPort} (dashboard at /)");
             _panel?.Navigate($"http://localhost:{_settings.ApiPort}/");
@@ -919,7 +928,7 @@ public sealed class RadarApp : IDisposable
                 totalEx = pr.Exalted * count;
                 // Show ONLY the value of the offer itself (full-stack value) — no "N×" count prefix, which
                 // read confusingly next to the price (e.g. "2× greater chaos orbs" → just its value).
-                text = _priceBook.Format(totalEx);
+                text = _priceBook.Format(totalEx, pr.Name);
             }
             else if (_settings.Monoliths.TradeGemPrices && Level20GemName(r.Name) is { } gem)
             {
@@ -1091,7 +1100,7 @@ public sealed class RadarApp : IDisposable
             if (!ReferenceEquals(_ritualRender, RitualRender.Closed)) _ritualRender = RitualRender.Closed;
             return;
         }
-        var labels = new List<RitualLabel>(); var names = new List<string>(); var values = new List<double?>();
+        var labels = new List<RitualLabel>(); var names = new List<string>(); var items = new List<string?>(); var values = new List<double?>();
         foreach (var r in view.Rewards)
         {
             // Uniques key off art (each has its own icon; an unID unique's name is hidden); everything else
@@ -1099,20 +1108,20 @@ public sealed class RadarApp : IDisposable
             var pr = r.Rarity == Poe2Live.Rarity.Unique
                 ? _priceBook.TryByArt(r.Art)
                 : (r.Name is { Length: > 0 } nm ? _priceBook.TryByName(nm) : null);
-            names.Add((pr?.Name ?? r.Name ?? "unnamed item") + (r.Stack > 1 ? $" ({r.Stack})" : ""));
+            items.Add(pr?.Name); names.Add((pr?.Name ?? r.Name ?? "unnamed item") + (r.Stack > 1 ? $" ({r.Stack})" : ""));
             var ex = pr?.Exalted * r.Stack;
             values.Add(ex is { } e && _priceBook.ExPerDivine > 1 ? e / _priceBook.ExPerDivine : null);
             if (!cfg.ShowRitual || ex is not { } total) continue;    // unknown reward → no label
             // Value tier (absolute Exalted): ≥5 ex green, <0.5 ex dim red, else amber (same palette as runeforge).
             var color = total >= 5.0 ? 0xFF83C995u : total < 0.5 ? 0xFFEE8476u : 0xFFE0B15Au;
-            labels.Add(new RitualLabel(r.X, r.Y, r.W, r.H, _priceBook.Format(total), color, total >= cfg.HighlightMinEx));
+            labels.Add(new RitualLabel(r.X, r.Y, r.W, r.H, _priceBook.Format(total, pr?.Name), color, total >= cfg.HighlightMinEx));
         }
         RitualGuideView? guide = null;
         if (cfg.RitualGuide && _priceBook.ExPerDivine > 1 && RitualGuide.Readable(view, values))
         {
             if (view.Deferring && view.Rewards.Where(r => r.FullCost >= 500).Select(r => (double)r.Cost / r.FullCost).DefaultIfEmpty(0).Max() is > 0 and < 0.5 and var fee) _ritualFee = fee;
             var plan = RitualPlanner.Plan(view.Rewards.Select((r, k) => new RitualOffer(values[k], r.FullCost == 0 ? r.Cost : view.Deferring ? r.FullCost : r.Cost, r.Deferred)).ToList(), view.Tribute, view.Rerolls, view.KingButton.W > 0, _ritualFee);
-            guide = RitualGuide.Build(view, names, values, plan, _ritualFee, div => _priceBook.Format(div * _priceBook.ExPerDivine));
+            guide = RitualGuide.Build(view, names, values, plan, _ritualFee, k => _priceBook.Format(values[k]!.Value * _priceBook.ExPerDivine, items[k]));
         }
         _ritualRender = new RitualRender(true, labels, view.Rewards, guide);
     }
@@ -1141,7 +1150,7 @@ public sealed class RadarApp : IDisposable
         var cfg = _settings.GroundItems;
         var enabled = cfg.Categories is { Count: > 0 }
             ? new HashSet<string>(cfg.Categories, StringComparer.OrdinalIgnoreCase) : null;
-        if (!cfg.Enabled || !cfg.AnchorValuesToTags || !_priceBook.IsLoaded || enabled is null)
+        if (!cfg.Enabled || !cfg.AnchorValuesToTags || !_priceBook.IsLoaded || (enabled is null && !cfg.OnlyOnHover))
         {
             if (!ReferenceEquals(_lootTags, LootTagRender.Empty)) _lootTags = LootTagRender.Empty;
             return;
@@ -1179,11 +1188,10 @@ public sealed class RadarApp : IDisposable
             var pr = _priceBook.TryByName(text) ?? _priceBook.TryByName(StripCount(text));
             if (pr is not { } p) continue;
             var group = CategoryGroup(p.Category);
-            if (!enabled.Contains(group)) continue;          // category group toggled off
-            if (p.Exalted < GroundFloor(group)) continue;    // below this bucket's value floor
+            if (!cfg.OnlyOnHover && (!enabled!.Contains(group) || p.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
             // Low-listing confidence: a price backed by fewer than MinQuantity live listings is flagged
             // with a "?" rather than hidden (0 volume = no data, not low confidence — see LowConfidence).
-            var value = _priceBook.Format(p.Exalted);
+            var value = _priceBook.Format(p.Exalted, p.Name);
             if (LowConfidence(p.Quantity)) value += " ?";
             specs.Add(new LootTagSpec(el, text, value, p.Exalted >= cfg.HighlightMinEx));
         }
@@ -1235,8 +1243,8 @@ public sealed class RadarApp : IDisposable
         // Anchored to the item icon (small slot), so keep it to two short lines: the headline stack TOTAL,
         // and a per-unit breakdown beneath it for stacks (empty for singles). Both stay narrow so they line up.
         var stack = h.Stack > 1 ? h.Stack : 1;
-        var text = _priceBook.Format(p.Exalted * stack);
-        var sub = stack > 1 ? $"{stack} × {_priceBook.Format(p.Exalted)}" : "";
+        var text = _priceBook.Format(p.Exalted * stack, p.Name);
+        var sub = stack > 1 ? $"{stack} × {_priceBook.Format(p.Exalted, p.Name)}" : "";
         // Same low-listing "?" confidence flag as the ground overlay (shared MinQuantity threshold).
         if (LowConfidence(p.Quantity)) text += " ?";
         var highlight = p.Exalted * stack >= cfg.HighlightMinEx;
@@ -1777,7 +1785,7 @@ public sealed class RadarApp : IDisposable
             var head = order > 0 ? $"#{order} " : "";
             var why = droppedIds.Contains(r.E.Id) ? " · budget" : blockedIds.Contains(r.E.Id) ? " · unreachable (terrain)" : "";
             var tag = missed
-                ? ExpMissedPrefix + (r.M.Fixed ? cur : ExpShort(r.BestName, r.BestCount)) + $" ({_priceBook.Format(r.ValueEx)})" + why
+                ? ExpMissedPrefix + (r.M.Fixed ? cur : ExpShort(r.BestName, r.BestCount)) + $" ({_priceBook.Format(r.ValueEx, r.M.Fixed ? r.CurName : r.BestName)})" + why
                 : dec switch
                 {
                     ExpeditionDecision.Ok => head + "✔ " + (propBest >= 0 ? $"{RuneNm(propBest)} → " : "") + cur + (r.M.Fixed ? " (fixed)" : ""),
@@ -1787,10 +1795,10 @@ public sealed class RadarApp : IDisposable
                 };
             var det2 = new List<string>
             {
-                "now: " + ExpFull(r.CurName, r.CurCount) + (r.CurEx > 0 ? $" ({_priceBook.Format(r.CurEx)})" : ""),
+                "now: " + ExpFull(r.CurName, r.CurCount) + (r.CurEx > 0 ? $" ({_priceBook.Format(r.CurEx, r.CurName)})" : ""),
             };
             if (!r.BestIsCurrent && r.BestName.Length > 0)
-                det2.Add("best: " + ExpFull(r.BestName, r.BestCount) + (r.BestEx > 0 ? $" ({_priceBook.Format(r.BestEx)})" : ""));
+                det2.Add("best: " + ExpFull(r.BestName, r.BestCount) + (r.BestEx > 0 ? $" ({_priceBook.Format(r.BestEx, r.BestName)})" : ""));
             if (r.M.RecipeRunes is { Count: > 0 } rr) det2.Add("runes: " + string.Join(", ", rr.Select(RuneT)));
             if (r.Prop.Count > 0) det2.Add("propagates: " + string.Join(" + ", r.Prop.Select(RuneT)) + (dupIds.Contains(r.E.Id) ? " !dup" : ""));
             det2.Add($"{r.M.HoleCount} holes"
@@ -2075,6 +2083,7 @@ public sealed class RadarApp : IDisposable
         NumVec2? atlasStart = null, atlasEnd = null, atlasCurrent = null;
         List<NumVec2>? atlasRoute = null;
         List<AtlasRouteInfo>? atlasAutoRoutes = null;
+        (float X, float Y)? groundCursor = null;
         List<AtlasBoatInfo>? atlasBoats = null;
 
         // One lock-free read each of the two published snapshots — everything drawn this frame comes from
@@ -2131,6 +2140,8 @@ public sealed class RadarApp : IDisposable
                 if (!_liveRender.TryUiElementRect(s.El, _window.Width, _window.Height, out var rx, out var ry, out var rw, out var rh, requireFirstLine: s.TagText)) continue;
                 _lootTagFrame.Add(new LootTagLabel(rx, ry, rw, rh, s.Value, s.Highlight));
             }
+            if (_settings.GroundItems.OnlyOnHover) { groundCursor = (-1f, -1f); if (OverlayNative.GetCursorPos(out var gp)) groundCursor = ScreenToClientPoint(gp); }
+            if (groundCursor is { } gc) _groundHover.Keep(_lootTagFrame, gc.Item1, gc.Item2, OverlayNative.GetAsyncKeyState(0x01) < 0, snap.AreaHash);
 
             // Hover price bar: the world scan resolved the tooltip's content box (aligned + placed by the
             // renderer). Box positions are static while a tooltip is up, so no per-frame re-read is needed.
@@ -2341,6 +2352,7 @@ public sealed class RadarApp : IDisposable
             // Loot-tag value chips (screen-space; rects re-read live each frame, so no zone-load gate needed —
             // a stale element just fails the rect read and drops out).
             LootTags: _lootTagFrame.Count > 0 ? _lootTagFrame : null,
+            GroundCursor: groundCursor,
             HoverPrice: _hoverFrame,
             // Runeshape monoliths: value-coloured map markers + nearby reward panel (world-space).
             Monoliths: monoliths,
@@ -2716,7 +2728,7 @@ public sealed class RadarApp : IDisposable
         // User-enabled value categories (group keys). Empty ⇒ nothing shows.
         var enabled = cfg.Categories is { Count: > 0 }
             ? new HashSet<string>(cfg.Categories, StringComparer.OrdinalIgnoreCase) : null;
-        if (enabled is null) return labels;
+        if (enabled is null && !cfg.OnlyOnHover) return labels;
         foreach (var e in _entities)
         {
             // Needs at least an art (uniques) or a rendered name (everything else) to resolve.
@@ -2737,15 +2749,14 @@ public sealed class RadarApp : IDisposable
                 : (e.ItemName is { Length: > 0 } nm ? _priceBook.TryByName(nm) : null);
             if (lookup is not { } pr) continue;
             var group = CategoryGroup(pr.Category);
-            if (!enabled.Contains(group)) continue;                 // category group toggled off
-            if (pr.Exalted < GroundFloor(group)) continue;          // below this bucket's value floor (Unique/Currency/Other)
+            if (!cfg.OnlyOnHover && (!enabled!.Contains(group) || pr.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
             if (!_live.TryBarComponents(e.Address, out var render, out _)) continue;
             // Reveal the NAME only for an UNIDENTIFIED unique (the game's tag hides it). Everything else —
             // identified uniques, currency, runes, essences, … — draws a value-only chip over the drop.
             var showName = isUnique && !e.ItemIdentified;
             // Low-listing confidence: flag a price backed by a positive-but-sub-threshold listing count
             // with a "?" rather than hiding it (see LowConfidence — 0 volume = no data, still trusted).
-            var value = _priceBook.Format(pr.Exalted);
+            var value = _priceBook.Format(pr.Exalted, pr.Name);
             if (LowConfidence(pr.Quantity)) value += " ?";
             labels.Add(new ItemLabelSpec(render, pr.Name, value, pr.Exalted >= cfg.HighlightMinEx, ShowName: showName));
         }
@@ -2851,7 +2862,9 @@ public sealed class RadarApp : IDisposable
             Console.WriteLine($"\nPrice unit: {next}");
         }
 
-        // F6 adds the nearest not-yet-selected landmark to the path selection; F7 clears it.
+        HandleToolKeys();
+
+        // F5 adds the nearest not-yet-selected landmark to the path selection; F7 clears it.
         // Both debounced.
         if (DateTime.UtcNow >= _nextPathKeyAt)
         {
@@ -2876,6 +2889,21 @@ public sealed class RadarApp : IDisposable
         }
 
         HandleToggleHotkeys();
+    }
+
+    private bool _toolKeyDown;
+
+    /// <summary>F2 opens the price check of the item under the mouse, F6 the menu of saved searches; the same key closes them. Only with the game,
+    /// or one of those windows, in front.</summary>
+    private void HandleToolKeys()
+    {
+        var pc = _settings.PriceCheck; var rx = _settings.RegexMenu;
+        bool price = pc is { Enabled: true, Hotkey: > 0 } && Down(pc.Hotkey), regex = rx is { Enabled: true, Hotkey: > 0 } && Down(rx.Hotkey);
+        if (!price && !regex) { _toolKeyDown = false; return; }
+        if (_toolKeyDown || _tools == null || _gameHwnd == 0) return;
+        _toolKeyDown = true;
+        if (GetForegroundWindow() != _gameHwnd && !_tools.HasFocus) return;
+        if (price) _tools.PriceKey(_gameHwnd, _window.Width, _window.Height, ScreenToClientPoint); else _tools.RegexKey(_gameHwnd);
     }
 
     private void ShowToast(string text)
@@ -4079,7 +4107,7 @@ public sealed class RadarApp : IDisposable
             }
             if (!_settings.AtlasDrawAll && !isTracked && !isNav && !isArrow && !foggedIconNode && fogLabel == null) continue;
             var matched = mTrack ?? mNav ?? mArrow;
-            var label = matched ?? (isTracked || isNav || isArrow
+            var label = matched != null ? AtlasNav.Label(matched, n) : (isTracked || isNav || isArrow
                 ? (n.Tags is { Count: > 0 } ? n.Tags[0] : (string.IsNullOrEmpty(n.MapName) ? null : n.MapName))
                 : null);   // icon-only fogged marks carry no label (icons alone)
             string? color = matched != null && _settings.AtlasHighlightColors.TryGetValue(matched, out var c) ? c
@@ -4331,6 +4359,7 @@ public sealed class RadarApp : IDisposable
         _modCatalog.Flush(); // persist any mods seen since the last debounced write
         _replanner.Dispose();
         _api.Dispose();
+        _tools?.Dispose();
         _renderer.Dispose();
         _window.Dispose();
     }

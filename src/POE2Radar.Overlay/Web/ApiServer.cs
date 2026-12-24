@@ -82,6 +82,9 @@ public sealed class ApiServer : IDisposable
     private readonly Func<object>? _diagHealth;
     private volatile bool _running;
 
+    /// <summary>Price check and regex (/tools-api/): set once the radar has them.</summary>
+    public Tools.ToolsHub? Tools { get; set; }
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly JsonSerializerOptions JsonIndented = new(Json) { WriteIndented = true };
 
@@ -559,6 +562,14 @@ public sealed class ApiServer : IDisposable
                                && PanelAssets.Serve(ctx, path[PanelAssets.Prefix.Length..]):
                 break;
 
+            case not null when path.StartsWith("/tools-api/", StringComparison.Ordinal) && Tools != null:
+                if (!IsLoopbackHost(ctx.Request)) Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json));
+                else Tools.Handle(ctx, path["/tools-api/".Length..]);
+                break;
+
+            case not null when path.StartsWith("/tools/", StringComparison.Ordinal) && PanelAssets.ServeTool(ctx, path["/tools/".Length..]):
+                break;
+
             default:
                 Write(ctx, 404, JsonSerializer.Serialize(new { error = "not found", path }, Json));
                 break;
@@ -606,6 +617,7 @@ public sealed class ApiServer : IDisposable
         hpBars = _settings.HpBars,   // monster HP-bar geometry (width/height/offset)
         terrain = _settings.Terrain, // walkable-terrain bitmap colors/transparency
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
+        priceCheck = _settings.PriceCheck, regexMenu = _settings.RegexMenu,
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
@@ -790,6 +802,17 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "groundItems" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseGroundItems(p.Value, out var gi)) { _settings.GroundItems = gi; applied.Add(p.Name); }
+                    break;
+                case "priceCheck" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<PriceCheckSettings>(p.Value) is { } pc)
+                    {
+                        pc.Hotkey = pc.Hotkey is < 0 or > 0xFE ? 0x71 : pc.Hotkey; pc.Scale = Math.Clamp(pc.Scale, 0.7, 1.6); pc.AccountName = (pc.AccountName ?? "").Trim();
+                        if (pc.Listing is not ("securable" or "available" or "online" or "any")) pc.Listing = "available";
+                        _settings.PriceCheck = pc; applied.Add(p.Name);
+                    }
+                    break;
+                case "regexMenu" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<RegexMenuSettings>(p.Value) is { } rx) { rx.Hotkey = rx.Hotkey is < 0 or > 0xFE ? 0x75 : rx.Hotkey; _settings.RegexMenu = rx; applied.Add(p.Name); }
                     break;
                 case "hoverPrice" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseHoverPrice(p.Value, out var hp)) { _settings.HoverPrice = hp; applied.Add(p.Name); }

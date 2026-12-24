@@ -19,13 +19,13 @@ internal static class RitualGuide
 
     /// <param name="names">Name shown for each reward.</param>
     /// <param name="values">Value of each stack in divine; null = no price.</param>
-    /// <param name="price">Divine → text in the chosen currency.</param>
-    public static RitualGuideView Build(Poe2Live.RitualView v, IReadOnlyList<string> names, IReadOnlyList<double?> values, RitualPlan plan, double fee, Func<double, string> price)
+    /// <param name="price">Reward index → its value as text in the chosen currency (only asked for rewards with a price).</param>
+    public static RitualGuideView Build(Poe2Live.RitualView v, IReadOnlyList<string> names, IReadOnlyList<double?> values, RitualPlan plan, double fee, Func<int, string> price)
     {
         var lines = new List<TempleLine>();
         void Say(TempleTone t, string s) => lines.Add(new TempleLine(t, s));
         var step = plan.Steps[0]; var king = v.KingButton.W > 0;
-        string Worth(int k) => $"Worth {price(values[k]!.Value)}";
+        string Worth(int k) => $"Worth {price(k)}";
         var cost = step.Offer < 0 ? 0 : v.Deferring ? v.Rewards[step.Offer].FullCost : v.Rewards[step.Offer].Cost;   // a deferred item that came back asks a little less than its full price
         var target = step.Offer >= 0 ? (v.Rewards[step.Offer].X, v.Rewards[step.Offer].Y, v.Rewards[step.Offer].W, v.Rewards[step.Offer].H) : step.Act switch
         { RitualAct.Reroll => v.RerollButton, RitualAct.King => v.KingButton, _ => default };
@@ -74,7 +74,7 @@ internal static class RitualGuide
                 _ => "nothing else to take",
             } + ".");
         }
-        if (plan.Missed >= 0) Say(TempleTone.Warn, $"{names[plan.Missed]} is worth {price(values[plan.Missed]!.Value)}, but there is not enough tribute even to defer it.");
+        if (plan.Missed >= 0) Say(TempleTone.Warn, $"{names[plan.Missed]} is worth {price(plan.Missed)}, but there is not enough tribute even to defer it.");
         var blind = v.Rewards.Select((r, k) => (r, k)).Count(x => !x.r.Deferred && values[x.k] is null);
         if (blind > 0) Say(TempleTone.Warn, blind == 1 ? "One item has no price: check it first." : $"{blind} items have no price: check them first.");
         return new RitualGuideView(lines, button ? target.Item1 + target.Item3 * 0.5f : target.Item1, target.Item3 > 0 ? target.Item2 : -1f, button, v.Window);

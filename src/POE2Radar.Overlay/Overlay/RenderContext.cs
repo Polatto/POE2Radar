@@ -311,6 +311,8 @@ public sealed record RenderContext(
     // Value chips drawn ON the game's own loot tags (screen-space rects, re-read live each frame). Covers
     // items the game already names; unidentified uniques use the world-projected ItemLabels instead.
     IReadOnlyList<LootTagLabel>? LootTags = null,
+    // Where the mouse is, only when ground prices show on hover (GroundItemSettings.OnlyOnHover); null = every price shows.
+    (float X, float Y)? GroundCursor = null,
     // Hover price chip for the item under the cursor (inventory/stash/vendor). Null → nothing hovered.
     HoverPriceLabel? HoverPrice = null,
     // Runeshape monoliths to mark on the map (value-coloured icon + N badge + value/reward label) and
@@ -339,8 +341,8 @@ public sealed record RenderContext(
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
     // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
     TempleGuideView? Temple = null,
-    // Exalted value → text in the chosen price unit (PriceBook.Format).
-    Func<double, string>? PriceText = null,
+    // Exalted value + name of the item → text in the chosen price unit (PriceBook.Format).
+    Func<double, string?, string>? PriceText = null,
     // Master "Overlay visible" switch OFF (RadarSettings.OverlayEnabled): draw nothing but the toast.
     bool OverlayHidden = false,
     // Draw the A* guidance routes to the selected nav targets (RadarSettings.ShowNavPaths).

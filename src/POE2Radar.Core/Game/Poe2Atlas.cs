@@ -47,6 +47,9 @@ public sealed class Poe2Atlas
     /// content like a boss modifier isn't reachable; this is the map TYPE's inherent class.)</summary>
     public static string Classify(string code)
     {
+        // "Citadel" in the id is not enough (✓ live 2026-12-24): The Jade Isles, an Expedition island, is MapUberBoss_JadeCitadel, and the
+        // Western / Eastern Enigma Chamber of the quest are the Iron / Stone ones with _Quest. None of the three is a Citadel.
+        if (code is "MapUberBoss_JadeCitadel" or "MapUberBoss_IronCitadel_Quest" or "MapUberBoss_StoneCitadel_Quest") return "Boss";
         if (code.Contains("Citadel", StringComparison.Ordinal)) return "Citadel";
         if (code.Contains("UberBoss", StringComparison.Ordinal)) return "Boss";
         if (code.Contains("HildaCampsite", StringComparison.Ordinal) || code.Contains("Wildwood", StringComparison.Ordinal)) return "Unique";

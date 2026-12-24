@@ -15,6 +15,6 @@ public static class HideoutCatalog
     });
 
     /// <summary>API (/api/hideout-rewards): name, amounts and what each amount is worth now (null = no price).</summary>
-    public static object Json(Func<string, double?> priceOf, Func<double, string> format)
-        => new { rewards = Rewards.Value.Select(r => { var ex = priceOf(r.Key); return new { name = r.Key, amounts = r.Value, worth = ex is > 0 ? r.Value.Select(n => format(ex.Value * n)) : null }; }) };
+    public static object Json(Func<string, double?> priceOf, Func<double, string?, string> format)
+        => new { rewards = Rewards.Value.Select(r => { var ex = priceOf(r.Key); return new { name = r.Key, amounts = r.Value, worth = ex is > 0 ? r.Value.Select(n => format(ex.Value * n, r.Key)) : null }; }) };
 }

@@ -250,6 +250,9 @@ public sealed class RadarSettings
 
     // ── Hover price: chip beside the game's item tooltip (inventory/stash/vendor); stacks show per-unit + total. ──
     public HoverPriceSettings HoverPrice { get; set; } = new();
+    /// <summary>Price check of the item under the mouse, and the menu of saved searches (Tools/ToolsHub.cs).</summary>
+    public PriceCheckSettings PriceCheck { get; set; } = new();
+    public RegexMenuSettings RegexMenu { get; set; } = new();
 
     // ── Runeshape-monolith reward overlay: value-coloured map icon + N badge + nearby reward panel. ──
     public MonolithSettings Monoliths { get; set; } = new();
@@ -663,6 +666,9 @@ public sealed class GroundItemSettings
     // the tag's text. UNIDENTIFIED uniques (name hidden by the game) always use the world-projected reveal.
     // When false, every priced drop uses the older world-projected chip (the pre-tag behavior).
     public bool AnchorValuesToTags { get; set; } = true;
+    // The other way round: nothing next to a drop until the mouse is on it. Hovering is explicit intent (like HoverPriceSettings), so the
+    // value floors and the category list don't apply then: whatever has a price shows it.
+    public bool OnlyOnHover { get; set; } = false;
     // Value chips on the rune-crafting (runeforge) reward rows / the Ritual tribute-shop tiles. Both also need
     // Enabled (the shared pricing switch). On by default (prior behavior).
     public bool ShowRuneforge { get; set; } = true;
@@ -675,6 +681,23 @@ public sealed class GroundItemSettings
         "Uniques", "Currency", "Runes", "SoulCores", "Essences", "Fragments",
         "UncutGems", "Delirium", "Tablets", "Idols", "Abyss", "Ritual",
     };
+}
+
+/// <summary>The price check window (<c>Tools/ToolsHub.cs</c>): the key reads the item under the mouse from memory and searches the trade site.</summary>
+public sealed class PriceCheckSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int Hotkey { get; set; } = 0x71;                  // F2; 0 = off
+    public string Listing { get; set; } = "available";       // which listings count: a status of the trade site
+    public string AccountName { get; set; } = "";            // "Account#1234": the player's own listings are left out
+    public double Scale { get; set; } = 1.0;                 // size of the price and regex windows (1 = made for the game's height)
+}
+
+/// <summary>The menu of saved stash searches. Picking one only copies it: the player pastes it in the game.</summary>
+public sealed class RegexMenuSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int Hotkey { get; set; } = 0x75;                  // F6; 0 = off
 }
 
 /// <summary>Hover price chip: while you hover an item in ANY item UI (inventory / stash / vendor / reward),

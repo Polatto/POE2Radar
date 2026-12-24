@@ -6,16 +6,23 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Added
 
+- **Price check.** Point at an item, in any window or on the ground, and press **F2**: the radar reads it from memory (nothing is copied, no key goes to the game) and searches the trade site. Check or uncheck the mods to compare by. When mods are left out, it says the price is probably low.
+- **Regex menu.** **F6** lists your starred stash searches and one search per map preset. Pick one and paste it with Ctrl+F, Ctrl+V. The new *Regex* page creates and saves them; if PoE2 Round Radar is installed, its searches are brought over the first time.
+- **Ground prices only on hover**, off by default: *Prices*, *Only with the mouse on the item*.
 - **Mechanics from farther away.** Breaches, Abyss pits, supply chests, strongboxes, shrines and rare chests show up on the map, faded, before the game marks them, and stay there after you walk away. Turn it off under *Map*, *Mechanics from farther away*.
 - **Finished mechanics turn gray**: Breach, Abyss, Ritual and the supply chest. The last ritual, where you buy the Favours, turns red instead. Strongboxes, shrines and chests disappear once used.
 - Every ritual, breach, Abyss pit and supply chest still to do is in the destination list, so you can draw a route to it.
 
 ### Changed
 
+- **The route to the nearest landmark moved from F6 to F5.**
+- **A currency is never priced in itself.** A Divine Orb shows its value in chaos (or in exalted, with *Exalted and Divine*), a Chaos Orb in divine and an Exalted Orb in chaos. Applies to every price: tooltip, ground, Ritual, Runeforge, Expedition and hideout rewards.
+- **Atlas marks say which map it is.** With the whole *Citadel* category marked, every one read "Citadel"; now it reads The Iron Citadel, The Copper Citadel or The Stone Citadel. Same for towers, unique maps and the other categories.
 - **The menu in the game is now only its icon**, so it stops covering the stash tabs. Rest the cursor on it to open the bar with the corner buttons, click to drop the list, and it opens and closes smoothly.
 
 ### Fixed
 
+- **The Jade Isles are no longer marked as a Citadel**, nor are the two Enigma Chambers of the quest: the game's internal names for them contain "Citadel". The category is now only Iron, Copper and Stone. To keep the Jade Isles marked, mark them by name under *Atlas*.
 - Abyss pits have their own rule. They were drawn small, as a plain point of interest.
 - The Breach rule works again. The game calls the breach by another name, so it was drawn small, as a plain point of interest, and ignored the rule's icon and size.
 

@@ -640,6 +640,7 @@ public sealed class OverlayRenderer : IDisposable
             var sx = (cx/cw/2f + 0.5f) * W;
             var sy = (0.5f - cy/cw/2f) * H;
             if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
+            if (ctx.GroundCursor is { } gc && !(MathF.Abs(gc.X - sx) <= pen.U(110) && MathF.Abs(gc.Y - sy) <= pen.U(28))) continue;   // about the size of the game's own label
 
             if (it.ShowName)
             {
@@ -1155,7 +1156,7 @@ public sealed class OverlayRenderer : IDisposable
             if (ctx.GameIcons) DrawGameIcon(rt, "Expedition2RemnantActive", c, pen.U(18));
             Ring(rt, c, pen.U(9), ColorFromU(m.IdentColor), 1.6f);               // same ring as on the map
             float tx = x + pad + pen.U(24);
-            var value = m.BestEx > 0 ? Price(ctx, m.BestEx) : "";
+            var value = m.BestEx > 0 ? Price(ctx, m.BestEx, m.BestName) : "";
             var room = x + w - pad - tx - pen.Width(value, Face.Strong) - pen.U(8);
             var used = pen.Text(m.AnchorName, Face.Strong, tx, cy, titleH, Skin.Ivory, room - pen.U(50));
             pen.Text($"{m.Holes} holes", Face.Small, tx + used + pen.U(8), cy, titleH, Skin.Mail, room - used - pen.U(8));
@@ -1165,7 +1166,7 @@ public sealed class OverlayRenderer : IDisposable
             foreach (var r in m.Rewards)
             {
                 if ((r.Ex <= 0 && !r.Pending) || shown >= 3) continue;
-                var ex = r.Ex > 0 ? Price(ctx, r.Ex) : "…";
+                var ex = r.Ex > 0 ? Price(ctx, r.Ex, r.Name) : "…";
                 pen.TextRight(ex, Face.Small, x + w - pad, cy, line, Skin.Ivory2);
                 pen.Text(r.Trade || r.Ex <= 0 ? $"{r.Name} (trade)" : r.Name, Face.Small, tx, cy, line, Skin.Mail, x + w - pad - tx - pen.Width(ex, Face.Small) - pen.U(8));
                 cy += line; shown++;
@@ -1173,7 +1174,7 @@ public sealed class OverlayRenderer : IDisposable
         }
     }
 
-    private static string Price(RenderContext ctx, double ex) => ctx.PriceText?.Invoke(ex) ?? $"{ex:F0} ex";
+    private static string Price(RenderContext ctx, double ex, string? item) => ctx.PriceText?.Invoke(ex, item) ?? $"{ex:F0} ex";
 
     /// <summary>The Currency Exchange "Sell Guide": a TOP-RIGHT panel (only while the exchange is open) that
     /// answers "what ratio do I list at to get the best return for what I'm selling?". The WANTED side is the

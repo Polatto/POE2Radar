@@ -23,7 +23,7 @@ What changed in each version is in the [changelog](CHANGELOG.md).
 
 - Built-in **Map Boss** marker: endgame maps mark their boss arena tile as soon as the map loads (toggle in the dashboard). It also covers the other endgame areas opened from the atlas, such as the Breachstone *Twisted Domain* and the Delirium, Abyss and Ritual pinnacle arenas, and it re-scans for a while if the tiles were not loaded yet.
 - **Remember rares & bosses**: rare and unique monsters keep a dimmed outline marker at their last-known spot after they leave network range. A marker is cleared when the monster is seen dead, when you come back and it is gone, or when you change area. Remembered uniques can still be picked as nav targets. Dashboard switch *Remember rares & bosses*, setting `RememberRareUnique` (on by default).
-- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F6–F12) can't be reused; duplicate combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing.
+- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F2, F5–F12) can't be reused; duplicate combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing.
 - **Terrain refresh**: the radar map now re-reads the walkable grid when it changes after load (a Breach expanding, doors opening, a grid still streaming in). Before, it was read once per area, so the map could stay incomplete.
 
 Fixes and additions so far:
@@ -161,7 +161,7 @@ Reading another process generally requires running the overlay **as Administrato
 
 To **exit**: right-click the **system-tray icon → Exit PoE2 Round Radar Plus**, or press **F9**.
 
-Hotkeys: **F9** quits; **F12** opens the control panel; **F6** routes to
+Hotkeys: **F9** quits; **F12** opens the control panel; **F2** checks the price of the item under the mouse; **F6** opens the regex menu; **F5** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
 hovered tile and sets a route start/end. All other settings live in the dashboard (no calibration
 hotkeys, to avoid accidental presses).
@@ -201,6 +201,8 @@ PoE2 memory offsets drift with game patches. Validated offsets live in `Game/Poe
 probes to re-discover them. There is no live oracle for PoE2, so validation is value-scan / manual.
 
 ## Credits
+
+The price check and regex screens come from [PoE2 Round Radar](https://github.com/ThePoyer/poe2-round-radar) (MIT), which started from [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) (MIT) and credits Exile-UI, Exiled Exchange 2, poe.re and ExileLens. Item tables come from [RePoE](https://repoe-fork.github.io/poe2/).
 
 Memory-layout research and the AOB approach draw heavily on the open-source **GameHelper2** project
 (its `GameOffsets` were the starting reference for PoE2's struct shapes). GameHelper2 is not

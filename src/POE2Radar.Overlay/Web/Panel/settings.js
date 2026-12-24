@@ -171,13 +171,21 @@ export const PAGES = [
     id: 'prices', title: 'Prices', icon: 'price', group: 2, lead: 'What each thing is worth, from poe.ninja.',
     sections: [
       { title: 'General', custom: 'prices', rows: [
-        { path: 'hoverPrice.priceUnit', kind: 'select', name: 'Price currency', help: 'Applies to every price the radar shows. With two currencies, it turns to divine from 1 divine up. F11 changes it in the game.',
+        { path: 'hoverPrice.priceUnit', kind: 'select', name: 'Price currency', help: 'Applies to every price the radar shows. With two currencies, it turns to divine from 1 divine up. A currency is never priced in itself: a Divine Orb shows its value in another one. F11 changes it in the game.',
           options: [['Auto', 'Exalted and Divine'], ['AutoChaos', 'Chaos and Divine'], ['Exalted', 'Exalted only'], ['Chaos', 'Chaos only'], ['Divine', 'Divine only']] },
         { path: 'groundItems.league', kind: 'text', name: 'League', help: "Blank uses your character's league." },
         { path: 'groundItems.minQuantity', ...num(0, 1000, 1, 'listings'), name: 'Mark as unsure below', help: 'A price with few listings gets a “?”. 0 never warns.' },
       ] },
+      { title: 'Price check', rows: [
+        { path: 'priceCheck.enabled', name: 'Price check', help: 'Point at an item and press F2: the radar reads it and searches the trade site. Check or uncheck the mods to compare by.' },
+        { path: 'priceCheck.listing', kind: 'select', name: 'Listings to use', help: 'The listings behind the suggested price.',
+          options: [['available', 'Buyout and online'], ['securable', 'Buyout only'], ['online', 'Online sellers'], ['any', 'Every listing']] },
+        { path: 'priceCheck.accountName', kind: 'text', name: 'Your account name', help: 'With the number, as in Account#1234. Only used to leave your own listings out.' },
+        { path: 'priceCheck.scale', ...num(0.7, 1.6, 0.05, '×'), name: 'Size of the price and regex windows' },
+      ] },
       { title: 'Items on the ground', rows: [
         { path: 'groundItems.enabled', name: 'Prices on ground items', help: 'Turning it off also hides the Ritual and Runeforge prices.' },
+        { path: 'groundItems.onlyOnHover', name: 'Only with the mouse on the item', help: 'The price of a drop appears when you point at it. Anything with a price shows it, whatever its value or type.' },
         { path: 'groundItems.anchorValuesToTags', name: "Price attached to the game's label" },
         { path: 'groundItems.uniqueMinEx', ...num(0, 100000, 0.1, EX), name: 'Unique from' },
         { path: 'groundItems.currencyMinEx', ...num(0, 100000, 0.1, EX), name: 'Currency from' },
@@ -204,6 +212,7 @@ export const PAGES = [
       ] },
     ],
   },
+  { id: 'regex', title: 'Regex', icon: 'search', group: 2, lead: 'Stash and vendor searches. Star the ones you want in the game: F6 opens the menu, you pick one and paste it with Ctrl+F, Ctrl+V.', keywords: 'regex search stash vendor maps waystone tablet relic' },
   { id: 'hotkeys', title: 'Hotkeys', icon: 'keys', group: 3, lead: 'A key to turn each feature on and off in the game.', keywords: 'shortcut hotkey key bind' },
   { id: 'diagnostics', title: 'Diagnostics', icon: 'diag', group: 3, lead: 'Record a problem and send it to the developers.', keywords: 'log bug error zip snapshot version' },
 ];
@@ -223,6 +232,7 @@ export const ROWS = [
   ...HP_BARS.map(b => ({ path: b.path, name: b.name, page: 'monsters', section: 'Health bar' })),
   { path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
   { path: 'atlasHideoutOthers', name: 'Any other reward', help: 'Divine, Chaos, Mageblood, currency and unique rewards of a hideout', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
+  { path: 'regexMenu.enabled', name: 'Regex menu in the game', help: 'F6 lists your starred searches. Picking one copies it.', page: 'regex' },
   { ...MASTER, page: 'home' },
 ];
 export const rowOf = path => ROWS.find(r => r.path === path);
