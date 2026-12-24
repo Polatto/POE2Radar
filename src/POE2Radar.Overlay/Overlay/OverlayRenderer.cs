@@ -950,11 +950,17 @@ public sealed class OverlayRenderer : IDisposable
             b.Color = Skin.Steel.Fade(0.65f * col.A); rt.DrawLine(l, tip, b, width + 3f * pen.S); rt.DrawLine(tip, r, b, width + 3f * pen.S);
             b.Color = col; rt.DrawLine(l, tip, b, width); rt.DrawLine(tip, r, b, width);
         }
-        if (P(ep.Start) is { } f && P(ep.Steps[0].Grid) is { } t && t - f is var d && d.Length() is var len && len > 1f)
+        // Arrows along the way, evenly spaced through its corners.
+        _line.Clear();
+        foreach (var g in ep.Way.Count > 1 ? ep.Way : [ep.Start, ep.Steps[0].Grid]) if (P(g) is { } p) _line.Add(p);
+        float total = 0f, gap = pen.U(full ? 15 : 46), size = pen.U(full ? 6 : 16), next = gap * 0.6f, done = 0f;
+        for (var i = 1; i < _line.Count; i++) total += NumVec2.Distance(_line[i - 1], _line[i]);
+        for (var i = 1; i < _line.Count; i++)
         {
-            float gap = pen.U(full ? 15 : 46), size = pen.U(full ? 6 : 16);
-            var u = d / len;
-            for (var at = gap * 0.6f; at < len - big - size; at += gap) Arrow(f + u * at, u, size, ColExpPlan, (full ? 2f : 3f) * pen.S);
+            var d = _line[i] - _line[i - 1]; var len = d.Length();
+            if (len < 0.5f) continue;
+            for (; next < done + len && next < total - big - size; next += gap) Arrow(_line[i - 1] + d / len * (next - done), d / len, size, ColExpPlan, (full ? 2f : 3f) * pen.S);
+            done += len;
         }
 
         void Spot(NumVec2 p, int number, bool next)

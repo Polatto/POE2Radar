@@ -993,6 +993,8 @@ public sealed class ApiServer : IDisposable
             if (parsed == null) return false;
             parsed.BaseRange = Math.Clamp(parsed.BaseRange, 20f, 1000f);
             parsed.BaseRadius = Math.Clamp(parsed.BaseRadius, 5f, 300f);
+            parsed.MapRange = Math.Clamp(parsed.MapRange, 20f, 1000f);
+            parsed.MapRadius = Math.Clamp(parsed.MapRadius, 5f, 300f);
             parsed.ExtraRangePct = Math.Clamp(parsed.ExtraRangePct, -90f, 500f);
             parsed.ExtraRadiusPct = Math.Clamp(parsed.ExtraRadiusPct, -90f, 500f);
             parsed.DefaultExplosives = Math.Clamp(parsed.DefaultExplosives, 0, 100);

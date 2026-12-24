@@ -1621,8 +1621,16 @@ public sealed class RadarApp : IDisposable
         var budget = Math.Max(0, total - placedOrdered.Count);
         var modR = cfg.AutoMapMods ? _expModRangePct : 0f;
         var modA = cfg.AutoMapMods ? _expModRadiusPct : 0f;
-        var range = cfg.BaseRange * MathF.Max(0.1f, 1f + (modR + cfg.ExtraRangePct) / 100f);
-        var radius = cfg.BaseRadius * MathF.Max(0.1f, 1f + (modA + cfg.ExtraRadiusPct) / 100f);
+        // The Atlas passives lengthen the range: a step the game accepted in a map is possible in the next one too.
+        if (!grand)
+            for (var i = 0; i < placedOrdered.Count; i++)
+                if (NumVec2.Distance(i == 0 ? det : placedOrdered[i - 1], placedOrdered[i]) is var step && modR == 0f && cfg.ExtraRangePct == 0f && step > cfg.MapRange + 1f && step < cfg.MapRange * 2f)
+                {
+                    Console.WriteLine($"[expedition] range in a map: {cfg.MapRange:F0} -> {step:F0}");
+                    cfg.MapRange = step; _settings.Save();
+                }
+        var range = (grand ? cfg.BaseRange : cfg.MapRange) * MathF.Max(0.1f, 1f + (modR + cfg.ExtraRangePct) / 100f);
+        var radius = (grand ? cfg.BaseRadius : cfg.MapRadius) * MathF.Max(0.1f, 1f + (modA + cfg.ExtraRadiusPct) / 100f);
         var w = cfg.Weights ?? new ExpeditionTargetWeights();
 
         // Terrain: the planner only sees a walkability predicate over the (immutable per instance) grid snapshot.
@@ -1898,7 +1906,7 @@ public sealed class RadarApp : IDisposable
 
         _expPlanRender = new ExpPlanRender(areaHash, new ExpeditionPlanView(phase, det, startPos, steps, remViews, chests, radius,
             header, actions, lines, cfg.ShowPanel, cfg.PanelFullList, cfg.ShowChests, cfg.ShowOnGround,
-            Math.Clamp(cfg.NextCircles, 0, 5), cfg.DetailMaxDist, grand));
+            Math.Clamp(cfg.NextCircles, 0, 5), cfg.DetailMaxDist, grand) { Way = steps.Count > 0 ? ExpeditionFuse.Path(startPos, steps[0].Grid, walk) : [] });
     }
 
     /// <summary>One map-mod UI scan's texts (see <see cref="Poe2Live.ScanExpeditionUi"/>): "% increased/reduced Explosive

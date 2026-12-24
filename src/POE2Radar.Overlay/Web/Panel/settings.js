@@ -128,8 +128,10 @@ export const PAGES = [
         { path: 'expeditionPlanner.rerollMinHoles', ...num(0, 12), name: 'Reroll only with this many holes' },
       ] },
       { tab: 'planner', title: 'Fine tuning', fold: true, help: 'The default values were measured in the game. Change one at a time.', rows: [
-        { path: 'expeditionPlanner.baseRange', ...num(20, 1000), name: 'Range between explosives' },
-        { path: 'expeditionPlanner.baseRadius', ...num(5, 300), name: 'Blast radius' },
+        { path: 'expeditionPlanner.baseRange', ...num(20, 1000), name: 'Range in a Grand Expedition', help: 'The longest step from one explosive to the next.' },
+        { path: 'expeditionPlanner.baseRadius', ...num(5, 300), name: 'Blast radius in a Grand Expedition' },
+        { path: 'expeditionPlanner.mapRange', ...num(20, 1000), name: 'Range in a map', help: 'The same, for the expedition inside a map. It grows on its own when the game accepts a longer step.' },
+        { path: 'expeditionPlanner.mapRadius', ...num(5, 300), name: 'Blast radius in a map', help: 'Raise it if your Atlas passives make the blast larger than the circle drawn.' },
         { path: 'expeditionPlanner.extraRangePct', ...num(-90, 500, 1, '%'), name: 'Extra range', help: 'What comes from the logbook or the Atlas, not from the map.' },
         { path: 'expeditionPlanner.extraRadiusPct', ...num(-90, 500, 1, '%'), name: 'Extra radius' },
         { path: 'expeditionPlanner.defaultExplosives', ...num(0, 100), name: 'Explosives in a Grand Expedition', help: 'Used until the game shows the count, near the detonator.' },

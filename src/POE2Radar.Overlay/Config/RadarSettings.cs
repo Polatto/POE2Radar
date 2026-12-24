@@ -547,7 +547,8 @@ public sealed class MonolithSettings
 /// <summary>Grand Expedition route planner (v2): plans where to put the remaining explosives so the chain activates the
 /// remnants in a good rune-propagation order and unearths as much WEIGHTED target value (chests by type, relics, markers)
 /// as possible, with little blast overlap, on walkable ground. Distances are GRID units.
-/// Base range/radius were measured live (1.0): ≈107 between consecutive explosives, ≈33 blast radius (unmodified).
+/// Base range/radius of a Grand Expedition were measured live (1.0): ≈107 between consecutive explosives, ≈33 blast radius (it may include Atlas
+/// passives). The expedition inside a map has its own, smaller ones (<see cref="MapRange"/>, <see cref="MapRadius"/>).
 /// Effective range = <see cref="BaseRange"/> × (1 + (map-mod % + <see cref="ExtraRangePct"/>)/100); same for the radius.
 /// Once explosives are being placed the plan is FROZEN (<see cref="FreezeRoute"/>): each new explosive is matched to the
 /// nearest planned point within <see cref="MatchTolerance"/>; it re-plans only on a deviation, a material input change
@@ -592,6 +593,9 @@ public sealed class ExpeditionPlannerSettings
     public bool UseTerrain { get; set; } = true;         // walkable placement + fuse-path rules from the terrain grid
     public float BaseRange { get; set; } = 107f;
     public float BaseRadius { get; set; } = 33f;
+    // The expedition inside a map, without Atlas passives (live 2026-12-24: the game's own blast ring measured on a screenshot, and accepted steps).
+    public float MapRange { get; set; } = 90f;           // grows when the game accepts a longer step
+    public float MapRadius { get; set; } = 26f;
     public float ExtraRangePct { get; set; } = 0f;       // added on top of the parsed map mods (logbook/atlas sources)
     public float ExtraRadiusPct { get; set; } = 0f;
     public int DefaultExplosives { get; set; } = 15;     // Grand Expedition: assumed until the game shows the count

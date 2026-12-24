@@ -188,6 +188,8 @@ public sealed record ExpeditionPlanView(
     string Header, IReadOnlyList<string> ActionLines, IReadOnlyList<string> FullLines,
     bool ShowPanel, bool FullList, bool ShowChests, bool ShowOnGround, int NextCircles, float DetailMaxDist, bool Grand = true)
 {
+    /// <summary>The way over walkable ground from the last explosive (or the detonator) to the next spot, for the arrows.</summary>
+    public IReadOnlyList<NumVec2> Way { get; init; } = [];
     /// <summary>An island of the Grand Expedition, or the small one inside a map.</summary>
     public string Title => Grand ? "Grand Expedition" : "Expedition";
     public static string PhaseName(ExpeditionPhase p) => p switch
