@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## Unreleased
+
+### Fixed
+
+- The price check now searches the skills that body armours grant without a level, such as *Grants Skill: Withering Presence*. They were left out, and the price came out too low.
+
 ## 0.26.1 (2026-12-24)
 
 ### Fixed
