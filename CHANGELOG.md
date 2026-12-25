@@ -4,8 +4,13 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ## Unreleased
 
+### Added
+
+- **Enemy castles on the Atlas.** The castles the other factions hold are circled, even under the fog, with an arrow to the three nearest. The circle says who holds the castle and its strength. Your faction is read from the Atlas. Change it under *Atlas*, *Appearance*.
+
 ### Fixed
 
+- Atlas arrows to maps far behind the view pointed the opposite way.
 - The price check now searches the skills that body armours grant without a level, such as *Grants Skill: Withering Presence*. They were left out, and the price came out too low.
 
 ## 0.26.1 (2026-12-24)

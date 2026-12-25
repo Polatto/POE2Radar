@@ -60,13 +60,19 @@ export const PAGES = [
   {
     id: 'atlas', title: 'Atlas', icon: 'atlas', group: 2, lead: 'What to highlight and where to draw routes on the Atlas.',
     tabs: [['maps', 'Maps'], ['appearance', 'Appearance'], ['colors', 'Color groups'], ['hideouts', 'Hideouts']],
-    keywords: 'citadel tower boss highlight arrow route color group',
+    keywords: 'citadel tower boss highlight arrow route color group castle faction conquerors siege',
     sections: [
       { tab: 'appearance', title: 'Routes', rows: [
         { path: 'atlasShowRoute', name: 'Draw routes', help: 'The F10 route and the automatic ones.' },
         { path: 'atlasAutoRoute', name: 'Automatic routes', help: 'Draws a route to every map marked with Route.' },
         { path: 'atlasNavNearestOnly', name: 'Only to the nearest of each', help: 'One route per marked map, to the one with the fewest steps. When off, it draws routes to all of them.' },
         { path: 'atlasRouteArrowSpacing', ...num(1.5, 18, 0.5, '×'), name: 'Space between route arrows' },
+      ] },
+      { tab: 'appearance', title: 'Faction castles', rows: [
+        { path: 'atlasShowCastles', name: 'Enemy castles', help: "Circles the castles other factions hold, even under the fog, with who holds each one and its strength. The list is GGG's and refreshes every 5 minutes with the Atlas open." },
+        { path: 'atlasCastleArrows', ...num(0, 100, 1), name: 'Arrows to the nearest', help: 'How many castles get an arrow while off screen, counted from the maps you can already open.' },
+        { path: 'atlasCastleFaction', kind: 'select', name: 'My faction', help: 'Read from the castles your faction holds on the Atlas. Pick it here if the radar gets it wrong.',
+          options: [['', 'Read from the Atlas'], ['Ezomyte', 'Ezomyte'], ['Karui', 'Karui'], ['Maraketh', 'Maraketh']] },
       ] },
       { tab: 'appearance', title: 'What stays visible', rows: [
         { path: 'atlasHideCompleted', name: 'Hide completed maps' },

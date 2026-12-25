@@ -165,6 +165,11 @@ public sealed class RadarSettings
     // Boat -> islands: from each VISIBLE Expedition logbook boat on the atlas, draw a line to every UNREVEALED
     // island of its 16x16 grid block, labelled with the island's rumour. On by default.
     public bool AtlasShowBoatLinks { get; set; } = true;
+    // Faction war (Conquerors of Wraeclast): circle the castles the other factions hold, with an arrow to the nearest few.
+    public bool AtlasShowCastles { get; set; } = true;
+    public int AtlasCastleArrows { get; set; } = 3;
+    // "" = read it from the castles on the Atlas; else Ezomyte, Karui or Maraketh.
+    public string AtlasCastleFaction { get; set; } = "";
     // Public PLAYER hideouts (0.5.5 supporter-pack beacon, content tag "Player Hideout"): ring + "Owner · Reward"
     // label (also on fogged nodes) + an off-screen arrow on every player hideout matching the reward filter.
     public bool AtlasShowPlayerHideouts { get; set; } = true;

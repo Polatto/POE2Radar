@@ -136,6 +136,8 @@ public static class FeatureToggles
         new("atlasShowContentIcons", "Content icons", "Atlas", s => s.AtlasShowContentIcons, (s, v) => s.AtlasShowContentIcons = v),
         new("atlasShowFogLabels", "Fog labels", "Atlas", s => s.AtlasShowFogLabels, (s, v) => s.AtlasShowFogLabels = v),
 
+        new("atlasShowCastles", "Enemy castles", "Atlas", s => s.AtlasShowCastles, (s, v) => s.AtlasShowCastles = v),
+
         // ── Hideouts ──
         new("atlasShowPlayerHideouts", "Player hideouts", "Hideouts", s => s.AtlasShowPlayerHideouts, (s, v) => s.AtlasShowPlayerHideouts = v),
         new("atlasHideoutOthers", "Other hideout rewards", "Hideouts", s => s.AtlasHideoutOthers, (s, v) => s.AtlasHideoutOthers = v),

@@ -643,6 +643,7 @@ public sealed class ApiServer : IDisposable
         atlasShowFogLabels = _settings.AtlasShowFogLabels,
         atlasShowRumours = _settings.AtlasShowRumours,
         atlasShowBoatLinks = _settings.AtlasShowBoatLinks,
+        atlasShowCastles = _settings.AtlasShowCastles, atlasCastleArrows = _settings.AtlasCastleArrows, atlasCastleFaction = _settings.AtlasCastleFaction ?? "",
         atlasShowPlayerHideouts = _settings.AtlasShowPlayerHideouts,
         atlasHideoutRewards = _settings.AtlasHideoutRewards ?? new List<HideoutRewardRule>(),
         atlasHideoutOthers = _settings.AtlasHideoutOthers,
@@ -799,6 +800,11 @@ public sealed class ApiServer : IDisposable
                     applied.Add(p.Name);
                     break;
                 case "atlasNavNearestOnly" when TryBool(p.Value, out var b): _settings.AtlasNavNearestOnly = b; applied.Add(p.Name); break;
+                case "atlasShowCastles" when TryBool(p.Value, out var b): _settings.AtlasShowCastles = b; applied.Add(p.Name); break;
+                case "atlasCastleArrows" when TryInt(p.Value, out var n): _settings.AtlasCastleArrows = Math.Clamp(n, 0, 100); applied.Add(p.Name); break;
+                case "atlasCastleFaction" when p.Value.ValueKind == JsonValueKind.String:
+                    { var cf = p.Value.GetString() ?? ""; if (cf.Length == 0 || AtlasCastles.Factions.Contains(cf)) { _settings.AtlasCastleFaction = cf; applied.Add(p.Name); } }
+                    break;
                 case "atlasFogLabelRadius" when TryInt(p.Value, out var n): _settings.AtlasFogLabelRadius = Math.Clamp(n, 0, 100); applied.Add(p.Name); break;
                 case "atlasRouteArrowSpacing" when TryFloat(p.Value, out var f): _settings.AtlasRouteArrowSpacing = Math.Clamp(f, 1.5f, 18f); applied.Add(p.Name); break;
                 // Whole-object writes (the dashboard re-POSTs the full sub-object on edit). Parsed,
