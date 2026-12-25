@@ -2,7 +2,11 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
-## Unreleased
+## 0.27.2 (2026-12-25)
+
+### Changed
+
+- Arrows to enemy castles only show during a **Castle hunt**, a switch on the *Home* page and under *Atlas*, *Appearance*. You can give it a key under *Hotkeys*. The circles stay.
 
 ### Fixed
 

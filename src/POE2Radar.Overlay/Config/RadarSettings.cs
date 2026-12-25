@@ -165,8 +165,10 @@ public sealed class RadarSettings
     // Boat -> islands: from each VISIBLE Expedition logbook boat on the atlas, draw a line to every UNREVEALED
     // island of its 16x16 grid block, labelled with the island's rumour. On by default.
     public bool AtlasShowBoatLinks { get; set; } = true;
-    // Faction war (Conquerors of Wraeclast): circle the castles the other factions hold, with an arrow to the nearest few.
+    // Faction war (Conquerors of Wraeclast): circle the castles the other factions hold.
     public bool AtlasShowCastles { get; set; } = true;
+    // Castle hunt: only while on do the nearest ones get an arrow (AtlasCastleArrows says how many). The circles do not depend on it.
+    public bool AtlasCastleHunt { get; set; }
     public int AtlasCastleArrows { get; set; } = 3;
     // "" = read it from the castles on the Atlas; else Ezomyte, Karui or Maraketh.
     public string AtlasCastleFaction { get; set; } = "";

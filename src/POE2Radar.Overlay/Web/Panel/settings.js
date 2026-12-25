@@ -70,7 +70,8 @@ export const PAGES = [
       ] },
       { tab: 'appearance', title: 'Faction castles', rows: [
         { path: 'atlasShowCastles', name: 'Enemy castles (in testing)', help: "Circles the castles other factions hold, even under the fog, with who holds each one and its strength. The list is GGG's and refreshes every 5 minutes with the Atlas open." },
-        { path: 'atlasCastleArrows', ...num(0, 100, 1), name: 'Arrows to the nearest', help: 'How many castles get an arrow while off screen, counted from the maps you can already open.' },
+        { path: 'atlasCastleHunt', name: 'Castle hunt', help: 'Turn it on when you are going after a castle: the nearest ones get an arrow while off screen. You can give it a key under Hotkeys.' },
+        { path: 'atlasCastleArrows', ...num(0, 100, 1), name: 'Arrows during a hunt', help: 'How many castles get an arrow, counted from the maps you can already open.' },
         { path: 'atlasCastleFaction', kind: 'select', name: 'My faction', help: 'Read from the castles your faction holds, once you look at one on the Atlas. Until then every castle is marked. Or pick it here.',
           options: [['', 'Read from the Atlas'], ['Ezomyte', 'Ezomyte'], ['Karui', 'Karui'], ['Maraketh', 'Maraketh']] },
       ] },
@@ -247,7 +248,7 @@ export const HP_BARS = [['Normal', 'normal'], ['Magic', 'magic'], ['Rare', 'rare
   .map(([r, css]) => ({ rarity: r, css, path: `hpBar${r}`, name: `Health bar: ${r}`, width: `hpBars.width${r}`, border: `hpBars.border${r}`, color: `hpBars.borderColor${r}` }));
 /** On the home page. */
 export const QUICK = ['showTerrain', 'showMonsters', 'showNavPaths', 'mapBossLandmarks', 'groundItems.enabled', 'hoverPrice.enabled',
-  'expeditionPlanner.enabled', 'monoliths.enabled', 'atlasAutoRoute', 'atlasShowFogLabels'];
+  'expeditionPlanner.enabled', 'monoliths.enabled', 'atlasAutoRoute', 'atlasShowFogLabels', 'atlasCastleHunt'];
 
 /** Flat index: every row with the page and tab it lives on. */
 export const ROWS = [

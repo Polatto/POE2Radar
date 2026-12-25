@@ -4041,7 +4041,8 @@ public sealed class RadarApp : IDisposable
         if (castles.Count > 0 && AtlasCastles.FactionOf(nodes, castles) is { } seen && seen != AtlasCastles.Seen(_settings.AtlasCastleSeen, _priceBook.League))
         { _settings.AtlasCastleSeen = AtlasCastles.Remember(_priceBook.League, seen); _settings.Save(); }
         var myFaction = CastleFaction();
-        sig = sig * 1000003L ^ ((long)_castles.Version << 4) ^ (_settings.AtlasShowCastles ? 1L : 0L) ^ ((long)_settings.AtlasCastleArrows << 24)
+        var castleArrows = _settings.AtlasCastleHunt ? _settings.AtlasCastleArrows : 0;   // no arrows unless the player is hunting castles
+        sig = sig * 1000003L ^ ((long)_castles.Version << 4) ^ (_settings.AtlasShowCastles ? 1L : 0L) ^ ((long)castleArrows << 24)
             ^ ((long)Array.IndexOf(AtlasCastles.Factions, myFaction) + 1 << 2);
         // Hidden island rumours (dashboard Expeditions → Rumours checkboxes).
         var rumourHidden = new HashSet<string>(_settings.AtlasRumourHidden ?? new(), StringComparer.OrdinalIgnoreCase);
@@ -4128,7 +4129,7 @@ public sealed class RadarApp : IDisposable
             var isRumourArrow = !n.Revealed && !string.IsNullOrEmpty(n.Rumour) && rumourArrows.Contains(n.Rumour) && !rumourHidden.Contains(n.Rumour);
             var isTracked = selected || mTrack != null || isHideout || isRumourArrow || castle >= 0;   // Highlight (ring)
             var isNav = mNav != null;                     // Nav-to (route line)
-            var isArrow = mArrow != null || isHideout || isRumourArrow || castle >= 0 && castle < _settings.AtlasCastleArrows;    // Arrow (off-screen pointer)
+            var isArrow = mArrow != null || isHideout || isRumourArrow || castle >= 0 && castle < castleArrows;    // Arrow (off-screen pointer)
 
             // #3 declutter: hide done maps (and optionally accessible-now ones). F10 route endpoints are
             // drawn separately (BuildAtlasRoute), so they survive. Completed maps are already nav-excluded.
@@ -4194,12 +4195,12 @@ public sealed class RadarApp : IDisposable
         }
 
         // Enemy castles the game has not loaded (the loaded ones were marked above). The spot is the middle of the castle's block, so the circle
-        // is wider. All are circled when on screen, the nearest few also get an arrow.
+        // is wider. All are circled when on screen, the nearest few also get an arrow during a castle hunt.
         for (var i = 0; plane != null && i < enemies.Count; i++)
         {
             var t = enemies[i]; if (t.Node >= 0) continue;
             var p = plane.At(t.Grid.X, t.Grid.Y);
-            marks.Add(new AtlasMark(p.X, p.Y, true, true, false, false, 0, 0, CastleText(t.Castle), CastleColors[t.Castle.Faction], i < _settings.AtlasCastleArrows, Wide: true));
+            marks.Add(new AtlasMark(p.X, p.Y, true, true, false, false, 0, 0, CastleText(t.Castle), CastleColors[t.Castle.Faction], i < castleArrows, Wide: true));
             markGrids.Add(t.Grid);
         }
         if (plane != null)

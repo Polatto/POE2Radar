@@ -643,7 +643,7 @@ public sealed class ApiServer : IDisposable
         atlasShowFogLabels = _settings.AtlasShowFogLabels,
         atlasShowRumours = _settings.AtlasShowRumours,
         atlasShowBoatLinks = _settings.AtlasShowBoatLinks,
-        atlasShowCastles = _settings.AtlasShowCastles, atlasCastleArrows = _settings.AtlasCastleArrows, atlasCastleFaction = _settings.AtlasCastleFaction ?? "",
+        atlasShowCastles = _settings.AtlasShowCastles, atlasCastleHunt = _settings.AtlasCastleHunt, atlasCastleArrows = _settings.AtlasCastleArrows, atlasCastleFaction = _settings.AtlasCastleFaction ?? "",
         atlasShowPlayerHideouts = _settings.AtlasShowPlayerHideouts,
         atlasHideoutRewards = _settings.AtlasHideoutRewards ?? new List<HideoutRewardRule>(),
         atlasHideoutOthers = _settings.AtlasHideoutOthers,
@@ -801,6 +801,7 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "atlasNavNearestOnly" when TryBool(p.Value, out var b): _settings.AtlasNavNearestOnly = b; applied.Add(p.Name); break;
                 case "atlasShowCastles" when TryBool(p.Value, out var b): _settings.AtlasShowCastles = b; applied.Add(p.Name); break;
+                case "atlasCastleHunt" when TryBool(p.Value, out var b): _settings.AtlasCastleHunt = b; applied.Add(p.Name); break;
                 case "atlasCastleArrows" when TryInt(p.Value, out var n): _settings.AtlasCastleArrows = Math.Clamp(n, 0, 100); applied.Add(p.Name); break;
                 case "atlasCastleFaction" when p.Value.ValueKind == JsonValueKind.String:
                     { var cf = p.Value.GetString() ?? ""; if (cf.Length == 0 || AtlasCastles.Factions.Contains(cf)) { _settings.AtlasCastleFaction = cf; applied.Add(p.Name); } }
