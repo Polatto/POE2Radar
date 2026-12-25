@@ -69,7 +69,7 @@ export const PAGES = [
         { path: 'atlasRouteArrowSpacing', ...num(1.5, 18, 0.5, '×'), name: 'Space between route arrows' },
       ] },
       { tab: 'appearance', title: 'Faction castles', rows: [
-        { path: 'atlasShowCastles', name: 'Enemy castles', help: "Circles the castles other factions hold, even under the fog, with who holds each one and its strength. The list is GGG's and refreshes every 5 minutes with the Atlas open." },
+        { path: 'atlasShowCastles', name: 'Enemy castles (in testing)', help: "Circles the castles other factions hold, even under the fog, with who holds each one and its strength. The list is GGG's and refreshes every 5 minutes with the Atlas open." },
         { path: 'atlasCastleArrows', ...num(0, 100, 1), name: 'Arrows to the nearest', help: 'How many castles get an arrow while off screen, counted from the maps you can already open.' },
         { path: 'atlasCastleFaction', kind: 'select', name: 'My faction', help: 'Read from the castles your faction holds, once you look at one on the Atlas. Until then every castle is marked. Or pick it here.',
           options: [['', 'Read from the Atlas'], ['Ezomyte', 'Ezomyte'], ['Karui', 'Karui'], ['Maraketh', 'Maraketh']] },

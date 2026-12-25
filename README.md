@@ -106,7 +106,7 @@ Fixes and additions so far:
   **HP bars** over monsters.
 - **Tile landmarks** — static features pulled from terrain tile data (boss arenas, area
   transitions, …), shown the moment you enter an area, with community-curated friendly names.
-- **Enemy castles** - circles the faction-war castles the other factions hold, with an arrow to the nearest ones (GGG's public list).
+- **Enemy castles (still in testing)**: circles the faction-war castles other factions hold, with an arrow to the nearest ones (from GGG's public list).
 - **Atlas overlay** — on the open Atlas, highlights and labels nodes by content/map type, draws
   off-screen arrows to tracked maps, and auto-routes: shortest-hop route lines from where you are
   to every tracked tile, with hop counts. Track boss tiers (Deadly, Twinned, …), special maps
