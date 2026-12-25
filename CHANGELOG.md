@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## Unreleased
+
+### Fixed
+
+- The radar reads the area level again. It read zero, so a remnant listed every Thaumaturgic Flux level and told you to choose one that area cannot give.
+
 ## 0.27.0 (2026-12-25)
 
 ### Added
