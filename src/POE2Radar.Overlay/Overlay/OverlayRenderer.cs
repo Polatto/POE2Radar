@@ -318,7 +318,8 @@ public sealed class OverlayRenderer : IDisposable
             if (MathF.Abs(w) < 1e-6f) continue;
             var sx = (h0 * n.X + h1 * n.Y + h2) / w;
             var sy = (h3 * n.X + h4 * n.Y + h5) / w;
-            var onScreen = sx >= 0 && sx <= W && sy >= 0 && sy <= H;
+            if (n.Behind) { sx = 2 * ccx - sx; sy = 2 * ccy - sy; }   // mirrored through the vanishing point: turn it back
+            var onScreen = !n.Behind && sx >= 0 && sx <= W && sy >= 0 && sy <= H;
             var col = AtlasColor(n.Color);
             // Nearest-only focus: the routed targets (one per Nav rule) are drawn larger with a white halo; the other
             // (un-routed) Nav targets are dimmed so it's obvious where the routes lead.
@@ -340,7 +341,7 @@ public sealed class OverlayRenderer : IDisposable
                 // Biome (when enabled) is conveyed by the CENTRE-DOT colour rather than a second full ring,
                 // so a tracked node reads as a single target instead of a stack of concentric rings. Primary
                 // targets (ring/arrow rules) are drawn a touch larger than nav-only route endpoints.
-                var r = n.Star ? 20f : focus ? 16f : dim ? 8f : (n.Selected || n.Arrow) ? 12f : 9f;
+                var r = n.Wide ? 34f : n.Star ? 20f : focus ? 16f : dim ? 8f : (n.Selected || n.Arrow) ? 12f : 9f;
                 if (focus)
                 {
                     _bStyle!.Color = new Color4(1f, 1f, 1f, 0.9f);
@@ -384,7 +385,7 @@ public sealed class OverlayRenderer : IDisposable
                 SmallChip(n.FogLabel!, sx, sy + 8f, n.Rumour ? ColRumour : Skin.Ivory2);
 
             var label = n.Label ?? (ctx.AtlasDrawAll && n.IconType > 0 ? n.IconType.ToString() : null);
-            if (label != null) _pen!.Chip(label, sx + (n.Star ? 30f : 22f), sy - _pen.ChipHeight * 0.5f, Skin.Ivory, n.Star);   // just right of the ring
+            if (label != null) _pen!.Chip(label, sx + (n.Wide ? 44f : n.Star ? 30f : 22f), sy - _pen.ChipHeight * 0.5f, Skin.Ivory, n.Star);   // just right of the ring
         }
     }
 

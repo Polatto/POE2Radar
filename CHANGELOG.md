@@ -2,7 +2,7 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
-## 0.27.0 (2026-12-24)
+## 0.28.0 (2026-12-25)
 
 ### Added
 
@@ -14,6 +14,23 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 - **The Breach fortresses are no longer taken for towers.** Hive Fortress and the other Breach maps of the Atlas are in a category of their own, *Breach*.
 - **Player hideouts show up on the Atlas again**, with their owner and reward. On 1.0 the game stopped tagging them, so none was found.
 - **Boats and the other region buttons of the Atlas are read again**, so *Boat → islands* draws its lines once more.
+
+## 0.27.1 (2026-12-25)
+
+### Fixed
+
+- The radar reads the area level again. It read zero, so a remnant listed every Thaumaturgic Flux level and told you to choose one that area cannot give.
+
+## 0.27.0 (2026-12-25)
+
+### Added
+
+- **Enemy castles on the Atlas (still in testing).** The castles other factions hold are circled, even under the fog, and arrows lead to the three nearest. Each one shows who holds it and its strength, from GGG's public list. A wide circle marks the area, and it shrinks to the exact spot once the game loads the castle. If your own faction's castles get marked too, pick your faction under *Atlas*, *Appearance*, where you can also turn this off. Tell us if a circle or an arrow is in the wrong place.
+
+### Fixed
+
+- Arrows to maps far behind the view on the Atlas no longer point the opposite way.
+- The price check now searches the skills that body armours grant without a level, such as *Grants Skill: Withering Presence*. They were left out, and the price came out too low.
 
 ## 0.26.1 (2026-12-24)
 

@@ -79,6 +79,7 @@ public sealed class RadarApp : IDisposable, Menu.IMenuHost
     }
     private readonly List<Poe2Atlas.AtlasBoatButton> _atlasButtons = new();   // world-thread scratch: region buttons from the canvas walk
     private volatile AtlasRender _atlasRender = AtlasRender.Closed;
+    private readonly CastleFeed _castles = new();        // who holds each faction castle (GGG's public list)
     // Render-thread glitch filter for boat-link endpoints: off-screen atlas nodes' RelativePos is briefly
     // overwritten with a wrong value for a few ms (seen live: a node reads its true pos, then one sample of a
     // pos hundreds of px away, then the true pos again), which made long boat lines flicker near the screen
@@ -3859,6 +3860,7 @@ public sealed class RadarApp : IDisposable, Menu.IMenuHost
                     }),
                 }),
             },
+            castles = CastlesJson(nodes),
             // Public player hideouts (owner / hideout map / reward / grid / fogged) + whether each passes the filter.
             playerHideouts = PlayerHideoutRows(nodes),
             // The individual live nodes for the dashboard's grid. On-screen first, then content/unvisited.
@@ -3881,6 +3883,26 @@ public sealed class RadarApp : IDisposable, Menu.IMenuHost
     // Built-in "Map Targets" preset (#6) — high-value maps to ring/route/arrow on first open, matched by
     // exact internal MapId (reliable via the maps.json layer). Ported from the GameHelper2 Atlas plugin's
     // BuiltInTargets. On=true → seeded as an active default; off targets are discoverable in the dashboard.
+    private static readonly Dictionary<string, string> CastleColors = new() { ["Ezomyte"] = "#4c8dff", ["Karui"] = "#f2555a", ["Maraketh"] = "#e8b33c" };   // as the game borders them
+
+    /// <summary>The player's faction: the one picked in the panel, else the last one read from the Atlas in this league. Remembered because the
+    /// game only loads the castles around you: after a restart there may be none of yours to read. Null = not known yet, so every castle is marked.</summary>
+    private string? CastleFaction()
+        => AtlasCastles.Factions.Contains(_settings.AtlasCastleFaction) ? _settings.AtlasCastleFaction : AtlasCastles.Seen(_settings.AtlasCastleSeen, _priceBook.League);
+
+    /// <summary>What the enemy-castle marks are built from (panel and checks): the list's state, the player's faction and the castles, nearest first.</summary>
+    private object CastlesJson(IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes)
+    {
+        var list = _castles.Castles;
+        var mine = CastleFaction();
+        return new
+        {
+            status = _castles.Status, league = _priceBook.League, faction = mine, read = _settings.AtlasCastleSeen,
+            enemies = nodes.Count == 0 ? [] : AtlasCastles.Enemies(nodes, list, mine).Select(t => new
+                { index = t.Castle.Index, faction = t.Castle.Faction, strength = t.Castle.Strength, grid = new[] { t.Grid.X, t.Grid.Y }, loaded = t.Node >= 0, distance = t.Distance == double.MaxValue ? -1 : Math.Round(t.Distance) }).ToArray(),
+        };
+    }
+
     /// <summary>JSON rows for every public PLAYER hideout node (shared by /api/atlas and /api/atlas-hideouts).</summary>
     private object[] PlayerHideoutRows(IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes)
     {
@@ -4125,6 +4147,14 @@ public sealed class RadarApp : IDisposable, Menu.IMenuHost
         var hideoutUnselected = new HashSet<string>(_settings.AtlasHideoutUnselected ?? new(), StringComparer.Ordinal);
         foreach (var k in hideoutUnselected) sig = sig * 31L ^ StringComparer.Ordinal.GetHashCode(k);
         sig = sig * 1000003L ^ (long)hideoutUnselected.Count ^ (_settings.AtlasNavNearestOnly ? 1L << 8 : 0L) ^ ((long)_settings.AtlasFogLabelRadius << 10);
+        // Faction castles: the list is asked for only while the Atlas is open.
+        if (_settings.AtlasShowCastles) _castles.Poll(_priceBook.League);
+        var castles = _settings.AtlasShowCastles ? _castles.Castles : Array.Empty<AtlasCastle>();
+        if (castles.Count > 0 && AtlasCastles.FactionOf(nodes, castles) is { } seen && seen != AtlasCastles.Seen(_settings.AtlasCastleSeen, _priceBook.League))
+        { _settings.AtlasCastleSeen = AtlasCastles.Remember(_priceBook.League, seen); _settings.Save(); }
+        var myFaction = CastleFaction();
+        sig = sig * 1000003L ^ ((long)_castles.Version << 4) ^ (_settings.AtlasShowCastles ? 1L : 0L) ^ ((long)_settings.AtlasCastleArrows << 24)
+            ^ ((long)Array.IndexOf(AtlasCastles.Factions, myFaction) + 1 << 2);
         // Hidden island rumours (dashboard Expeditions → Rumours checkboxes).
         var rumourHidden = new HashSet<string>(_settings.AtlasRumourHidden ?? new(), StringComparer.OrdinalIgnoreCase);
         foreach (var k in rumourHidden) sig = sig * 31L ^ StringComparer.OrdinalIgnoreCase.GetHashCode(k);
@@ -4185,9 +4215,17 @@ public sealed class RadarApp : IDisposable, Menu.IMenuHost
         Dictionary<(int X, int Y), int>? fogDist = null;
         if (_settings.AtlasFogLabelRadius > 0)
             fogDist = _atlas.HopDistances(AtlasNav.Sources(_atlas, nodes, curGrid), _settings.AtlasFogLabelRadius);
+        // Where the grid falls on the canvas: places castles the game has not loaded and tells which nodes are behind the camera.
+        var plane = AtlasPlane.Fit(nodes.Select(n => (n.GridX, n.GridY, n.X, n.Y)).ToList(), vw / pscale, vh / pscale);
+        if (plane == null && castles.Count > 0) _builtAtlasOnce = false;   // no fit yet (the Atlas is still opening): try again on the next tick
+        var enemies = castles.Count > 0 ? AtlasCastles.Enemies(nodes, castles, myFaction) : new List<CastleTarget>();
+        string CastleText(AtlasCastle c) => $"{(myFaction == null ? "Castle" : "Enemy castle")}: {c.Faction} {(int)Math.Round(c.Strength * 100)}%";
+        var castleAt = new Dictionary<nint, int>();   // loaded castle node -> its place in the list, nearest first
+        for (var i = 0; i < enemies.Count; i++) if (enemies[i].Node >= 0) castleAt[nodes[enemies[i].Node].Element] = i;
         foreach (var n in nodes)
         {
             if (n.IsPlayerHideout && !HideoutAllowed(n)) continue;
+            var castle = castleAt.GetValueOrDefault(n.Element, -1);   // marked with who holds it; a rule on the map (route, arrow) still counts
             var selected = sel.Contains(n.Element);
             var mTrack = Match(hlTrack, n);
             var mNav = Match(hlNav, n);
@@ -4200,14 +4238,14 @@ public sealed class RadarApp : IDisposable, Menu.IMenuHost
             // Rumour arrow: an UNREVEALED island whose rumour the user ticked "arrow" for (and didn't hide) → ring +
             // off-screen arrow labelled with the rumour, in the teal rumour colour.
             var isRumourArrow = !n.Revealed && !string.IsNullOrEmpty(n.Rumour) && rumourArrows.Contains(n.Rumour) && !rumourHidden.Contains(n.Rumour);
-            var isTracked = selected || mTrack != null || isHideout || isRumourArrow;   // Highlight (ring)
+            var isTracked = selected || mTrack != null || isHideout || isRumourArrow || castle >= 0;   // Highlight (ring)
             var isNav = mNav != null;                     // Nav-to (route line)
-            var isArrow = mArrow != null || isHideout || isRumourArrow;    // Arrow (off-screen pointer)
+            var isArrow = mArrow != null || isHideout || isRumourArrow || castle >= 0 && castle < _settings.AtlasCastleArrows;    // Arrow (off-screen pointer)
 
             // #3 declutter: hide done maps (and optionally accessible-now ones). F10 route endpoints are
             // drawn separately (BuildAtlasRoute), so they survive. Completed maps are already nav-excluded.
-            if (!isHideout && !isRumourArrow && _settings.AtlasHideCompleted && n.Completed) continue;
-            if (!isHideout && !isRumourArrow && _settings.AtlasHideAccessible && n.Accessible && !n.Completed) continue;
+            if (!isHideout && !isRumourArrow && castle < 0 && _settings.AtlasHideCompleted && n.Completed) continue;
+            if (!isHideout && !isRumourArrow && castle < 0 && _settings.AtlasHideAccessible && n.Accessible && !n.Completed) continue;
 
             // #5 on-node content icons: resolve this node's content tags to icon asset basenames. Drawn on
             // tracked nodes and, crucially, on FOGGED nodes the game hides icons on (surfacing what's hidden).
@@ -4258,6 +4296,7 @@ public sealed class RadarApp : IDisposable, Menu.IMenuHost
                 label = label[Poe2Atlas.AtlasNodeLive.AtlasIslandPrefix.Length..];
             if (isRumourArrow && matched == null && !isHideout) { label = n.Rumour; color ??= RumourArrowColor; }
             if (isHideout) { label = hideoutLabel; color = isStar ? StarHideoutColor : PlayerHideoutColor; }   // hideout label/colour win (it's what you filtered for)
+            if (castle >= 0) { label = CastleText(enemies[castle].Castle); color = CastleColors[enemies[castle].Castle.Faction]; }
             // Route to NAV tiles that aren't already done — independent of the ring/arrow toggles. (The goal set
             // itself is recomputed by AtlasNav.Solve below; this just records the ring colour per goal.)
             if ((isNav || isStar) && !n.Completed) { trackedGrids.Add(n.Grid); gridColor[n.Grid] = color; }
@@ -4265,6 +4304,19 @@ public sealed class RadarApp : IDisposable, Menu.IMenuHost
             markGrids.Add(n.Grid);
             if ((rumourMark && label == null) || isRumourArrow) (rumourLabelled ??= new HashSet<nint>()).Add(n.Element);
         }
+
+        // Enemy castles the game has not loaded (the loaded ones were marked above). The spot is the middle of the castle's block, so the circle
+        // is wider. All are circled when on screen, the nearest few also get an arrow.
+        for (var i = 0; plane != null && i < enemies.Count; i++)
+        {
+            var t = enemies[i]; if (t.Node >= 0) continue;
+            var p = plane.At(t.Grid.X, t.Grid.Y);
+            marks.Add(new AtlasMark(p.X, p.Y, true, true, false, false, 0, 0, CastleText(t.Castle), CastleColors[t.Castle.Faction], i < _settings.AtlasCastleArrows, Wide: true));
+            markGrids.Add(t.Grid);
+        }
+        if (plane != null)
+            for (var i = 0; i < marks.Count; i++)
+                if (plane.Place(markGrids[i], marks[i].X, marks[i].Y) is { Behind: true } p) marks[i] = marks[i] with { X = p.X, Y = p.Y, Behind = true, Element = 0 };   // no live re-read
 
         // Expedition boats -> unrevealed islands of the boat's 16x16 block. Skip a boat whose anchor node isn't
         // streamed in. Islands already carrying the teal fog rumour label get the line only (no double label).
