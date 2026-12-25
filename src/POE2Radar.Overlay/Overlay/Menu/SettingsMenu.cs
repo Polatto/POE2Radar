@@ -130,7 +130,7 @@ public sealed class SettingsMenu : IDisposable
         if (hy > iy + 8f)
         {
             _ui.Line(new Vector2(side.Left + 14f, hy - 8f), new Vector2(side.Right - 14f, hy - 8f), MenuTheme.Divider);
-            _ui.WrapText("Rules, landmarks and diagnostics: in the control panel (F12).\nCtrl+F12 or Esc closes.", side.Left + 14f, hy,
+            _ui.WrapText("Rules, landmarks and diagnostics: in the control panel (F3).\nCtrl+F12 or Esc closes.", side.Left + 14f, hy,
                 side.Right - side.Left - 28f, MenuTheme.TextMuted);
         }
 
@@ -150,7 +150,7 @@ public sealed class SettingsMenu : IDisposable
         _ui.Line(cc + new Vector2(-5f, 5f), cc + new Vector2(5f, -5f), xc, 1.6f);
         var closed = _ui.Pressed(close);
 
-        const string browser = "Control panel";   // the same window bare F12 brings up (PanelWindow)
+        const string browser = "Control panel";   // the same window F3 brings up (PanelWindow)
         var bw = _ui.ButtonWidth(browser);
         if (_ui.Button(new RawRectF(close.Left - 10f - bw, py + 7f, close.Left - 10f, py + 37f), browser)) _host.OpenControlPanel();
 

@@ -20,6 +20,6 @@ internal sealed class HideoutsPage : MenuPage
         var filter = string.IsNullOrWhiteSpace(s.AtlasHideoutRewardFilter) ? "(all)" : s.AtlasHideoutRewardFilter;
         ui.InfoRow("Reward filter", "Read-only here", filter);
         ui.InfoRow("Unticked hideouts", "Hideouts you unticked in the control panel", (s.AtlasHideoutUnselected?.Count ?? 0).ToString(Inv));
-        ui.Hint("Which rewards to show, minimum amounts and highlighted (★) ones: Atlas › Hideouts in the control panel (F12).");
+        ui.Hint("Which rewards to show, minimum amounts and highlighted (★) ones: Atlas › Hideouts in the control panel (F3).");
     }
 }

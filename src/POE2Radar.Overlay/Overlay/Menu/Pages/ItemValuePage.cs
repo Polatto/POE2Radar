@@ -43,6 +43,7 @@ internal sealed class ItemValuePage : MenuPage
         bool v;
         if (ui.Toggle("Ground loot values", "Value label on dropped items", gi.Enabled, out v)) EditGround(host, c => c.Enabled = v);
         if (ui.Toggle("Anchor values to loot tags", "Value chip on the game's own item label", gi.AnchorValuesToTags, out v)) EditGround(host, c => c.AnchorValuesToTags = v);
+        if (ui.Toggle("Only with the mouse on the item", "Anything with a price shows it, whatever its value or type", gi.OnlyOnHover, out v)) EditGround(host, c => c.OnlyOnHover = v);
         ui.Hint("Types priced on the ground:");
         var cats = gi.Categories ?? new List<string>();
         var hit = ui.Chips(CatLabels, i => cats.Exists(c => string.Equals(c, CatIds[i], StringComparison.OrdinalIgnoreCase)));
@@ -69,6 +70,21 @@ internal sealed class ItemValuePage : MenuPage
             EditHover(host, c => c.HighlightMinEx = f);
         if (ui.Toggle("No repeat in the Ritual window", "Hides the hover price when the item already shows its own", hp.SuppressOnRitualTiles, out v))
             EditHover(host, c => c.SuppressOnRitualTiles = v);
+
+        var pc = s.PriceCheck;
+        var ms = s.MarketScout;
+        ui.SectionHeader("Price check and market scout");
+        Feature(ui, host, "priceCheck.enabled", "Price check", (pc.Hotkey > 0 ? "Point at an item and press " + FeatureToggles.VkName(pc.Hotkey) : "Point at an item and press its key") + ": the radar searches the trade site");
+        Feature(ui, host, "regexMenu.enabled", "Regex menu in the game", "Lists your starred searches; picking one copies it");
+        if (ui.Slider("pc.scale", "Size of the price and regex windows", null, (float)pc.Scale,
+                (float)SettingsLimits.PriceScaleMin, (float)SettingsLimits.PriceScaleMax, 0.05f, v2 => v2.ToString("0.00", Inv) + "×", out f))
+            EditPriceCheck(host, c => c.Scale = Math.Round(f, 2));
+        Feature(ui, host, "marketScout.enabled", "Market scout", "Off, it stops asking the trade site; your searches stay");
+        if (ui.Toggle("Scout box over the game", "What the scout is doing and what it found", ms.ShowBox, out v)) EditScout(host, c => c.ShowBox = v);
+        if (ui.Toggle("Scout sound", "Two soft notes when something shows up", ms.Sound, out v)) EditScout(host, c => c.Sound = v);
+        if (ui.Slider("ms.volume", "Scout volume", null, ms.Volume, SettingsLimits.ScoutVolumeMin, SettingsLimits.ScoutVolumeMax, 5f, v2 => Int(v2) + "%", out f))
+            EditScout(host, c => c.Volume = (int)MathF.Round(f));
+        ui.Hint("The scout's searches, the listings used and your account name: in the control panel (F3).");
 
         ui.SectionHeader("Reward screens");
         if (ui.Toggle("Ritual prices", "Chips on the tribute shop items", gi.ShowRitual, out v)) EditGround(host, c => c.ShowRitual = v);

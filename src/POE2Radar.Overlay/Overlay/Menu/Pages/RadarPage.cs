@@ -19,6 +19,7 @@ internal sealed class RadarPage : MenuPage
         Feature(ui, host, "showPlayerBlip", "Player blip", "Your position in the centre");
         Feature(ui, host, "alwaysMarkRareUnique", "Always mark rares & bosses", "Rares/uniques stay marked even without a rule (Hide still wins)");
         Feature(ui, host, "rememberRareUnique", "Remember rares & bosses", "Faded outline at their last known position");
+        Feature(ui, host, "rememberFinds", "Mechanics from farther away", "Breach, Abyss, supply chest, strongbox, shrine and rare chests: marked before the game does and kept after you walk away");
         Feature(ui, host, "alwaysShowOverlay", "Show while the game is in the background", "Draw even when PoE2 isn't focused");
         Feature(ui, host, "hideJunk", "Hide junk entities", "Suppresses cosmetic / FX / daemon dots");
         Feature(ui, host, "showNavPaths", "Navigation paths", "A* routes to the selected targets");
@@ -43,6 +44,9 @@ internal sealed class RadarPage : MenuPage
             s.FpsCap = Config.SettingsLimits.FpsCap(FpsValues[pick]);   // 0 = same as the monitor
             host.MarkDirty();
         }
+
+        ui.SectionHeader("Program");
+        Feature(ui, host, "autoUpdate", "Update when the radar opens", "Off, it only tells you when there is a new version");
 
         ui.SectionHeader("Alignment with the game's map");
         if (ui.Slider("radar.scaleMul", "Scale", "Only change this if the drawing is off from the map", s.ScaleMul, 0.5f, 2f, 0.01f, Dec2, out var sm))

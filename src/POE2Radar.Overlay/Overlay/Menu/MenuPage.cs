@@ -10,7 +10,7 @@ internal interface IMenuHost
     RadarSettings Settings { get; }
     /// <summary>A setting changed: schedule the debounced save (~500 ms after the last change).</summary>
     void MarkDirty();
-    /// <summary>Bring up the control panel (PanelWindow; the browser when WebView2 is missing) — same as bare F12.</summary>
+    /// <summary>Bring up the control panel (PanelWindow; the browser when WebView2 is missing) — same as F3.</summary>
     void OpenControlPanel();
     void CloseMenu();
     /// <summary>Apply a dashboard-style atlas quick preset (citadels/deadly/bosses/towers/uniques) — additive.</summary>
@@ -22,7 +22,7 @@ internal interface IMenuHost
 /// One sidebar section of the settings menu. Pages are stateless immediate-mode drawers: each frame they read the
 /// live <see cref="RadarSettings"/> and draw widgets; a widget returning "changed" writes the new value back.
 /// <para><b>Write rule (copy-on-write):</b> top-level scalars are assigned directly (atomic); sub-objects (GroundItems,
-/// HoverPrice, Monoliths, CurrencyExchange, HpBars, Terrain, ExpeditionPlanner, Essences, Temple) are CLONED, edited, sanitized
+/// HoverPrice, PriceCheck, MarketScout, Monoliths, CurrencyExchange, HpBars, Terrain, ExpeditionPlanner, Essences, Temple) are CLONED, edited, sanitized
 /// with <see cref="SettingsLimits"/> and swapped in whole — the world/render threads never see a half-edited object, the
 /// same pattern the HTTP API uses. Every write calls <see cref="IMenuHost.MarkDirty"/>.</para>
 /// </summary>
@@ -49,6 +49,10 @@ internal abstract class MenuPage
     { var c = h.Settings.GroundItems.Clone(); e(c); SettingsLimits.Sanitize(c); h.Settings.GroundItems = c; h.MarkDirty(); }
     protected static void EditHover(IMenuHost h, Action<HoverPriceSettings> e)
     { var c = h.Settings.HoverPrice.Clone(); e(c); SettingsLimits.Sanitize(c); h.Settings.HoverPrice = c; h.MarkDirty(); }
+    protected static void EditPriceCheck(IMenuHost h, Action<PriceCheckSettings> e)
+    { var c = h.Settings.PriceCheck.Clone(); e(c); SettingsLimits.Sanitize(c); h.Settings.PriceCheck = c; h.MarkDirty(); }
+    protected static void EditScout(IMenuHost h, Action<MarketScoutSettings> e)
+    { var c = h.Settings.MarketScout.Clone(); e(c); SettingsLimits.Sanitize(c); h.Settings.MarketScout = c; h.MarkDirty(); }
     protected static void EditMonoliths(IMenuHost h, Action<MonolithSettings> e)
     { var c = h.Settings.Monoliths.Clone(); e(c); SettingsLimits.Sanitize(c); h.Settings.Monoliths = c; h.MarkDirty(); }
     protected static void EditExchange(IMenuHost h, Action<CurrencyExchangeSettings> e)

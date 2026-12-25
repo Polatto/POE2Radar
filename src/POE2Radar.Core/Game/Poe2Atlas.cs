@@ -491,9 +491,6 @@ public sealed class Poe2Atlas
         return true;
     }
 
-    /// <summary>The node's Expedition "island rumour" ("Warm but risky...") or "" — el+0x2F0 → EndgameMaps row,
-    /// row+0xE3 → UTF-16 (✓ live 2026-11-25). One pointer read per node per call; the string itself is read
-    /// once per row and cached (rows are static). Caller holds <c>_nodeLock</c>.</summary>
     // EndgameMaps row → map-type id ("DefaultTower"/"DefaultMap"/…), cached per row (static .dat data). Caller holds _nodeLock.
     private readonly Dictionary<nint, string> _mapTypeCache = new();
     private string ReadMapType(nint el)
@@ -509,6 +506,9 @@ public sealed class Poe2Atlas
         return _mapTypeCache[row] = id;
     }
 
+    /// <summary>The node's Expedition "island rumour" ("Warm but risky...") or "" — el+0x2F0 → EndgameMaps row,
+    /// row+0xE3 → UTF-16 (✓ live 2026-11-25). One pointer read per node per call; the string itself is read
+    /// once per row and cached (rows are static). Caller holds <c>_nodeLock</c>.</summary>
     private (string Rumour, string RowId) ReadRumour(nint el)
     {
         var row = Ptr(el + Poe2.AtlasNode.EndgameMapRow);

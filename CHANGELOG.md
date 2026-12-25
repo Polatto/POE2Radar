@@ -2,6 +2,19 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## 0.27.0 (2026-12-24)
+
+### Added
+
+- **A settings menu inside the game.** Press **Ctrl+F12** and the common settings open over the game: the map, the Atlas, player hideouts, the expedition planner, the temple, prices (ground, hover, price check, market scout, monoliths, Currency Exchange), HP bars and terrain colours, and every switch with the key bound to it. It works with the mouse only, and the game keeps the focus: the radar only takes the clicks while the cursor is on the menu. Changes apply at once and are saved by themselves. **Esc**, the × or Ctrl+F12 again closes it, and *Control panel* in its header opens the same window as F3. Anything that needs typing (rules, searches, the league, account name) stays in the control panel.
+
+### Fixed
+
+- **Vision towers are marked on the Atlas again.** On 1.0 most of them (Bluff, Mesa, Alpine Ridge) have no "Tower" in their name, so the *Tower* category missed them. The radar now reads the map's own type, and only the five maps that clear the fog count as towers.
+- **The Breach fortresses are no longer taken for towers.** Hive Fortress and the other Breach maps of the Atlas are in a category of their own, *Breach*.
+- **Player hideouts show up on the Atlas again**, with their owner and reward. On 1.0 the game stopped tagging them, so none was found.
+- **Boats and the other region buttons of the Atlas are read again**, so *Boat → islands* draws its lines once more.
+
 ## 0.26.1 (2026-12-24)
 
 ### Fixed

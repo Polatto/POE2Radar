@@ -15,8 +15,10 @@ internal sealed class HotkeysPage : MenuPage
         ui.SectionHeader("Built-in keys");
         var unitVk = s.HoverPrice?.UnitHotkey ?? 0;
         Builtin(ui, "Ctrl+F12", "Open / close this menu", "Esc also closes it");
-        Builtin(ui, "F12", "Open the control panel", null);
-        Builtin(ui, "F6", "Route to the nearest target", null);
+        Builtin(ui, "F3", "Open the control panel", null);
+        if (s.PriceCheck is { Enabled: true, Hotkey: > 0 } pc) Builtin(ui, FeatureToggles.VkName(pc.Hotkey), "Price check", "The item under the mouse, on the trade site");
+        Builtin(ui, "F5", "Route to the nearest target", null);
+        if (s.RegexMenu is { Enabled: true, Hotkey: > 0 } rx) Builtin(ui, FeatureToggles.VkName(rx.Hotkey), "Regex menu", "Copies one of your saved searches");
         Builtin(ui, "F7", "Clear routes", null);
         Builtin(ui, "F9", "Quit the overlay", null);
         Builtin(ui, "F10", "Atlas: pick a route on the tile under the cursor", null);
