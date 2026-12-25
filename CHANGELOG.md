@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## Unreleased
+
+### Fixed
+
+- When the game closes or restarts, the radar notices and waits for it again. Before, it stayed attached to the old game, opening the program again did nothing, and it could crash.
+
 ## 0.27.1 (2026-12-25)
 
 ### Fixed

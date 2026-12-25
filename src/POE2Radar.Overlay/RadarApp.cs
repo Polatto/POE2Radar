@@ -746,6 +746,9 @@ public sealed class RadarApp : IDisposable
     /// <summary>True when the radar stopped to start again as the version just installed (Program.cs starts it).</summary>
     public bool RestartRequested { get; private set; }
 
+    /// <summary>True when the radar stopped because the game it was reading closed (Program.cs starts a new one, which waits for the next).</summary>
+    public bool GameClosed { get; private set; }
+
     /// <summary>API (POST /api/update): the "Update now" button. Null = started, or the reason it can't.</summary>
     private string? StartUpdate()
     {
@@ -809,9 +812,15 @@ public sealed class RadarApp : IDisposable
             var frameSw = System.Diagnostics.Stopwatch.StartNew();
             var fpsSw = System.Diagnostics.Stopwatch.StartNew();
             var fpsFrames = 0;
+            var aliveSw = System.Diagnostics.Stopwatch.StartNew();
             while (!_shutdown)
             {
                 frameSw.Restart();
+                if (aliveSw.ElapsedMilliseconds >= 1000)
+                {
+                    aliveSw.Restart();
+                    if (_process.HasExited) { Console.WriteLine("The game closed. Starting again to wait for it."); GameClosed = true; break; }
+                }
                 if (_gameHwnd == 0) _gameHwnd = OverlayNative.FindWindowForProcess(_process.ProcessId);
                 if (_gameHwnd != 0) { _window.TrackGameWindow(_gameHwnd); Diagnostics.RadarLog.NoteGameWindow(_window.Width, _window.Height); }
                 if (!_window.PumpMessages()) break;

@@ -28,6 +28,9 @@ public sealed class ProcessHandle : IDisposable
         Handle = handle;
     }
 
+    /// <summary>The process behind this handle has ended. Every read fails from then on, so a new attach is needed.</summary>
+    public bool HasExited => Handle != 0 && NativeMethods.GetExitCodeProcess(Handle, out var code) && code != NativeMethods.STILL_ACTIVE;
+
     /// <summary>
     /// Find a running PoE client by process name, open it for read access, and resolve the EXE module base.
     /// Returns null if no matching process is running.

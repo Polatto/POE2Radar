@@ -88,6 +88,10 @@ public sealed class Poe2Atlas
             return new AtlasData(true, (long)baseAddr, catalog.Count, catalog, region, note);
         }
 
+        // The cached address no longer reads as the catalog (the game closed, or rebuilt it): forget it, or the "another thread won" check below
+        // would call this again for ever (✓ 2026-12-25 crash dump: a stack overflow when the panel asked for the Atlas after the game restarted).
+        if (baseAddr != 0) CatalogBase = 0;
+
         // Not located yet — kick off (or report) a one-time BACKGROUND scan. The slab scan is seconds-
         // long, so it must not block the API thread; the dashboard polls/refreshes until it's ready.
         if (_scanning) return NotLocated("Scanning game memory for the atlas catalog… (one-time, ~1–2 min) — refresh shortly.");

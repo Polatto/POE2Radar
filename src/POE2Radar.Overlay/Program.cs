@@ -140,15 +140,17 @@ Console.WriteLine("Radar running. Open the in-game map to see terrain + entities
 Console.WriteLine("Atlas: open it in-game; rings are auto-positioned. F10 over a tile = inspect its map/content/biome.");
 Console.WriteLine("Ctrl+C to exit.");
 
-var restart = false;
+var restart = false; var gameClosed = false;
 using (process)
 using (app = new RadarApp(process, reader, slot, panel: panel, updater: updater, justUpdated: justUpdated))
 {
     if (quit.IsSet) app.RequestShutdown();
     app.Run();
     restart = app.RestartRequested;
+    gameClosed = app.GameClosed && pidIndex < 0 && panel != null;   // --pid and --no-panel runs just end
 }
 if (restart) StartNewVersion();
+else if (gameClosed) StartNewVersion(updated: false);
 
 Console.WriteLine("Done.");
 RadarLog.Shutdown();
@@ -164,13 +166,14 @@ void ReleaseInstance()
 }
 
 // Same arguments and the same permissions as this one (no UseShellExecute, so no new administrator question).
-void StartNewVersion()
+void StartNewVersion(bool updated = true)
 {
     ReleaseInstance();
     var start = new ProcessStartInfo(program!) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(program)! };
     for (var i = 0; i < args.Length; i++)
         if (args[i] == "--after") i++; else if (args[i] != "--updated") start.ArgumentList.Add(args[i]);
-    foreach (var a in new[] { "--updated", "--after", Environment.ProcessId.ToString() }) start.ArgumentList.Add(a);
+    if (updated) start.ArgumentList.Add("--updated");
+    start.ArgumentList.Add("--after"); start.ArgumentList.Add(Environment.ProcessId.ToString());
     try { Process.Start(start)?.Dispose(); }
     catch (Win32Exception ex) { Console.Error.WriteLine($"Could not start the new version: {ex.Message}"); }
 }
