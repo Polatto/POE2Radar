@@ -61,6 +61,9 @@ public sealed class TradeGemPricer
 
     /// <summary>Master switch (settings); when false, <see cref="Request"/> enqueues nothing (cache still answers).</summary>
     public volatile bool Enabled = true;
+    /// <summary>The price check asks the same site from the same address: it counts our requests (<see cref="Sent"/>) and says when the site blocked us.</summary>
+    public Action? Sent;
+    public Func<bool>? SiteBlocked;
     public string Status { get; private set; } = "idle";
     public DateTime PausedUntilUtc { get { lock (_gate) return _pauseUntilUtc; } }
 
@@ -162,6 +165,8 @@ public sealed class TradeGemPricer
             });
             using var sreq = new HttpRequestMessage(HttpMethod.Post, SearchUrl + Uri.EscapeDataString(league))
             { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            if (SiteBlocked?.Invoke() == true) return Fail("the site blocked searches");
+            Sent?.Invoke();
             using var sresp = await _http.SendAsync(sreq).ConfigureAwait(false);
             if (!HandleLimits(sresp)) return null;
             var sjson = await sresp.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -179,6 +184,7 @@ public sealed class TradeGemPricer
             // Fetch immediately after its search (separate, more generous policy) unless the search just paused us.
             lock (_gate) { if (_pauseUntilUtc > DateTime.UtcNow) return null; }
             var furl = FetchUrl + string.Join(",", hashes) + "?query=" + Uri.EscapeDataString(search!.Id!);
+            Sent?.Invoke();
             using var fresp = await _http.GetAsync(furl).ConfigureAwait(false);
             if (!HandleLimits(fresp)) return null;
             if (!fresp.IsSuccessStatusCode) return Fail($"fetch HTTP {(int)fresp.StatusCode}");

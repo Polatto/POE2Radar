@@ -23,7 +23,8 @@ What changed in each version is in the [changelog](CHANGELOG.md).
 
 - Built-in **Map Boss** marker: endgame maps mark their boss arena tile as soon as the map loads (toggle in the dashboard). It also covers the other endgame areas opened from the atlas, such as the Breachstone *Twisted Domain* and the Delirium, Abyss and Ritual pinnacle arenas, and it re-scans for a while if the tiles were not loaded yet.
 - **Remember rares & bosses**: rare and unique monsters keep a dimmed outline marker at their last-known spot after they leave network range. A marker is cleared when the monster is seen dead, when you come back and it is gone, or when you change area. Remembered uniques can still be picked as nav targets. Dashboard switch *Remember rares & bosses*, setting `RememberRareUnique` (on by default).
-- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F6–F12) can't be reused; duplicate combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing.
+- **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F2, F3, F5–F12) can't be reused; duplicate combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing.
+- **Market scout**: the panel's *Market scout* page keeps a list of trade site searches with the most you would pay for each. While the game is open it repeats them, one at a time and only with room to spare in the site's limit, and a small box in the game tells what showed up. It has no login, never buys and sends nothing to the game.
 - **Terrain refresh**: the radar map now re-reads the walkable grid when it changes after load (a Breach expanding, doors opening, a grid still streaming in). Before, it was read once per area, so the map could stay incomplete.
 
 Fixes and additions so far:
@@ -64,7 +65,7 @@ Fixes and additions so far:
 - **Toggle all display rules** — one *All rules enabled* switch on the dashboard Rules tab turns every
   display rule on or off at once (saved like any rule edit).
 - **Navigation respects the display rules** — an entity or landmark the rules hide (rule disabled, Hide
-  rule, junk) is no longer an auto-path / F6 / nav-menu target, and an existing route to it is dropped
+  rule, junk) is no longer an auto-path / F5 / nav-menu target, and an existing route to it is dropped
   as soon as its rule is turned off (e.g. disable the Breach rule → no more path to the Breach).
 - **Atlas "Nearest only"** — Atlas tab toggle that auto-routes only to the nearest map (fewest hops) of each
   tracked rule, one route per rule, instead of to every match. The routed targets' rings and off-screen arrows are drawn
@@ -125,7 +126,9 @@ Fixes and additions so far:
 - **Customizable icons & display rules** — per-rule icon shape/color/size/opacity, editable live in
   the dashboard; drop your own `*.svg` into the `icons/` folder next to the exe to add or override
   any icon.
-- **Control panel** — its own app window (**F12** in-game, or the tray icon). It opens with the exe and
+- **Updates itself**: when it opens, it installs the newest release of this repository (checked against the SHA-256 GitHub publishes) and opens again. While you play, it only tells you,
+  and the panel has the button. Setting: *Diagnostics*, *Update when the radar opens*. The replaced version stays next to it as `POE2Radar.Overlay.previous.exe`.
+- **Control panel** — its own app window (**F3** in-game, or the tray icon). It opens with the exe and
   waits for the game; closing it only hides it. The same page is served at `http://localhost:7777`, and
   the previous dashboard stays at `/classic`. `--no-panel` skips the window, `--console` shows the live
   log. Without the WebView2 runtime (built into Windows 11) it opens in the browser instead. It has a
@@ -135,11 +138,11 @@ Fixes and additions so far:
   Read endpoints: `GET /state`, `/entities`, `/landmarks`, `/api/icons`.
 - **In-overlay settings menu** (**Ctrl+F12** in-game, **Esc** or × closes) — the common settings without
   leaving the game: radar display + calibration, atlas presets/options, player hideouts, Expedition
-  planner switches, item-value pricing (ground loot / hover / monoliths / currency exchange), HP bars +
+  planner switches, item-value pricing (ground loot / hover / price check / market scout / monoliths / currency exchange), HP bars +
   terrain colours, and every feature toggle with its bound key. Mouse only; the game keeps focus and the
   overlay only captures clicks while the cursor is over the menu panel. Changes apply live and are saved
   automatically. Rules, landmarks, diagnostics and anything that needs typing stay in the control panel
-  ("Control panel" button in the menu header, same as F12).
+  ("Control panel" button in the menu header, same as F3).
 
 ## Download (no build required)
 
@@ -168,8 +171,8 @@ Reading another process generally requires running the overlay **as Administrato
 
 To **exit**: right-click the **system-tray icon → Exit PoE2 Round Radar Plus**, or press **F9**.
 
-Hotkeys: **F9** quits; **F12** opens the control panel; **Ctrl+F12** opens/closes the in-overlay settings
-menu (**Esc** closes it); **F6** routes to
+Hotkeys: **F9** quits; **F3** opens the control panel; **Ctrl+F12** opens/closes the in-overlay settings
+menu (**Esc** closes it); **F2** checks the price of the item under the mouse; **F6** opens the regex menu; **F5** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
 hovered tile and sets a route start/end. All other settings live in the in-overlay menu or the control panel (no calibration
 hotkeys, to avoid accidental presses).
@@ -179,7 +182,7 @@ hotkeys, to avoid accidental presses).
 Every session is logged automatically to `logs\radar-<date>-<time>.log` next to the exe (timestamped
 console output plus crash stack traces; the last 10 sessions are kept, 20 MB cap each).
 
-To report a problem, open the dashboard (**F12**) → **Diagnostics** tab:
+To report a problem, open the control panel (**F3**) → **Diagnostics** tab:
 1. While reproducing the issue, type what you see and press **Add note** (adds a marker to the log).
 2. Press **Snapshot** at the problematic moment (saves the current state, atlas data, settings and
    attach health to `logs\snapshots\`).
@@ -209,6 +212,8 @@ PoE2 memory offsets drift with game patches. Validated offsets live in `Game/Poe
 probes to re-discover them. There is no live oracle for PoE2, so validation is value-scan / manual.
 
 ## Credits
+
+The price check and regex screens come from [PoE2 Round Radar](https://github.com/ThePoyer/poe2-round-radar) (MIT), which started from [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) (MIT) and credits Exile-UI, Exiled Exchange 2, poe.re and ExileLens. Item tables come from [RePoE](https://repoe-fork.github.io/poe2/).
 
 Memory-layout research and the AOB approach draw heavily on the open-source **GameHelper2** project
 (its `GameOffsets` were the starting reference for PoE2's struct shapes). GameHelper2 is not

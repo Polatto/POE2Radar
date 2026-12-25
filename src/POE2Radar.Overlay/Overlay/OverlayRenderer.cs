@@ -32,6 +32,9 @@ public sealed class OverlayRenderer : IDisposable
     /// rect with an Action string: <c>"menu-toggle"</c>, <c>"corner:TopLeft|TopRight|BottomLeft|
     /// BottomRight"</c>, or <c>"target:&lt;navTargetId&gt;"</c> (dropdown rows, only when expanded).
     /// </summary>
+    /// <summary>Where the menu was drawn last frame: what the cursor has to rest on to open it.</summary>
+    public Vortice.RawRectF NavRect => _navRect;
+
     public IReadOnlyList<(Vortice.RawRectF Rect, string Action)> LegendRowRects => _legendRowRects;
     private readonly List<(Vortice.RawRectF Rect, string Action)> _legendRowRects = new();
 
@@ -639,6 +642,7 @@ public sealed class OverlayRenderer : IDisposable
             var sx = (cx/cw/2f + 0.5f) * W;
             var sy = (0.5f - cy/cw/2f) * H;
             if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
+            if (ctx.GroundCursor is { } gc && !(MathF.Abs(gc.X - sx) <= pen.U(110) && MathF.Abs(gc.Y - sy) <= pen.U(28))) continue;   // about the size of the game's own label
 
             if (it.ShowName)
             {
@@ -861,49 +865,13 @@ public sealed class OverlayRenderer : IDisposable
                 }
             }
 
-        // blast circles on the next N planned explosives
-        void Circle(NumVec2 g, Color4 c, float width)
+        if (!full)
         {
-            b.Color = c;
-            const int seg = 28;
-            var prev = P(g + new NumVec2(ep.Radius, 0));
-            for (var i = 1; i <= seg; i++)
-            {
-                var a = i * MathF.Tau / seg;
-                var cur = P(g + new NumVec2(MathF.Cos(a) * ep.Radius, MathF.Sin(a) * ep.Radius));
-                if (prev is { } pp && cur is { } cc) rt.DrawLine(pp, cc, b, width * pen.S);
-                prev = cur;
-            }
+            foreach (var r in ep.Remnants) if (r.Letter.Length > 0 && !r.Done && (r.Missed || r.Decision is ExpeditionDecision.Change or ExpeditionDecision.Reroll) && P(r.Grid) is { } at)
+                Badge(at, r.Letter, r.Missed ? ColExpDup : ColExpAct);
+            DrawExpeditionSteps(rt, ctx, ep, P, full);
+            return;
         }
-        var nCircles = Math.Min(ep.NextCircles, ep.Steps.Count);
-        for (var i = nCircles - 1; i >= 0; i--)
-            Circle(ep.Steps[i].Grid, WithAlpha(ColExpPlan, i == 0 ? (prep ? 0.45f : 0.75f) : 0.28f), i == 0 ? 1.6f : 1.1f);
-
-        // faint route line
-        b.Color = WithAlpha(ColExpPlan, prep ? 0.35f : 0.55f);
-        var from = P(ep.Start);
-        foreach (var s in ep.Steps)
-        {
-            var sp = P(s.Grid);
-            if (from is { } f && sp is { } t) rt.DrawLine(f, t, b, 1.4f * pen.S);
-            from = sp;
-        }
-
-        // the next explosive
-        if (ep.Steps.Count > 0 && P(ep.Steps[0].Grid) is { } np)
-        {
-            var a = prep ? 0.75f : 1f;
-            var r = pen.U(12);
-            b.Color = Skin.Steel.Fade(0.8f * a);
-            rt.FillEllipse(new Ellipse(np, r + 2f, r + 2f), b);
-            b.Color = WithAlpha(ColExpPlan, a);
-            rt.FillEllipse(new Ellipse(np, r, r), b);
-            rt.DrawEllipse(new Ellipse(np, r + 5f, r + 5f), b, 1.8f * pen.S);
-            var txt = ep.Steps[0].Number.ToString(CultureInfo.InvariantCulture);
-            pen.Text(txt, Face.Strong, np.X - pen.Width(txt, Face.Strong) * 0.5f, np.Y - r, r * 2f, Skin.OnBlue);
-        }
-
-        if (!full) return;
 
         // remnants: one-line decision tag (Preparation) / small dot (Placement); details for the nearest or while held
         ExpeditionRemnantView? nearest = null;
@@ -941,6 +909,85 @@ public sealed class OverlayRenderer : IDisposable
                 pen.Text(r.Details[i], Face.Small, x + pad, y + pen.U(4) + row + i * line, line,
                     r.Details[i].Contains("!dup", StringComparison.Ordinal) ? ColExpDup : Skin.Ivory2);
         }
+        DrawExpeditionSteps(rt, ctx, ep, P, full);      // last: a remnant's tag must not cover where to place
+
+        // The letter the panel calls this remnant by, on the ground: only where there is something to decide.
+        void Badge(NumVec2 at, string letter, Color4 col)
+        {
+            float w = pen.U(24), x = MathF.Round(at.X - w * 0.5f), y = MathF.Round(at.Y - w * 0.5f);
+            var box = new Vortice.RawRectF(x, y, x + w, y + w);
+            pen.Fill(box, Skin.Plate.Fade(0.93f), pen.U(4)); pen.Frame(box, col, pen.U(4), 1.8f * pen.S);
+            pen.Text(letter, Face.Strong, x + (w - pen.Width(letter, Face.Strong)) * 0.5f, y, w, col);
+        }
+    }
+
+    /// <summary>Where each explosive goes: a numbered spot per explosive, and only the NEXT one stands out (filled, larger, with the edge of its
+    /// blast), with arrows leading to it from the last one placed. Closed map: when the next spot is off the screen, an arrow at the edge points to it. Everything has a dark edge, because
+    /// the ground can be of any color.</summary>
+    private void DrawExpeditionSteps(ID2D1RenderTarget rt, RenderContext ctx, ExpeditionPlanView ep, Func<NumVec2, NumVec2?> P, bool full)
+    {
+        if (ep.Steps.Count == 0) return;
+        var b = _bStyle!; var pen = _pen!;
+        float big = pen.U(full ? 11 : 16), small = pen.U(full ? 7.5f : 12);
+
+        void Blast(NumVec2 g, float alpha)
+        {
+            _line.Clear();
+            for (var i = 0; i <= 40; i++)
+            {
+                var a = i * MathF.Tau / 40;
+                if (P(g + new NumVec2(MathF.Cos(a), MathF.Sin(a)) * ep.Radius) is { } p) _line.Add(p);
+            }
+            for (var pass = 0; pass < 2; pass++)
+            {
+                b.Color = pass == 0 ? Skin.Steel.Fade(0.55f * alpha) : WithAlpha(ColExpPlan, 0.9f * alpha);
+                for (var i = 1; i < _line.Count; i++) rt.DrawLine(_line[i - 1], _line[i], b, (pass == 0 ? 5f : 2.2f) * pen.S);
+            }
+        }
+        for (var i = Math.Min(ep.NextCircles, ep.Steps.Count) - 1; i >= 0; i--) Blast(ep.Steps[i].Grid, i == 0 ? 1f : 0.35f);
+
+        void Arrow(NumVec2 at, NumVec2 dir, float size, Color4 col, float width)
+        {
+            var side = new NumVec2(-dir.Y, dir.X); NumVec2 tip = at + dir * size * 0.5f, l = at - dir * size * 0.4f + side * size * 0.6f, r = at - dir * size * 0.4f - side * size * 0.6f;
+            b.Color = Skin.Steel.Fade(0.65f * col.A); rt.DrawLine(l, tip, b, width + 3f * pen.S); rt.DrawLine(tip, r, b, width + 3f * pen.S);
+            b.Color = col; rt.DrawLine(l, tip, b, width); rt.DrawLine(tip, r, b, width);
+        }
+        // Arrows along the way, evenly spaced through its corners.
+        _line.Clear();
+        foreach (var g in ep.Way.Count > 1 ? ep.Way : [ep.Start, ep.Steps[0].Grid]) if (P(g) is { } p) _line.Add(p);
+        float total = 0f, gap = pen.U(full ? 15 : 46), size = pen.U(full ? 6 : 16), next = gap * 0.6f, done = 0f;
+        for (var i = 1; i < _line.Count; i++) total += NumVec2.Distance(_line[i - 1], _line[i]);
+        for (var i = 1; i < _line.Count; i++)
+        {
+            var d = _line[i] - _line[i - 1]; var len = d.Length();
+            if (len < 0.5f) continue;
+            for (; next < done + len && next < total - big - size; next += gap) Arrow(_line[i - 1] + d / len * (next - done), d / len, size, ColExpPlan, (full ? 2f : 3f) * pen.S);
+            done += len;
+        }
+
+        void Spot(NumVec2 p, int number, bool next)
+        {
+            var r = next ? big : small;
+            b.Color = Skin.Steel.Fade(0.85f); rt.FillEllipse(new Ellipse(p, r + 2.5f * pen.S, r + 2.5f * pen.S), b);
+            b.Color = ColExpPlan;
+            if (next) rt.FillEllipse(new Ellipse(p, r, r), b); else rt.DrawEllipse(new Ellipse(p, r, r), b, 1.8f * pen.S);
+            var txt = number.ToString(CultureInfo.InvariantCulture); var face = next && !full ? Face.Title : full && !next ? Face.SmallStrong : Face.Strong;
+            pen.Text(txt, face, p.X - pen.Width(txt, face) * 0.5f, p.Y - r, r * 2f, next ? Skin.OnBlue : Skin.Ivory);
+        }
+        for (var i = ep.Steps.Count - 1; i >= 0; i--)
+        {
+            if (P(ep.Steps[i].Grid) is not { } p) continue;
+            if (i > 0 || full) { Spot(p, ep.Steps[i].Number, i == 0); continue; }
+            // Kept clear of the orbs and of the edges. Nothing to clamp while the spot is in view.
+            float mx = pen.U(70), top = pen.U(70), bottom = ctx.WindowHeight - pen.U(190), W = ctx.WindowWidth;
+            var inset = big + pen.U(5);
+            if (p.X >= inset && p.X <= W - inset && p.Y >= inset && p.Y <= ctx.WindowHeight - inset) { Spot(p, ep.Steps[0].Number, true); continue; }
+            var c = new NumVec2(W * 0.5f, ctx.WindowHeight * 0.45f); var dir = p - c; var k = 1f;
+            if (dir.X != 0) k = MathF.Min(k, ((dir.X > 0 ? W - mx : mx) - c.X) / dir.X);
+            if (dir.Y != 0) k = MathF.Min(k, ((dir.Y > 0 ? bottom : top) - c.Y) / dir.Y);
+            var edge = c + dir * k; dir /= dir.Length();
+            Spot(edge, ep.Steps[0].Number, true); Arrow(edge + dir * (big + pen.U(16)), dir, pen.U(20), ColExpPlan, 3.5f * pen.S);
+        }
     }
 
     /// <summary>Screen-space Grand Expedition panel (left side), compact by default: the top line (phase · explosives
@@ -955,7 +1002,7 @@ public sealed class OverlayRenderer : IDisposable
         var lines = ep.FullList ? ep.FullLines : ep.ActionLines;
         // "Phase · fact · fact", spaced out on the line below the title.
         var facts = ep.Header.Split(" · ");
-        const string title = "Grand Expedition";
+        var title = ep.Title;
         var factsW = 0f;
         for (var i = 0; i < facts.Length; i++) factsW += pen.Width(facts[i], Face.Small) + gap;
         var w = MathF.Max(factsW, arrow + pen.U(6) + pen.Width(title, Face.Title));
@@ -1154,7 +1201,7 @@ public sealed class OverlayRenderer : IDisposable
             if (ctx.GameIcons) DrawGameIcon(rt, "Expedition2RemnantActive", c, pen.U(18));
             Ring(rt, c, pen.U(9), ColorFromU(m.IdentColor), 1.6f);               // same ring as on the map
             float tx = x + pad + pen.U(24);
-            var value = m.BestEx > 0 ? Price(ctx, m.BestEx) : "";
+            var value = m.BestEx > 0 ? Price(ctx, m.BestEx, m.BestName) : "";
             var room = x + w - pad - tx - pen.Width(value, Face.Strong) - pen.U(8);
             var used = pen.Text(m.AnchorName, Face.Strong, tx, cy, titleH, Skin.Ivory, room - pen.U(50));
             pen.Text($"{m.Holes} holes", Face.Small, tx + used + pen.U(8), cy, titleH, Skin.Mail, room - used - pen.U(8));
@@ -1164,7 +1211,7 @@ public sealed class OverlayRenderer : IDisposable
             foreach (var r in m.Rewards)
             {
                 if ((r.Ex <= 0 && !r.Pending) || shown >= 3) continue;
-                var ex = r.Ex > 0 ? Price(ctx, r.Ex) : "…";
+                var ex = r.Ex > 0 ? Price(ctx, r.Ex, r.Name) : "…";
                 pen.TextRight(ex, Face.Small, x + w - pad, cy, line, Skin.Ivory2);
                 pen.Text(r.Trade || r.Ex <= 0 ? $"{r.Name} (trade)" : r.Name, Face.Small, tx, cy, line, Skin.Mail, x + w - pad - tx - pen.Width(ex, Face.Small) - pen.U(8));
                 cy += line; shown++;
@@ -1172,7 +1219,7 @@ public sealed class OverlayRenderer : IDisposable
         }
     }
 
-    private static string Price(RenderContext ctx, double ex) => ctx.PriceText?.Invoke(ex) ?? $"{ex:F0} ex";
+    private static string Price(RenderContext ctx, double ex, string? item) => ctx.PriceText?.Invoke(ex, item) ?? $"{ex:F0} ex";
 
     /// <summary>The Currency Exchange "Sell Guide": a TOP-RIGHT panel (only while the exchange is open) that
     /// answers "what ratio do I list at to get the best return for what I'm selling?". The WANTED side is the
@@ -1394,28 +1441,30 @@ public sealed class OverlayRenderer : IDisposable
         // intent to navigate); not gated on ShowPath.
         DrawPaths(rt, ctx, player, center, scale);
 
-        // Remembered rares/uniques (out of network range): drawn FIRST (under live markers) as a dimmed fill +
+        // Remembered rares/uniques, breaches and rare chests (out of network range): drawn FIRST (under live markers) as a dimmed fill +
         // outline in the same shape/colour the live marker would use. Same rule decision as live (Hide wins;
         // no rule -> needs MarkRareUnique and uses the Monster Rare/Unique style); uniques keep a thin ring.
-        if (ctx.ShowMonsters && ctx.RememberedRares is { Count: > 0 } remembered)
+        if (ctx.Remembered is { Count: > 0 } remembered)
         {
             foreach (var e in remembered)
             {
+                var monster = e.Category == Poe2Live.EntityCategory.Monster;
+                if (monster && !ctx.ShowMonsters) continue;
                 if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata)) continue;
                 var rule = ctx.Resolve?.Invoke(e);
                 if (rule is { Hide: true }) continue;
-                if (rule is null && !ctx.MarkRareUnique) continue;
-                var isUnique = e.Rarity == Poe2Live.Rarity.Unique;
+                if (rule is null && !(monster && ctx.MarkRareUnique)) continue;
+                var isUnique = monster && e.Rarity == Poe2Live.Rarity.Unique;
                 var st = isUnique ? ctx.Styles.MonsterUnique : ctx.Styles.MonsterRare;
                 var size = rule?.Size ?? st.Size;
                 var p = Project(new NumVec2(e.Grid.X, e.Grid.Y), player, center, scale);
                 var icon = ctx.GameIcons ? GameIcons.For(e, rule?.Icon) : null;
                 float r;
-                if (icon != null) r = DrawMark(rt, ctx, icon, "", Skin.Ivory.Fade(0.5f), size, p);
+                if (icon != null) r = DrawMark(rt, ctx, icon, "", Skin.Ivory.Fade(monster ? 0.5f : 0.75f), size, p, e.Done);   // the chest art is dark: at half strength it is lost on dark ground
                 else
                 {
                     var shape = rule?.Shape ?? st.Shape;
-                    var color = rule?.Color ?? st.Color;
+                    var color = e.Done ? "#98A2A8" : rule?.Color ?? st.Color;
                     r = size * _pen!.S;
                     _bStyle!.Color = ParseColor(color, 0.25f);
                     DrawIcon(rt, shape, p, r, _bStyle, filled: true);
@@ -1423,7 +1472,7 @@ public sealed class OverlayRenderer : IDisposable
                     DrawIcon(rt, shape, p, r, _bStyle, filled: false);
                     if (isUnique) Ring(rt, p, r + 3.5f, ParseColor(st.Color, 0.6f), 1.2f);
                 }
-                if (rule is { Label.Length: > 0 } && (icon is null || ctx.ShowIconLabels))
+                if (!e.Done && rule is { Label.Length: > 0 } && (icon is null || ctx.ShowIconLabels))
                     _pen!.Loose(rule.Label, Face.Small, p.X + r + _pen.U(7), p.Y, Skin.Ivory2.Fade(0.6f));
             }
         }
@@ -1438,6 +1487,7 @@ public sealed class OverlayRenderer : IDisposable
             // The planner layer draws these chests itself (size and fade say whether the plan covers them).
             if (planChests && e.IconId.StartsWith("RewardChest", StringComparison.Ordinal)) continue;
             if (e.Category == Poe2Live.EntityCategory.Monster && (!e.IsAlive || !ctx.ShowMonsters)) continue;
+            if (e.Category != Poe2Live.EntityCategory.Monster && SeenMemory.IsRitualExtra(e.Metadata)) continue;   // the altar is drawn once
             if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata)) continue;
 
             var rule = ctx.Resolve?.Invoke(e);
@@ -1453,8 +1503,8 @@ public sealed class OverlayRenderer : IDisposable
             // No rule: the Monster·Rare / Monster·Unique icon style (its Enabled flag ignored — "always").
             var r = rule is null
                 ? DrawMark(rt, ctx, icon, stMob.Shape, ParseColor(stMob.Color, Math.Max(stMob.Opacity, 0.85f)), stMob.Size, p)
-                : DrawMark(rt, ctx, icon, rule.Shape, ParseColor(rule.Color, rule.Opacity), rule.Size, p);
-            if (!string.IsNullOrEmpty(rule?.Label) && (icon is null || ctx.ShowIconLabels))
+                : DrawMark(rt, ctx, icon, rule.Shape, ParseColor(rule.Color, rule.Opacity), rule.Size, p, e.Done);
+            if (!e.Done && !string.IsNullOrEmpty(rule?.Label) && (icon is null || ctx.ShowIconLabels))
                 _pen!.Loose(rule.Label, Face.Small, p.X + r + _pen.U(7), p.Y, Skin.Ivory2);
             // Rarity ring: always on uniques (boss marker), and on rares restyled by a non-rarity rule (e.g. a
             // mechanic rule) so a rare never looks like a plain mob. The game's skulls already say the rarity.
@@ -1584,17 +1634,17 @@ public sealed class OverlayRenderer : IDisposable
     private float IconSide(RenderContext ctx, float size) => (14f + size * 2.7f) * _pen!.S * ctx.GameIconScale;
 
     /// <summary>Game icon centred on a point; false when that icon isn't available. Not pixel-snapped: markers glide with the map.</summary>
-    private bool DrawGameIcon(ID2D1RenderTarget rt, string name, NumVec2 p, float side, float opacity = 1f)
+    private bool DrawGameIcon(ID2D1RenderTarget rt, string name, NumVec2 p, float side, float opacity = 1f, bool gray = false)
     {
         var px = (int)MathF.Round(side);
-        if (_gameIcons!.Get(rt, name, px) is not { } bmp) return false;
+        if (_gameIcons!.Get(rt, name, px, gray) is not { } bmp) return false;
         rt.DrawBitmap(bmp, new Rect(p.X - px * 0.5f, p.Y - px * 0.5f, px, px), opacity, BitmapInterpolationMode.Linear, (Rect?)null);
         return true;
     }
 
     /// <summary>Game icon on a dark disc, the way the game shows map content. The disc keeps dark art readable on any ground
     /// and covers the game's own icon underneath. Returns the disc's radius, or 0 when the icon isn't available.</summary>
-    private float DrawBadge(ID2D1RenderTarget rt, string name, NumVec2 p, float side, float opacity = 1f)
+    private float DrawBadge(ID2D1RenderTarget rt, string name, NumVec2 p, float side, float opacity = 1f, bool gray = false)
     {
         if (_gameIcons!.Get(rt, name, (int)MathF.Round(side)) is null) return 0f;
         var r = side * 0.58f;
@@ -1602,7 +1652,7 @@ public sealed class OverlayRenderer : IDisposable
         rt.FillEllipse(new Ellipse(p, r, r), _bStyle);
         _bStyle.Color = Skin.Rivet.Fade(opacity);
         rt.DrawEllipse(new Ellipse(p, r, r), _bStyle, MathF.Max(1f, _pen!.S));
-        DrawGameIcon(rt, name, p, side, opacity);
+        DrawGameIcon(rt, name, p, side, opacity, gray);
         return r;
     }
 
@@ -1618,15 +1668,16 @@ public sealed class OverlayRenderer : IDisposable
 
     /// <summary>One thing on the map: the game's icon when there is one, else the rule's shape with a dark edge.
     /// Returns its radius, for rings and labels.</summary>
-    private float DrawMark(ID2D1RenderTarget rt, RenderContext ctx, string? icon, string shape, Color4 color, float size, NumVec2 p)
+    private float DrawMark(ID2D1RenderTarget rt, RenderContext ctx, string? icon, string shape, Color4 color, float size, NumVec2 p, bool gray = false)
     {
         if (color.A <= 0f) return size;
+        if (gray) color = Skin.Mail.Fade(color.A);
         if (ctx.GameIcons && icon != null)
         {
             var side = IconSide(ctx, size);
             if (icon == "UniqueMonsterAlive") side *= 1.25f;
             if (icon is "UniqueMonsterAlive" or "RareMonsterAlive") { if (DrawGameIcon(rt, icon, p, side, color.A)) return side * 0.5f; }   // bright art, moves: no disc
-            else if (DrawBadge(rt, icon, p, side, color.A) is > 0f and var disc) return disc;
+            else if (DrawBadge(rt, icon, p, side, color.A, gray) is > 0f and var disc) return disc;
         }
         size *= _pen!.S;
         _bStyle!.Color = Skin.Steel.Fade(0.75f * color.A);
@@ -1643,7 +1694,7 @@ public sealed class OverlayRenderer : IDisposable
     private static readonly string[] NavCorners = { "TopLeft", "TopRight", "BottomLeft", "BottomRight" };
 
     /// <summary>
-    /// The collapsible, corner-pinnable navigation menu. Always drawn (map open or not)
+    /// The collapsible, corner-pinnable navigation menu (only its mark until the cursor rests on it). Always drawn (map open or not)
     /// while the overlay is Active + InGame; replaces the old status line AND the bottom-left legend.
     ///
     /// <para>COLLAPSED: the title plus one dot per active route, in the route's color. EXPANDED: four corner
@@ -1659,99 +1710,119 @@ public sealed class OverlayRenderer : IDisposable
     {
         _legendRowRects.Clear();
         var pen = _pen!;
-        float margin = pen.U(8), pad = pen.U(12), head = pen.U(34), rowH = pen.U(28), arrow = pen.U(16), icon = pen.U(22), dot = pen.U(8);
+        float margin = pen.U(8), pad = pen.U(12), head = pen.U(34), rowH = pen.U(28), arrow = pen.U(16), icon = pen.U(22);
 
-        var expanded = ctx.NavMenuExpanded;
-        // The full name would cover the game: the mark says which app it is.
+        // Closed it is only the mark; `open` widens it into the header bar and `drop` lets the list down (NavMenuMotion).
+        float open = ctx.NavOpen, drop = ctx.NavDrop;
         const string title = "Radar Plus";
         var mark = pen.U(20);
-        var titleW = pen.Width(title, Face.Title);
-        var selected = 0;
-        foreach (var row in ctx.Legend) if (row.IsSelected) selected++;
+        var fullW = pen.U(264);
 
         // As many rows as fit; the full list is in the control panel.
         var fit = Math.Max(1, (int)((ctx.WindowHeight * 0.6f - head) / rowH));
-        var shown = !expanded ? 0 : ctx.Legend.Count <= fit ? ctx.Legend.Count : fit - 1;
-        var extraRow = expanded && shown < Math.Max(1, ctx.Legend.Count) ? 1 : 0;     // "and N more", or the empty notice
+        var shown = ctx.Legend.Count <= fit ? ctx.Legend.Count : fit - 1;
+        var extraRow = shown < Math.Max(1, ctx.Legend.Count) ? 1 : 0;     // "and N more", or the empty notice
 
-        var panelW = expanded ? pen.U(264) : MathF.Round(pad + arrow + pen.U(4) + mark + pen.U(6) + titleW + (selected > 0 ? pen.U(6) + selected * (dot + pen.U(4)) : 0f) + pad);
-        var panelH = head + (expanded ? (shown + extraRow) * rowH + pen.U(8) : 0f);
+        var panelW = MathF.Round(head + (fullW - head) * open);
+        var panelH = MathF.Round(head + drop * ((shown + extraRow) * rowH + pen.U(8)));
 
         // Anchor at the chosen corner, then clamp so the whole panel (incl. dropdown) is on-screen.
         var corner = ctx.NavMenuCorner;
         var isBottom = corner is "BottomLeft" or "BottomRight";
+        var isRight = corner is "TopRight" or "BottomRight";
         // Clear of the game's HUD, which scales with the window height: buffs (top left), minimap (top right), globes.
         var left = corner is "TopRight" ? ctx.WindowWidth - ctx.WindowHeight * MinimapWidth - margin - panelW : corner is "BottomRight" ? ctx.WindowWidth - margin - panelW : margin;
         var top = isBottom ? ctx.WindowHeight * (1f - GlobeHeight) - margin - panelH : corner is "TopRight" ? margin : ctx.WindowHeight * BuffHeight;
         left = Math.Clamp(left, margin, MathF.Max(margin, ctx.WindowWidth - margin - panelW));
         top = Math.Clamp(top, margin, MathF.Max(margin, ctx.WindowHeight - margin - panelH));
         left = MathF.Round(left); top = MathF.Round(top);
-        _navRect = new Vortice.RawRectF(left, top, left + panelW, top + panelH);
-        pen.Plate(new Vortice.RawRectF(left, top, left + panelW, top + panelH));
+        var panel = new Vortice.RawRectF(left, top, left + panelW, top + panelH);
+        _navRect = panel;
+        var radius = head * 0.5f + (pen.U(6) - head * 0.5f) * open;       // a ball closed, a plate open
+        pen.Fill(panel, Skin.Plate.Fade(0.93f), radius);
+        pen.Frame(panel, Skin.Rivet, radius);
 
         // Header row: when pinned to a Bottom corner the dropdown grows UPWARD, so the header sits at
         // the BOTTOM of the panel and rows stack above it; otherwise it is at the top.
         var headerY = isBottom ? top + panelH - head : top;
-        var tx = left + pad + arrow + pen.U(4) + mark + pen.U(6);
-        pen.Mark(tx - mark - pen.U(6), headerY + MathF.Round((head - mark) * 0.5f), mark);
-        pen.Chevron(left + pad - pen.U(3), headerY + (head - arrow) * 0.5f, arrow, expanded, Skin.Mail);
-        pen.Text(title, Face.Title, tx, headerY, head, Skin.Ivory);
-        if (!expanded)
+        // The mark stays where the ball was, on the side of the screen it is pinned to, so it never runs from the cursor.
+        var markX = (isRight ? panel.Right - head : left) + MathF.Round((head - mark) * 0.5f);
+        pen.Mark(markX, headerY + MathF.Round((head - mark) * 0.5f), mark);
+
+        if (open <= 0f)
         {
-            _legendRowRects.Add((new Vortice.RawRectF(left, headerY, left + panelW, headerY + head), "menu-toggle"));
-            // Closed, it still says which routes are on: one dot per route, in the route's colour.
-            var dx = tx + titleW + pen.U(6);
+            // Closed, it still says which routes are on: one small dot per route (up to 4), in the route's colour.
+            float dot = pen.U(4), gap = pen.U(2);
+            var on = Math.Min(4, ctx.Legend.Count(r => r.IsSelected));
+            var dx = left + (head - on * dot - (on - 1) * gap) * 0.5f;
             foreach (var row in ctx.Legend)
             {
-                if (!row.IsSelected) continue;
+                if (!row.IsSelected || on-- <= 0) continue;
                 _bPath!.Color = PathColor(row.ColorSlot);
-                rt.FillEllipse(new Ellipse(new NumVec2(dx + dot * 0.5f, headerY + head * 0.5f), dot * 0.5f, dot * 0.5f), _bPath);
-                dx += dot + pen.U(4);
+                rt.FillEllipse(new Ellipse(new NumVec2(dx + dot * 0.5f, headerY + head - dot * 0.5f - 1f), dot * 0.5f, dot * 0.5f), _bPath);
+                dx += dot + gap;
             }
+            _legendRowRects.Add((panel, "menu-toggle"));
             return;
         }
 
-        // Four corner buttons: a little screen with the corner filled in. The current corner is highlighted.
+        rt.PushAxisAlignedClip(panel, AntialiasMode.PerPrimitive);
+        // Click areas never reach past what is drawn this frame.
+        void Click(float x0, float y0, float x1, float y1, string action)
+        {
+            x0 = MathF.Max(x0, panel.Left); y0 = MathF.Max(y0, panel.Top); x1 = MathF.Min(x1, panel.Right); y1 = MathF.Min(y1, panel.Bottom);
+            if (x1 > x0 && y1 > y0) _legendRowRects.Add((new Vortice.RawRectF(x0, y0, x1, y1), action));
+        }
+
+        // Four corner buttons: a little screen with the corner filled in, at the far end from the mark.
         var bw = pen.U(24);
-        var bx = left + panelW - pen.U(8) - bw * NavCorners.Length;
-        _legendRowRects.Add((new Vortice.RawRectF(left, headerY, bx, headerY + head), "menu-toggle"));
+        var bx = isRight ? panel.Right - fullW + pen.U(8) : left + fullW - pen.U(8) - bw * NavCorners.Length;   // fixed: the widening bar uncovers them
+        var titleW = pen.Width(title, Face.Title);
+        var tx = isRight ? panel.Right - head - pen.U(2) - titleW : left + head + pen.U(2);
+        pen.Text(title, Face.Title, tx, headerY, head, Skin.Ivory.Fade(open));
+        pen.Chevron(isRight ? tx - pen.U(4) - arrow : tx + titleW + pen.U(4), headerY + (head - arrow) * 0.5f, arrow, ctx.NavMenuExpanded, Skin.Mail.Fade(open));
         foreach (var c in NavCorners)
         {
-            var col = c == corner ? Skin.Blue : Skin.Edge;
+            var col = (c == corner ? Skin.Blue : Skin.Edge).Fade(open);
             float sw = pen.U(16), sh = pen.U(12), sx = bx + MathF.Round((bw - sw) * 0.5f), sy = headerY + MathF.Round((head - sh) * 0.5f);
             pen.Frame(new Vortice.RawRectF(sx, sy, sx + sw, sy + sh), col, 2f, MathF.Max(1f, MathF.Round(pen.S)));
             float fw = pen.U(7), fh = pen.U(5), fx = c.EndsWith("Right", StringComparison.Ordinal) ? sx + sw - fw : sx, fy = c.StartsWith("Bottom", StringComparison.Ordinal) ? sy + sh - fh : sy;
             pen.Fill(new Vortice.RawRectF(fx, fy, fx + fw, fy + fh), col, 1f);
-            _legendRowRects.Add((new Vortice.RawRectF(bx, headerY, bx + bw, headerY + head), "corner:" + c));
+            Click(bx, headerY, bx + bw, headerY + head, "corner:" + c);
             bx += bw;
         }
+        Click(left, headerY, panel.Right, headerY + head, "menu-toggle");   // after the corners: the first match wins
 
-        // Dropdown rows. For Bottom corners the header is at the bottom, so rows fill from the panel top.
-        pen.Rule(left + pad, left + panelW - pad, isBottom ? headerY : headerY + head - 1f);
-        var y = isBottom ? top + pen.U(4) : headerY + head + pen.U(4);
-        var nameX = left + pad + icon + pen.U(8);
-        for (var i = 0; i < shown; i++)
+        if (drop > 0f)
         {
-            var row = ctx.Legend[i];
-            _legendRowRects.Add((new Vortice.RawRectF(left, y, left + panelW, y + rowH), "target:" + row.Target.Id)); // click → TogglePathTarget(id)
-            if (row.IsSelected)
+            // Dropdown rows. For Bottom corners the header is at the bottom, so rows fill from the panel top.
+            pen.Rule(left + pad, left + fullW - pad, isBottom ? headerY : headerY + head - 1f);
+            var y = isBottom ? top + pen.U(4) : headerY + head + pen.U(4);
+            var nameX = left + pad + icon + pen.U(8);
+            for (var i = 0; i < shown; i++)
             {
-                // Selected: tinted row with a bar in the route's colour (matches DrawPaths).
-                var col = PathColor(row.ColorSlot);
-                pen.Fill(new Vortice.RawRectF(left + pen.U(4), y + 1f, left + panelW - pen.U(4), y + rowH - 1f), col.Fade(0.14f), pen.U(4));
-                pen.Fill(new Vortice.RawRectF(left + pen.U(4), y + pen.U(5), left + pen.U(7), y + rowH - pen.U(5)), col, 1.5f);
+                var row = ctx.Legend[i];
+                Click(left, y, left + fullW, y + rowH, "target:" + row.Target.Id); // click → TogglePathTarget(id)
+                if (row.IsSelected)
+                {
+                    // Selected: tinted row with a bar in the route's colour (matches DrawPaths).
+                    var col = PathColor(row.ColorSlot);
+                    pen.Fill(new Vortice.RawRectF(left + pen.U(4), y + 1f, left + fullW - pen.U(4), y + rowH - 1f), col.Fade(0.14f * drop), pen.U(4));
+                    pen.Fill(new Vortice.RawRectF(left + pen.U(4), y + pen.U(5), left + pen.U(7), y + rowH - pen.U(5)), col.Fade(drop), 1.5f);
+                }
+                var c = new NumVec2(left + pad + icon * 0.5f, y + rowH * 0.5f);
+                if (TargetIcon(ctx, row.Target) is not { } art || !DrawGameIcon(rt, art, c, icon, (row.IsSelected ? 1f : 0.85f) * drop))
+                {
+                    _bStyle!.Color = (row.IsSelected ? PathColor(row.ColorSlot) : Skin.Edge).Fade(drop);
+                    DrawIcon(rt, "Diamond", c, pen.U(5), _bStyle, filled: row.IsSelected);
+                }
+                pen.Text(row.Target.Name, row.IsSelected ? Face.Strong : Face.Body, nameX, y, rowH, (row.IsSelected ? Skin.Ivory : Skin.Ivory2).Fade(drop), left + fullW - pad - nameX);
+                y += rowH;
             }
-            var c = new NumVec2(left + pad + icon * 0.5f, y + rowH * 0.5f);
-            if (TargetIcon(ctx, row.Target) is not { } art || !DrawGameIcon(rt, art, c, icon, row.IsSelected ? 1f : 0.85f))
-            {
-                _bStyle!.Color = row.IsSelected ? PathColor(row.ColorSlot) : Skin.Edge;
-                DrawIcon(rt, "Diamond", c, pen.U(5), _bStyle, filled: row.IsSelected);
-            }
-            pen.Text(row.Target.Name, row.IsSelected ? Face.Strong : Face.Body, nameX, y, rowH, row.IsSelected ? Skin.Ivory : Skin.Ivory2, left + panelW - pad - nameX);
-            y += rowH;
+            if (extraRow > 0)
+                pen.Text(ctx.Legend.Count == 0 ? "No destinations in this area" : $"{ctx.Legend.Count - shown} more in the panel (F3)", Face.Small, left + pad, y, rowH, Skin.Mail.Fade(drop), fullW - pad * 2f);
         }
-        if (extraRow > 0)
-            pen.Text(ctx.Legend.Count == 0 ? "No destinations in this area" : $"{ctx.Legend.Count - shown} more in the panel (F12)", Face.Small, left + pad, y, rowH, Skin.Mail, panelW - pad * 2f);
+        rt.PopAxisAlignedClip();
     }
 
     private static Color4 WithAlpha(Color4 c, float a) => new(c.R, c.G, c.B, a);

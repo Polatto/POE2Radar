@@ -19,6 +19,7 @@ export const PAGES = [
         { path: 'mapBossLandmarks', name: 'Boss arena', help: 'Marks the arena as soon as the map loads.' },
         { path: 'useCuratedLandmarks', name: 'Plain names for landmarks', help: "Uses the community's name (boss, exit, reward) instead of the game's code." },
         { path: 'styles.landmark.enabled', name: 'Landmarks without a rule', help: 'Also marks the landmarks that have no icon in Icons and rules.' },
+        { path: 'rememberFinds', name: 'Mechanics from farther away', help: 'Breach, Abyss, supply chest, strongbox, shrine and rare chests: marked before the game does and kept after you walk away.' },
         { path: 'hideJunk', name: 'Hide clutter', help: 'Removes visual effects that the game lists as objects.' },
       ] },
       { title: 'Terrain color', rows: [
@@ -93,11 +94,11 @@ export const PAGES = [
     ],
   },
   {
-    id: 'expedition', title: 'Expedition', icon: 'expedition', group: 2, lead: 'Grand Expedition planner, monoliths, essences and islands.',
+    id: 'expedition', title: 'Expedition', icon: 'expedition', group: 2, lead: 'Expedition planner, monoliths, essences and islands.',
     tabs: [['planner', 'Planner'], ['monoliths', 'Monoliths and essences'], ['islands', 'Islands']], keywords: 'rumour rumor boat logbook runeshape',
     sections: [
       { tab: 'planner', title: 'Planner', rows: [
-        { path: 'expeditionPlanner.enabled', name: 'Plan the Grand Expedition', help: 'Tells you where to place each explosive and in what order.' },
+        { path: 'expeditionPlanner.enabled', name: 'Plan the expedition', help: 'Tells you where to place each explosive and in what order.' },
         { path: 'expeditionPlanner.showPanel', name: 'Plan panel in the game' },
         { path: 'expeditionPlanner.panelFullList', name: 'Panel with the full list', help: 'When off, only the remnants that need a decision.' },
         { path: 'expeditionPlanner.showOnGround', name: 'Ground guide', help: 'With the map closed, shows the route and the next explosive.' },
@@ -120,6 +121,8 @@ export const PAGES = [
         { path: 'expeditionPlanner.weights.marker', ...num(0, 100, 0.5), name: 'Ordinary marker' },
       ] },
       { tab: 'planner', title: 'Remnants and rerolls', rows: [
+        { path: 'expeditionPlanner.rerollInMaps', name: 'Spend Liquid Verisium in maps', help: 'Off, the expedition inside a map never suggests a reroll. For when you are not carrying any.' },
+        { path: 'expeditionPlanner.rerollInGrand', name: 'Spend Liquid Verisium in a Grand Expedition', help: 'The same, on the islands.' },
         { path: 'expeditionPlanner.highValueDiv', ...num(0, 1000, 0.1, 'div'), name: 'Priority remnant from', help: 'Never leaves the plan to make room for a cheaper one.' },
         { path: 'expeditionPlanner.changeMinGainPct', ...num(0, 1000, 1, '%'), name: 'Suggest another reward', help: 'When another offer is worth at least this much more.' },
         { path: 'expeditionPlanner.rerollCostMultiple', ...num(0, 100, 0.5, '×'), name: 'Suggest a reroll below', help: 'How many times the price of Liquid Verisium the best reward must be worth.' },
@@ -127,11 +130,14 @@ export const PAGES = [
         { path: 'expeditionPlanner.rerollMinHoles', ...num(0, 12), name: 'Reroll only with this many holes' },
       ] },
       { tab: 'planner', title: 'Fine tuning', fold: true, help: 'The default values were measured in the game. Change one at a time.', rows: [
-        { path: 'expeditionPlanner.baseRange', ...num(20, 1000), name: 'Range between explosives' },
-        { path: 'expeditionPlanner.baseRadius', ...num(5, 300), name: 'Blast radius' },
+        { path: 'expeditionPlanner.baseRange', ...num(20, 1000), name: 'Range in a Grand Expedition', help: 'The longest step from one explosive to the next.' },
+        { path: 'expeditionPlanner.baseRadius', ...num(5, 300), name: 'Blast radius in a Grand Expedition' },
+        { path: 'expeditionPlanner.mapRange', ...num(20, 1000), name: 'Range in a map', help: 'The same, for the expedition inside a map. It grows on its own when the game accepts a longer step.' },
+        { path: 'expeditionPlanner.mapRadius', ...num(5, 300), name: 'Blast radius in a map', help: 'Raise it if your Atlas passives make the blast larger than the circle drawn.' },
         { path: 'expeditionPlanner.extraRangePct', ...num(-90, 500, 1, '%'), name: 'Extra range', help: 'What comes from the logbook or the Atlas, not from the map.' },
         { path: 'expeditionPlanner.extraRadiusPct', ...num(-90, 500, 1, '%'), name: 'Extra radius' },
-        { path: 'expeditionPlanner.defaultExplosives', ...num(0, 100), name: 'Explosives when they cannot be read' },
+        { path: 'expeditionPlanner.defaultExplosives', ...num(0, 100), name: 'Explosives in a Grand Expedition', help: 'Used until the game shows the count, near the detonator.' },
+        { path: 'expeditionPlanner.mapExplosives', ...num(0, 100), name: 'Explosives in a map', help: 'The same, for the expedition inside a map. The radar keeps the last count it saw in one.' },
         { path: 'expeditionPlanner.nextCircles', ...num(0, 5), name: 'Next blasts drawn' },
         { path: 'expeditionPlanner.detailMaxDist', ...num(0, 1000), name: 'Distance to open the details' },
         { path: 'expeditionPlanner.remnantWeightPerDiv', ...num(0, 1000, 0.5), name: 'Weight of 1 divine in a remnant' },
@@ -170,13 +176,21 @@ export const PAGES = [
     id: 'prices', title: 'Prices', icon: 'price', group: 2, lead: 'What each thing is worth, from poe.ninja.',
     sections: [
       { title: 'General', custom: 'prices', rows: [
-        { path: 'hoverPrice.priceUnit', kind: 'select', name: 'Price currency', help: 'Applies to every price the radar shows. With two currencies, it turns to divine from 1 divine up. F11 changes it in the game.',
+        { path: 'hoverPrice.priceUnit', kind: 'select', name: 'Price currency', help: 'Applies to every price the radar shows. With two currencies, it turns to divine from 1 divine up. A currency is never priced in itself: a Divine Orb shows its value in another one. F11 changes it in the game.',
           options: [['Auto', 'Exalted and Divine'], ['AutoChaos', 'Chaos and Divine'], ['Exalted', 'Exalted only'], ['Chaos', 'Chaos only'], ['Divine', 'Divine only']] },
         { path: 'groundItems.league', kind: 'text', name: 'League', help: "Blank uses your character's league." },
         { path: 'groundItems.minQuantity', ...num(0, 1000, 1, 'listings'), name: 'Mark as unsure below', help: 'A price with few listings gets a “?”. 0 never warns.' },
       ] },
+      { title: 'Price check', rows: [
+        { path: 'priceCheck.enabled', name: 'Price check', help: 'Point at an item and press F2: the radar reads it and searches the trade site. Check or uncheck the mods to compare by.' },
+        { path: 'priceCheck.listing', kind: 'select', name: 'Listings to use', help: 'The listings behind the suggested price.',
+          options: [['available', 'Buyout and online'], ['securable', 'Buyout only'], ['online', 'Online sellers'], ['any', 'Every listing']] },
+        { path: 'priceCheck.accountName', kind: 'text', name: 'Your account name', help: 'With the number, as in Account#1234. Only used to leave your own listings out.' },
+        { path: 'priceCheck.scale', ...num(0.7, 1.6, 0.05, '×'), name: 'Size of the price and regex windows' },
+      ] },
       { title: 'Items on the ground', rows: [
         { path: 'groundItems.enabled', name: 'Prices on ground items', help: 'Turning it off also hides the Ritual and Runeforge prices.' },
+        { path: 'groundItems.onlyOnHover', name: 'Only with the mouse on the item', help: 'The price of a drop appears when you point at it. Anything with a price shows it, whatever its value or type.' },
         { path: 'groundItems.anchorValuesToTags', name: "Price attached to the game's label" },
         { path: 'groundItems.uniqueMinEx', ...num(0, 100000, 0.1, EX), name: 'Unique from' },
         { path: 'groundItems.currencyMinEx', ...num(0, 100000, 0.1, EX), name: 'Currency from' },
@@ -203,8 +217,21 @@ export const PAGES = [
       ] },
     ],
   },
+  {
+    id: 'market', title: 'Market scout', icon: 'scout', group: 2, lead: 'Repeats your searches on the trade site while the game is open, and tells you when something shows up at your price.',
+    keywords: 'scout trade search alert monitor sniper buy item watch', tabs: [['searches', 'Searches'], ['alerts', 'Alerts']],
+    sections: [
+      { title: 'In the game', tab: 'alerts', rows: [
+        { path: 'marketScout.showBox', name: 'Box over the game', help: 'On the left of the screen: what the scout is doing and what it found. It nearly vanishes when the mouse gets close.' },
+        { path: 'marketScout.sound', name: 'Sound', help: 'Two soft notes when something shows up.' },
+        { path: 'marketScout.volume', ...num(5, 100, 5, '%'), name: 'Volume' },
+      ] },
+      { title: 'Place and test', tab: 'alerts', custom: 'scout', help: 'The box starts on the left of the game, under the buffs.', rows: [] },
+    ],
+  },
+  { id: 'regex', title: 'Regex', icon: 'search', group: 2, lead: 'Stash and vendor searches. Star the ones you want in the game: F6 opens the menu, you pick one and paste it with Ctrl+F, Ctrl+V.', keywords: 'regex search stash vendor maps waystone tablet relic' },
   { id: 'hotkeys', title: 'Hotkeys', icon: 'keys', group: 3, lead: 'A key to turn each feature on and off in the game.', keywords: 'shortcut hotkey key bind' },
-  { id: 'diagnostics', title: 'Diagnostics', icon: 'diag', group: 3, lead: 'Record a problem and send it to the developers.', keywords: 'log bug error zip snapshot version' },
+  { id: 'diagnostics', title: 'Diagnostics', icon: 'diag', group: 3, lead: 'Record a problem and send it to the developers.', keywords: 'log bug error zip snapshot version update' },
 ];
 
 /** Shown in the sidebar on every page. */
@@ -222,6 +249,9 @@ export const ROWS = [
   ...HP_BARS.map(b => ({ path: b.path, name: b.name, page: 'monsters', section: 'Health bar' })),
   { path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
   { path: 'atlasHideoutOthers', name: 'Any other reward', help: 'Divine, Chaos, Mageblood, currency and unique rewards of a hideout', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
+  { path: 'autoUpdate', name: 'Update when the radar opens', help: 'Off, it only tells you when there is a new version.', page: 'diagnostics' },
+  { path: 'marketScout.enabled', name: 'Market scout', help: 'Off, it stops asking the trade site. Your searches stay.', page: 'market', tab: 'searches' },
+  { path: 'regexMenu.enabled', name: 'Regex menu in the game', help: 'F6 lists your starred searches. Picking one copies it.', page: 'regex' },
   { ...MASTER, page: 'home' },
 ];
 export const rowOf = path => ROWS.find(r => r.path === path);

@@ -1,6 +1,7 @@
 import { h, toast, icon } from '../dom.js';
 import { store, get, post } from '../store.js';
-import { live, onLeave } from '../controls.js';
+import { live, onLeave, row } from '../controls.js';
+import { rowOf } from '../settings.js';
 
 const mb = n => n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB`;
 
@@ -26,5 +27,5 @@ export default function diagnostics() {
         h('li', {}, h('p', {}, 'Download the file and send it to the developers'), h('a', { class: 'btn primary', href: '/api/diag/export', download: '' }, icon('download'), 'Download report'),
           h('p', { class: 'help' }, 'Your Windows user, PC name, character name and e-mails are removed from the file.')))),
     h('section', { class: 'section' }, h('h2', {}, 'Log of this session'), file, about),
-    h('section', { class: 'section' }, h('h2', {}, 'Program'), h('div', { class: 'toolbar' }, quit, h('a', { class: 'btn', href: '/classic' }, 'Open the old panel'))));
+    h('section', { class: 'section' }, h('h2', {}, 'Program'), row(rowOf('autoUpdate')), h('div', { class: 'toolbar' }, quit, h('a', { class: 'btn', href: '/classic' }, 'Open the old panel'))));
 }

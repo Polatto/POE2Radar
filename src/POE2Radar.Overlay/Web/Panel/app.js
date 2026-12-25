@@ -1,5 +1,5 @@
 import { h, icon, norm, toast } from './dom.js';
-import { store, watch, isOn, refreshSettings, refreshState, loadStatic, whenSaved, get } from './store.js';
+import { store, watch, isOn, refreshSettings, refreshState, loadStatic, whenSaved, get, post } from './store.js';
 import { PAGES, ROWS, MASTER, GROUP_PAGE, rowOf } from './settings.js';
 import { section, toggle, leavePage, live } from './controls.js';
 import { sample } from './preview.js';
@@ -10,12 +10,14 @@ import landmarks from './pages/landmarks.js';
 import { atlasMaps, atlasGroups, atlasHideouts, rumours } from './pages/atlas.js';
 import keys from './pages/keys.js';
 import diagnostics from './pages/diagnostics.js';
+import regex from './pages/regex.js';
+import { searches, scoutPlace } from './pages/market.js';
 
 const $ = id => document.getElementById(id);
-const CUSTOM = { hpbars: hpBars, prices };
+const CUSTOM = { hpbars: hpBars, prices, scout: scoutPlace };
 // Pages (or tabs) with their own code; the rest is built from settings.js alone.
 const VIEWS = { home: home, 'rules/rules': rules, 'rules/hidden': hidden, landmarks: landmarks, 'atlas/maps': atlasMaps,
-  'atlas/colors': atlasGroups, 'atlas/hideouts': atlasHideouts, 'expedition/islands': rumours, hotkeys: keys, diagnostics: diagnostics };
+  'atlas/colors': atlasGroups, 'atlas/hideouts': atlasHideouts, 'expedition/islands': rumours, hotkeys: keys, diagnostics: diagnostics, regex, 'market/searches': searches };
 
 let at = { page: '', tab: '' };
 const lastTab = {};
@@ -143,10 +145,33 @@ function buildSearch() {
   return input;
 }
 
+/** The strip at the top: a newer version with its button, the installation going on, or what just changed. */
+let noticeShown = '', noticeTimer;
 async function notice() {
-  const v = await get('/api/version').catch(() => null);
-  store.version = v;
-  if (v?.updateAvailable) $('notice').replaceChildren(h('p', { class: 'banner' }, `Version ${v.latest} is out. Yours is ${v.current}.`, h('a', { href: v.url, target: '_blank', rel: 'noopener' }, 'Download', icon('external'))));
+  clearTimeout(noticeTimer);
+  const v = document.hidden ? null : await get('/api/version').catch(() => null);
+  if (v) { store.version = v; showNotice(v); }
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(notice, v?.step === 'downloading' ? 400 : v?.step === 'installed' ? 1000 : 30000);
+}
+function showNotice(v) {
+  const key = [v.step, v.percent, v.latest, v.updateAvailable, v.error].join('|');
+  if (key === noticeShown) return;
+  noticeShown = key;
+  const link = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener' }, text, icon('external'));
+  const update = text => h('button', { type: 'button', class: 'btn primary small', onclick: async e => {
+    e.currentTarget.disabled = true;
+    try { await post('/api/update', {}); } catch (err) { toast(err.message); }
+    notice();
+  } }, text);
+  const done = v.step === 'installed';
+  let strip = null;
+  if (done || v.step === 'downloading') strip = [done ? `Version ${v.latest} is ready. Restarting the radar.` : `Downloading version ${v.latest}: ${v.percent}%`,
+    h('progress', { max: 100, value: done ? 100 : v.percent, 'aria-label': 'Download' })];
+  else if (v.updateAvailable) strip = [h('span', {}, v.error ? `Version ${v.latest} was not installed. ${v.error}` : `Version ${v.latest} is out. Yours is ${v.current}.`),
+    v.canInstall && update(v.error ? 'Try again' : 'Update now'), link(v.url, v.canInstall ? "What's new" : 'Download')];
+  else if (v.justUpdated) strip = [`The radar was updated to version ${v.current}.`, link(`${v.url}/tag/v${v.current}`, "What's new")];
+  $('notice').replaceChildren(...(strip ? [h('div', { class: 'banner', role: 'status' }, strip)] : []));
 }
 
 async function start() {
@@ -154,8 +179,8 @@ async function start() {
   const search = buildSearch();
   buildStatus();
   document.addEventListener('keydown', e => {
-    if ((e.ctrlKey && (e.code === 'KeyF' || e.code === 'KeyK')) || e.key === 'F3') { e.preventDefault(); search.focus(); search.select(); }
-    else if (e.key === 'F12') { e.preventDefault(); window.chrome?.webview?.postMessage('hide'); }
+    if (e.ctrlKey && (e.code === 'KeyF' || e.code === 'KeyK')) { e.preventDefault(); search.focus(); search.select(); }
+    else if (e.key === 'F3') { e.preventDefault(); window.chrome?.webview?.postMessage('hide'); }
     else if (e.ctrlKey && e.code === 'KeyR') location.reload();
   });
   let t;
@@ -180,8 +205,8 @@ async function start() {
   let n = 0;
   const tick = () => { if (document.hidden) return; refreshState(); if (++n % 2 === 0 && store.online) refreshSettings().catch(() => {}); };
   setInterval(tick, 1000);
-  document.addEventListener('visibilitychange', tick);
+  document.addEventListener('visibilitychange', () => { tick(); if (!document.hidden) notice(); });
   notice();
-  setTimeout(notice, 15000);   // the version check on the C# side is still running at startup
+  setTimeout(notice, 8000);   // the version check on the C# side is still running at startup
 }
 start().catch(e => toast(`The panel failed to open: ${e.message}`));

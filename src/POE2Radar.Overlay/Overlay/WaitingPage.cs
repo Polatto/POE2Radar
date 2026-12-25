@@ -5,10 +5,10 @@ namespace POE2Radar.Overlay;
 /// <summary>The panel's page before the game is attached (no API server yet, so it is fully inline).</summary>
 internal static class WaitingPage
 {
-    public static string Html(string title, string help, bool offerElevate) => Page
+    public static string Html(string title, string help, bool offerElevate, bool offerSkip = false) => Page
         .Replace("%title%", WebUtility.HtmlEncode(title))
         .Replace("%help%", WebUtility.HtmlEncode(help))
-        .Replace("%elevate%", offerElevate ? "<button class=\"main\" onclick=\"chrome.webview.postMessage('elevate')\">Reopen as administrator</button>" : "");
+        .Replace("%elevate%", offerElevate ? "<button class=\"main\" onclick=\"chrome.webview.postMessage('elevate')\">Reopen as administrator</button>" : offerSkip ? "<button onclick=\"chrome.webview.postMessage('skip')\">Not now</button>" : "");
 
     private const string Page = """
 <!DOCTYPE html>
@@ -35,7 +35,7 @@ internal static class WaitingPage
   <path d="M117 95h22v22h22v22h-22v22h-22v-22h-22v-22h22Z" fill="#6fc1d6"/>
 </svg>
 <h1>%title%</h1>
-<p>%help%</p>
+<p id="help" role="status">%help%</p>
 <div>%elevate%<button onclick="chrome.webview.postMessage('quit')">Exit</button></div>
 </body></html>
 """;

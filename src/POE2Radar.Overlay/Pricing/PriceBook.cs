@@ -195,21 +195,19 @@ public sealed class PriceBook
     }
 
     /// <summary>Convert an Exalted value to a short display string in the configured <see cref="Unit"/>.
-    /// Divine and Chaos need their rate; without one the value stays in ex.</summary>
-    public string Format(double ex)
+    /// Divine and Chaos need their rate; without one the value stays in ex. <paramref name="item"/> = the name of what is being
+    /// priced: a currency is never measured in itself ("1 divine = 1 div" says nothing), so it moves to another one.</summary>
+    public string Format(double ex, string? item = null)
     {
-        var unit = Unit;
-        var haveDiv = ExPerDivine > 1;
-        if (unit == "Divine" && haveDiv)
+        var show = UnitFor(ex, item);
+        if (show == "div")
         {
             var d = ex / ExPerDivine;
-            if (d >= 10) return $"{d:0.#} div";
+            if (d >= 10 && Unit == "Divine") return $"{d:0.#} div";
             if (d >= 1) return $"{d:0.##} div";
-            if (d >= 0.001) return $"{d:0.###} div";
-            return "<0.001 div";
+            return d >= 0.001 ? $"{d:0.###} div" : "<0.001 div";
         }
-        if (unit is ("Auto" or "AutoChaos") && haveDiv && ex >= ExPerDivine) return $"{ex / ExPerDivine:0.##} div";
-        if (unit is ("Chaos" or "AutoChaos") && HaveChaos)
+        if (show == "chaos")
         {
             var c = ex / ExPerChaos;
             return c >= 100 ? $"{c:0} chaos" : c >= 0.01 || c <= 0 ? $"{c:0.##} chaos" : "<0.01 chaos";
@@ -217,8 +215,28 @@ public sealed class PriceBook
         return ex >= 1000 ? $"{ex:0} ex" : $"{ex:0.##} ex";
     }
 
+    /// <summary>The currency a value is shown in: "div", "chaos" or "ex".</summary>
+    private string UnitFor(double ex, string? item)
+    {
+        var haveDiv = ExPerDivine > 1;
+        var show = Unit switch
+        {
+            "Divine" when haveDiv => "div",
+            "Auto" or "AutoChaos" when haveDiv && ex >= ExPerDivine => "div",
+            "Chaos" or "AutoChaos" when HaveChaos => "chaos",
+            _ => "ex",
+        };
+        return (item, show) switch
+        {
+            ("Divine Orb", "div") => Unit != "Auto" && HaveChaos ? "chaos" : "ex",   // "Exalted and Divine" stays in its own pair
+            ("Chaos Orb", "chaos") => haveDiv ? "div" : "ex",
+            ("Exalted Orb", "ex") => HaveChaos ? "chaos" : haveDiv ? "div" : "ex",
+            _ => show,
+        };
+    }
+
     /// <summary>Exactly 1 is the value before any rate loads.</summary>
-    private bool HaveChaos => ExPerChaos > 0 && ExPerChaos != 1;
+    public bool HaveChaos => ExPerChaos > 0 && ExPerChaos != 1;
 
     // ── fetch ────────────────────────────────────────────────────────────────
 

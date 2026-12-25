@@ -111,6 +111,21 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   feature registered in `FeatureToggles.cs` but not listed there shows up by itself under "New"; a new number needs a
   row in `settings.js` plus the usual `/api/settings` support. All UI text is in English, in the panel and over the game (numbers too: `Program.cs` sets the invariant culture). Set
   `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
+- Fixed mechanics (`rememberFinds`): `Core/Game/SeenMemory.cs` says what they are (Breach, the breach you defend, Abyss, Ritual, supply chest) and remembers them out of range (pure logic);
+  `Poe2Live.ReadMechanic` reads the "finished" signal of each and `Poe2Live.SleepingFinds` the entity map the game has not switched on yet. Finished = `EntityDot.Done`, drawn in gray.
+- Price check and regex menu (`priceCheck.*`, `regexMenu.*`): `Tools/ToolsHub.cs` ties it all, `Tools/ToolWindows.cs` has the WebView2 pop-ups over the game (own thread), `Tools/TradeSite.cs`
+  the trade site with its limits (every request passes the 36-per-5-minutes gate: more earns a 10-minute block). `Core/Game/Poe2Live.Item.cs` reads the whole item and `ItemText.cs` writes it like the game's
+  Ctrl+Alt+C, from `poe2_items.json` (after a patch: `python tools/item-data/regenerate.py`). The screens in `Web/Tools` are BUILT from https://github.com/ThePoyer/poe2-round-radar
+  (`python tools/round-radar/update.py <app folder> --build`): never edit them by hand. Picking a regex only copies it: no key goes to the game.
+- Market scout (`marketScout.*`, list in `scout.json`): `Tools/MarketScout.cs` is the engine (pure logic: clock, site and disk come from outside), a port of PoE2 Round Radar's `motor.cjs`: **keep the numbers of both equal**.
+  `ScoutCode.cs` reads the import code and the site's links (outside input: only known keys go through), `ScoutDesk.cs` ties it to the site, the disk and the alerts (`/tools-api/scout/…`), `ToolWindows.Scout.cs` is the box over the game,
+  `ScoutSound.cs` the sound. Its JSON names are Portuguese because the screens and the saved list are PoE2 Round Radar's. Two rules: it only asks with room to spare (`TradeSite.Slack`), and a 429 stops it for 10 minutes at least.
+- Updates (`autoUpdate`): `Updater.cs` checks, downloads, verifies and swaps the exe; `Program.cs` does it before anything starts and `StartNewVersion` opens the new one (`--updated --after <pid>`);
+  `RadarApp.WatchForUpdatesAsync` tells about a version that comes out later and `POST /api/update` is the button. It needs a release with `POE2Radar-vX.Y.Z-win-x64.zip` holding `POE2Radar.Overlay.exe`, whose
+  own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Development builds never replace themselves.
+- Built-in keys: `FeatureToggles.BuiltInHotkeys`. Never bare F12 (Steam screenshot) or F8 (the game's own); Ctrl+F12 is the in-overlay menu.
+- Ground prices on hover (`groundItems.onlyOnHover`): `Overlay/GroundHover.cs`.
+- Prices: every price on screen goes through `Pricing/PriceBook.Format(ex, item)`. Pass the item's name: a currency is never measured in itself.
 - Hideout reward table (`atlasHideoutRewards`, `atlasHideoutOthers`): `Core/Game/HideoutRewards.cs` is the rule (pure logic, `Pick` = hidden / shown / star),
   `Web/hideout_rewards.json` the list of rewards the panel offers, read from the game's reward table (vector at `*(*(node+0x408)+0x28)`, stride
   0x4B, 1290 rows on 2026-12-23). A starred hideout is an `AtlasMark.Star` and an `always` goal of `AtlasNav.Solve`.
@@ -125,7 +140,7 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   name, character name, e-mails.
 
 **In-overlay settings menu** (`Overlay/Menu/`, Ctrl+F12 toggles, Esc / × closes; phase 1 = mouse only):
-- Files: `SettingsMenu` (chrome: "Radar Plus" header with "Control panel" (= bare F12, `IMenuHost.OpenControlPanel` →
+- Files: `SettingsMenu` (chrome: "Radar Plus" header with "Control panel" (= F3, `IMenuHost.OpenControlPanel` →
   PanelWindow) + close, drag-to-move; sidebar; scroll region; public entry point), `MenuState` (open/section/scroll/drag/
   pending input), `MenuTheme` (colour/metric tokens — colours are `Skin`'s, i.e. the panel's `:root`: near-black plates,
   light blue for action/selection; the menu only keeps its own structure: caps section headers with a diamond, sidebar,
@@ -146,14 +161,14 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   until the button is up. Logical px under a uniform scale transform (`winH/1440`, clamped 1–2).
 - Input capture: `RadarApp.UpdateClickThrough` drops WS_EX_TRANSPARENT only while the cursor is inside the panel rect
   drawn last frame (or a drag is active); WS_EX_NOACTIVATE is never touched, so PoE2 keeps focus.
-- Writes: top-level scalars assigned directly; sub-objects (GroundItems, HoverPrice, Monoliths, CurrencyExchange,
+- Writes: top-level scalars assigned directly; sub-objects (GroundItems, HoverPrice, PriceCheck, MarketScout, Monoliths, CurrencyExchange,
   HpBars, Terrain, ExpeditionPlanner, Essences, Temple) are COPY-ON-WRITE (`Clone()` → edit → `SettingsLimits.Sanitize` →
   swap); lists are replaced, never mutated. Feature bools go through `FeatureToggles` setters like the API.
   **Validation ranges live in `Config/SettingsLimits.cs`, shared with `ApiServer`** — never clamp inline in either.
   Saves are debounced: `IMenuHost.MarkDirty` schedules `Save()` ~500 ms after the last change, flushed on menu close
   and app exit. Atlas presets read nodes on a worker task and apply via `SetAtlasHighlight` (same as the API).
-- Keys: `RadarApp.HandleHotkeys` — Ctrl+F12 toggles the menu (edge, `_menuKeyHeld` until F12 is released); bare F12
-  (no Ctrl) brings up the control panel. `FeatureToggles.BuiltInHotkeys` lists both, so F12 can't be bound with any modifier.
+- Keys: `RadarApp.HandleHotkeys` — Ctrl+F12 (`FeatureToggles.MenuVk`) toggles the menu (edge, `_menuKeyHeld` until F12 is released); bare F12
+  does nothing (Steam's screenshot key; the panel is F3). `FeatureToggles.BuiltInHotkeys` lists Ctrl+F12, so F12 can't be bound with any modifier.
 - Phase-2 seam (focus only while typing): text fields / key capture will call a host hook that clears
   WS_EX_NOACTIVATE and activates the overlay only while a field has focus, restoring both on commit/Esc/click-away;
   nothing else in the menu assumes the window is non-activating. Until then text settings are shown read-only.
@@ -261,12 +276,14 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   chest of weight ≥ `ReplanChestMinWeight` / area change / the `expeditionPlanner.replan` ACTION (`Feature.IsAction`).
   Targets are never dropped before detonation; remnants keep their last good read. Rerolls (EV rule): ↻ when best reward <
   `RerollCostMultiple` (2) × Liquid Verisium price (live, else 20 ex), no S/SS, ≥5 holes; soft cap 4/map; map mod "Remnants
-  have at least N Rune slots" (UI text, wording unverified — logged as `[expedition] map mods:`) → aggressive (×8, no cap).
+  have at least N Rune slots" (UI text, whole line only, since the chat is scanned too: `ExpeditionMods`) → aggressive (×8, no cap).
+  In a map: range 90 (`MapRange`, learned upward) and blast 26 (`MapRadius`), measured 2026-12-24 without passives; 107/33 are the Grand Expedition's. Arrows follow `ExpeditionFuse.Path`.
+  Two kinds (`ExpeditionBudget`): a Grand Expedition (area code "ExpeditionLogBook_*", ~15 explosives) and the one inside a map (5, plus Atlas passives; ✓ live 2026-12-24). The HUD count only
+  exists near the detonator, so until then the total is assumed. What changed since the plan = `ExpeditionInputs` (never hand a `HashCode` to a lambda: it is a struct, and until 2026-12-24 nothing ever re-planned).
   Unverified: blasts through walls
   (assumed yes, `ExpeditionPlanner.BlastIgnoresWalls`), fuse bend rules (modelled as walkable path length ≤ range).
-  UX (v2.1): phases Preparation (0 placed) / Placement / Detonated (latched: first explosive of a ≥2 chain vanished; the
-  detonator StateMachine `+0x10` word is NOT a detonation signal — live it flips 0→1 on each placement and back ~2 s later; logged only;
-  replan action un-latches; `HideAfterDetonation`). Large map: faint route, only the NEXT explosive highlighted (+ blast
+  UX (v2.1): phases Preparation (0 placed) / Placement / Detonated (the detonator's own state
+  "activated", `Poe2Live.DetonatorUsed`. Explosives that vanish are no signal: they may have been taken back; replan action shows the plan again; `HideAfterDetonation`). Large map: faint route, only the NEXT explosive highlighted (+ blast
   circles on the next `NextCircles`), chests = type-coloured dots (rare currency = gold diamond), one decision tag per
   remnant (`RadarApp.ExpReadRemnant`: ✔ ok/fixed, ⚠ choose best-priced offer, ↻ reroll heuristic, grey = not in plan);
   details only for the nearest remnant or while the `expeditionPlanner.detailHold` HOLD feature (`Feature.IsHold`) is

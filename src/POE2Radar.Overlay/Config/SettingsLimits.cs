@@ -80,9 +80,12 @@ internal static class SettingsLimits
     {
         p.BaseRange = Math.Clamp(p.BaseRange, 20f, 1000f);
         p.BaseRadius = Math.Clamp(p.BaseRadius, 5f, 300f);
+        p.MapRange = Math.Clamp(p.MapRange, 20f, 1000f);
+        p.MapRadius = Math.Clamp(p.MapRadius, 5f, 300f);
         p.ExtraRangePct = Math.Clamp(p.ExtraRangePct, ExtraPctMin, ExtraPctMax);
         p.ExtraRadiusPct = Math.Clamp(p.ExtraRadiusPct, ExtraPctMin, ExtraPctMax);
         p.DefaultExplosives = Math.Clamp(p.DefaultExplosives, ExplosivesMin, ExplosivesMax);
+        p.MapExplosives = Math.Clamp(p.MapExplosives, ExplosivesMin, ExplosivesMax);
         p.TierWeight = Math.Clamp(p.TierWeight, 0f, 5f);
         p.MatchTolerance = Math.Clamp(p.MatchTolerance, 5f, 200f);
         p.OverlapPenalty = Math.Clamp(p.OverlapPenalty, 0f, 20f);
@@ -140,6 +143,23 @@ internal static class SettingsLimits
         p.PriceUnit = Pricing.PriceBook.NormalizeUnit(p.PriceUnit);
         if (p.UnitHotkey < 0 || p.UnitHotkey > 0xFE) p.UnitHotkey = 0x7A;
     }
+
+    // ── Price check, regex menu, market scout. ──
+    public const double PriceScaleMin = 0.7, PriceScaleMax = 1.6;
+    public static void Sanitize(PriceCheckSettings p)
+    {
+        p.Hotkey = p.Hotkey is < 0 or > 0xFE ? 0x71 : p.Hotkey;
+        p.Scale = Math.Clamp(p.Scale, PriceScaleMin, PriceScaleMax);
+        p.AccountName = (p.AccountName ?? "").Trim();
+        if (p.Listing is not ("securable" or "available" or "online" or "any")) p.Listing = "available";
+    }
+
+    public static void Sanitize(RegexMenuSettings p)
+        => p.Hotkey = p.Hotkey is < 0 or > 0xFE ? 0x75 : p.Hotkey;
+
+    public const int ScoutVolumeMin = 5, ScoutVolumeMax = 100;
+    public static void Sanitize(MarketScoutSettings p)
+        => p.Volume = Math.Clamp(p.Volume, ScoutVolumeMin, ScoutVolumeMax);
 
     // ── Currency exchange. ──
     public const int ExchangeRowsMin = 1, ExchangeRowsMax = 64;

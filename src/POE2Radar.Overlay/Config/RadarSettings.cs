@@ -11,6 +11,9 @@ namespace POE2Radar.Overlay.Config;
 /// </summary>
 public sealed class RadarSettings
 {
+    /// <summary>Install a newer version when the program opens (<see cref="Updater"/>). Off = only tell about it.</summary>
+    public bool AutoUpdate { get; set; } = true;
+
     // ── Feature flags. Every on/off feature is listed in Config/FeatureToggles.cs (dashboard Hotkeys tab +
     //    toggle hotkeys) — register any new bool there. (ShowPath / DrawAllLandmarkPaths: legacy, unwired.) ──
     public bool HideJunk { get; set; } = false;
@@ -48,6 +51,9 @@ public sealed class RadarSettings
     // back in range and is gone, or you change area. Same display rules as the live marker (Hide wins;
     // with no rule it needs AlwaysMarkRareUnique). On by default.
     public bool RememberRareUnique { get; set; } = true;
+    // The same for the fixed mechanics (breach, Abyss, supply chest), strongboxes, shrines and rare/unique chests, which also show up
+    // before the game switches them on (Core SeenMemory). On by default.
+    public bool RememberFinds { get; set; } = true;
 
     // ── Overlay render/present rate (Hz). The overlay redraws + UpdateLayeredWindow-blits at this
     //    rate; lower = less CPU/GPU tax on the game (the blit cost is proportional to resolution).
@@ -227,6 +233,8 @@ public sealed class RadarSettings
     // WaygateDevice waygate) into existing display_rules.json configs. Additive; set true after seeding so a
     // user who deletes the rule keeps it gone. Fresh configs get them via DisplayRules.BuildDefault.
     public bool BuiltInTileRulesSeeded { get; set; }
+    // One-time guard: turns off the automatic route of the stock waygate rule and names it "Temple entrance".
+    public bool WaygateRuleV2 { get; set; }
 
     // ── HTTP API. ──
     public int ApiPort { get; set; } = 7777;
@@ -247,6 +255,10 @@ public sealed class RadarSettings
 
     // ── Hover price: chip beside the game's item tooltip (inventory/stash/vendor); stacks show per-unit + total. ──
     public HoverPriceSettings HoverPrice { get; set; } = new();
+    /// <summary>Price check of the item under the mouse, and the menu of saved searches (Tools/ToolsHub.cs).</summary>
+    public PriceCheckSettings PriceCheck { get; set; } = new();
+    public RegexMenuSettings RegexMenu { get; set; } = new();
+    public MarketScoutSettings MarketScout { get; set; } = new();
 
     // ── Runeshape-monolith reward overlay: value-coloured map icon + N badge + nearby reward panel. ──
     public MonolithSettings Monoliths { get; set; } = new();
@@ -258,6 +270,14 @@ public sealed class RadarSettings
     public ExpeditionPlannerSettings ExpeditionPlanner { get; set; } = new();
     // One-time guard: adds the 1.0 essence-crystal path ("MiscellaneousObjects/Monolith") to the Essence rule's Match.
     public bool EssenceRuleV1 { get; set; }
+    /// <summary>One-time guard of <see cref="Migrate"/>: one blast circle instead of two.</summary>
+    public bool OneBlastV1 { get; set; }
+    // One-time guard: adds the breach's own path ("Brequel/BrequelInitiator") to the Breach rule's Match.
+    public bool BreachRuleV1 { get; set; }
+    // One-time guard: adds the "Breach Defence" rule ("Brequel/BrequelStabiliser") after the Breach one.
+    public bool BreachDefenceRuleV1 { get; set; }
+    // One-time guard: adds the Abyss pit rule ("Abyss/AbyssFinalNode") after the Breach one.
+    public bool AbyssRuleV1 { get; set; }
     // One-time guard: inserts the 1.0 league "Supplies" chest rule (Metadata/Chests/Conquerors/SuppliesChest*, unopened) at the top.
     public bool SuppliesRuleV1 { get; set; }
 
@@ -336,6 +356,9 @@ public sealed class RadarSettings
             string.Equals(p, "ExpeditionEncounter", StringComparison.OrdinalIgnoreCase);
 
         var changed = false;
+
+        // One-time: the blast of the next explosive only. Two overlapping circles (the old default) hid which one to do.
+        if (!OneBlastV1) { if (ExpeditionPlanner?.NextCircles == 2) ExpeditionPlanner.NextCircles = 1; OneBlastV1 = changed = true; }
 
         static bool IsBroadStrongbox(string p) => string.Equals(p, "Strongbox", StringComparison.OrdinalIgnoreCase);
 
@@ -537,7 +560,8 @@ public sealed class MonolithSettings
 /// <summary>Grand Expedition route planner (v2): plans where to put the remaining explosives so the chain activates the
 /// remnants in a good rune-propagation order and unearths as much WEIGHTED target value (chests by type, relics, markers)
 /// as possible, with little blast overlap, on walkable ground. Distances are GRID units.
-/// Base range/radius were measured live (1.0): ≈107 between consecutive explosives, ≈33 blast radius (unmodified).
+/// Base range/radius of a Grand Expedition were measured live (1.0): ≈107 between consecutive explosives, ≈33 blast radius (it may include Atlas
+/// passives). The expedition inside a map has its own, smaller ones (<see cref="MapRange"/>, <see cref="MapRadius"/>).
 /// Effective range = <see cref="BaseRange"/> × (1 + (map-mod % + <see cref="ExtraRangePct"/>)/100); same for the radius.
 /// Once explosives are being placed the plan is FROZEN (<see cref="FreezeRoute"/>): each new explosive is matched to the
 /// nearest planned point within <see cref="MatchTolerance"/>; it re-plans only on a deviation, a material input change
@@ -554,8 +578,12 @@ public sealed class ExpeditionPlannerSettings
     public bool ShowChests { get; set; } = true;         // reward chests as type-coloured dots on the map (rare currency = bigger icon)
     public bool PanelFullList { get; set; } = false;     // overlay panel shows the full list (off = top line + remnants needing action)
     public bool ShowOnGround { get; set; } = true;       // large map closed: route line + next point + rare chests on the ground
+    // Whether the player wants to spend Liquid Verisium (it costs a few chaos each): off = no reroll is ever suggested there.
+    public bool RerollInGrand { get; set; } = true;
+    public bool RerollInMaps { get; set; } = true;
+    public bool SpendsVerisium(bool grand) => grand ? RerollInGrand : RerollInMaps;
     public bool HideAfterDetonation { get; set; } = true; // auto "Detonated" phase hides everything planner-related
-    public int NextCircles { get; set; } = 2;            // blast circles drawn on the next N planned explosives
+    public int NextCircles { get; set; } = 1;            // blast circles drawn on the next N planned explosives
     public float DetailMaxDist { get; set; } = 80f;      // grid: the nearest remnant within this shows its full details
     // Remnant decision tag (see RadarApp.ExpReadRemnant): ⚠ "choose" when the best offered reward is worth ≥ this % more
     // than the current one; ↻ "reroll" (expected-value rule) when not fixed, ≥ RerollMinHoles holes, no
@@ -586,9 +614,13 @@ public sealed class ExpeditionPlannerSettings
     public bool UseTerrain { get; set; } = true;         // walkable placement + fuse-path rules from the terrain grid
     public float BaseRange { get; set; } = 107f;
     public float BaseRadius { get; set; } = 33f;
+    // The expedition inside a map, without Atlas passives (live 2026-12-24: the game's own blast ring measured on a screenshot, and accepted steps).
+    public float MapRange { get; set; } = 90f;           // grows when the game accepts a longer step
+    public float MapRadius { get; set; } = 26f;
     public float ExtraRangePct { get; set; } = 0f;       // added on top of the parsed map mods (logbook/atlas sources)
     public float ExtraRadiusPct { get; set; } = 0f;
-    public int DefaultExplosives { get; set; } = 15;     // fallback budget when the HUD counter can't be read
+    public int DefaultExplosives { get; set; } = 15;     // Grand Expedition: assumed until the game shows the count
+    public int MapExplosives { get; set; } = 5;          // the expedition inside a map: same, and replaced by the last count seen in one
     public float TierWeight { get; set; } = 0.15f;       // explosives-equivalent penalty per (tier × chain position)
     public float MatchTolerance { get; set; } = 30f;     // grid units: a placed explosive this close to a planned point "follows the plan"
     public float OverlapPenalty { get; set; } = 1f;      // weight units lost per fully-overlapped blast circle (0 = ignore overlap)
@@ -687,6 +719,9 @@ public sealed class GroundItemSettings
     // the tag's text. UNIDENTIFIED uniques (name hidden by the game) always use the world-projected reveal.
     // When false, every priced drop uses the older world-projected chip (the pre-tag behavior).
     public bool AnchorValuesToTags { get; set; } = true;
+    // The other way round: nothing next to a drop until the mouse is on it. Hovering is explicit intent (like HoverPriceSettings), so the
+    // value floors and the category list don't apply then: whatever has a price shows it.
+    public bool OnlyOnHover { get; set; } = false;
     // Value chips on the rune-crafting (runeforge) reward rows / the Ritual tribute-shop tiles. Both also need
     // Enabled (the shared pricing switch). On by default (prior behavior).
     public bool ShowRuneforge { get; set; } = true;
@@ -699,6 +734,33 @@ public sealed class GroundItemSettings
         "Uniques", "Currency", "Runes", "SoulCores", "Essences", "Fragments",
         "UncutGems", "Delirium", "Tablets", "Idols", "Abyss", "Ritual",
     };
+}
+
+/// <summary>The price check window (<c>Tools/ToolsHub.cs</c>): the key reads the item under the mouse from memory and searches the trade site.</summary>
+public sealed class PriceCheckSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int Hotkey { get; set; } = 0x71;                  // F2; 0 = off
+    public string Listing { get; set; } = "available";       // which listings count: a status of the trade site
+    public string AccountName { get; set; } = "";            // "Account#1234": the player's own listings are left out
+    public double Scale { get; set; } = 1.0;                 // size of the price and regex windows (1 = made for the game's height)
+}
+
+/// <summary>The market scout (<c>Tools/MarketScout.cs</c>): repeats the player's searches on the trade site and tells what shows up under the maximum price.
+/// Without searches it does nothing. The list itself lives in <c>scout.json</c>.</summary>
+public sealed class MarketScoutSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool ShowBox { get; set; } = true;                // the box on the left of the game
+    public bool Sound { get; set; } = true;
+    public int Volume { get; set; } = 50;                    // percent
+}
+
+/// <summary>The menu of saved stash searches. Picking one only copies it: the player pastes it in the game.</summary>
+public sealed class RegexMenuSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int Hotkey { get; set; } = 0x75;                  // F6; 0 = off
 }
 
 /// <summary>Hover price chip: while you hover an item in ANY item UI (inventory / stash / vendor / reward),
@@ -760,7 +822,8 @@ public sealed class RadarStyles
         // Ritual/Breach/Essence are gated to the mechanic MARKER (Object/Other) so the bare substring can't
         // hijack the league's combat monsters (e.g. "Metadata/Monsters/LeagueRitual/…", "…LeagueBreach/…").
         new() { Name = "Ritual",     Match = new() { "Ritual" }, Categories = new() { "Object", "Other" },  Shape = "Star",     Color = "#FF3355", Opacity = 1f, Size = 7f },
-        new() { Name = "Breach",     Match = new() { "Breach" }, Categories = new() { "Object", "Other" },  Shape = "Portal",   Color = "#A64DFF", Opacity = 1f, Size = 7f },
+        new() { Name = "Breach",     Match = new() { "Breach", "Brequel/BrequelInitiator" }, Categories = new() { "Object", "Other" },  Shape = "Portal",   Color = "#A64DFF", Opacity = 1f, Size = 7f },
+        new() { Name = "Abyss",      Match = new() { "Abyss/AbyssFinalNode" }, Categories = new() { "Object", "Other" }, Shape = "Diamond", Color = "#9BE22D", Opacity = 1f, Size = 7f },
         // Match the league-strongbox DIRECTORY only ("Metadata/Chests/StrongBoxes/…") and gate to
         // Chest. The bare "Strongbox" term was too broad twice over: it tagged the box's spawned Vaal
         // guards (…Strongbox monsters — now excluded by the Chest gate) AND ordinary area chests that

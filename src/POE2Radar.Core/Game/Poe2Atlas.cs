@@ -50,6 +50,9 @@ public sealed class Poe2Atlas
         // 1.0 vision towers (reveal atlas fog): identified by the EndgameMaps map-type row, not the code —
         // MapBluff / MapMesa / MapAlpineRidge have no "Tower" in their code.
         if (mapType == Poe2.AtlasMapRow.VisionTowerType) return "Tower";
+        // "Citadel" in the id is not enough (✓ live 2026-12-24): The Jade Isles, an Expedition island, is MapUberBoss_JadeCitadel, and the
+        // Western / Eastern Enigma Chamber of the quest are the Iron / Stone ones with _Quest. None of the three is a Citadel.
+        if (code is "MapUberBoss_JadeCitadel" or "MapUberBoss_IronCitadel_Quest" or "MapUberBoss_StoneCitadel_Quest") return "Boss";
         if (code.Contains("Citadel", StringComparison.Ordinal)) return "Citadel";
         if (code.Contains("UberBoss", StringComparison.Ordinal)) return "Boss";
         if (code.Contains("HildaCampsite", StringComparison.Ordinal) || code.Contains("Wildwood", StringComparison.Ordinal)) return "Unique";

@@ -87,7 +87,7 @@ internal static class RadarLog
     /// <summary>App/OS/runtime facts — the log header and the export's system-info.txt.</summary>
     public static IEnumerable<string> SystemInfoLines()
     {
-        yield return $"App version : {UpdateChecker.Current}";
+        yield return $"App version : {Updater.Current}";
         yield return $"OS          : {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})";
         yield return $".NET        : {RuntimeInformation.FrameworkDescription} ({RuntimeInformation.RuntimeIdentifier})";
         yield return $"Exe dir     : {Redact(BaseDir)}";
@@ -142,7 +142,7 @@ internal static class RadarLog
     /// </summary>
     public static (string Path, string FileName, byte[] Bytes) Export()
     {
-        var name = $"POE2Radar-diag-{UpdateChecker.Current}-{DateTime.Now:yyyyMMdd-HHmmss}.zip";
+        var name = $"POE2Radar-diag-{Updater.Current}-{DateTime.Now:yyyyMMdd-HHmmss}.zip";
         WriteRaw("NOTE", "=== EXPORT: " + name);
         byte[] bytes;
         using (var ms = new MemoryStream())

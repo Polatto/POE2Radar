@@ -39,12 +39,15 @@ public static class FeatureToggles
         new("alwaysShowOverlay", "Always show overlay", "Overlay", s => s.AlwaysShowOverlay, (s, v) => s.AlwaysShowOverlay = v,
             "Draw even when PoE2 is not focused"),
 
+        new("autoUpdate", "Update when it opens", "Overlay", s => s.AutoUpdate, (s, v) => s.AutoUpdate = v, "Installs a newer version from GitHub when the program opens"),
+
         // ── Radar ──
         new("showTerrain", "Terrain", "Radar", s => s.ShowTerrain, (s, v) => s.ShowTerrain = v, "Walkable-terrain bitmap"),
         new("showPlayerBlip", "Player blip", "Radar", s => s.ShowPlayerBlip, (s, v) => s.ShowPlayerBlip = v, "Dot marking your own position"),
         new("gameIcons", "Game icons", "Radar", s => s.GameIcons, (s, v) => s.GameIcons = v, "Use the game's own map icons instead of drawn shapes"),
         new("showIconLabels", "Icon names", "Radar", s => s.ShowIconLabels, (s, v) => s.ShowIconLabels = v, "Text next to the game icons"),
         new("hideJunk", "Hide junk entities", "Radar", s => s.HideJunk, (s, v) => s.HideJunk = v, "Suppress cosmetic / FX / daemon dots"),
+        new("rememberFinds", "Mechanics from farther away", "Radar", s => s.RememberFinds, (s, v) => s.RememberFinds = v),
         new("showNavPaths", "Navigation paths", "Radar", s => s.ShowNavPaths, (s, v) => s.ShowNavPaths = v,
             "Draw the A* routes to selected nav targets (map + ground)"),
 
@@ -64,9 +67,15 @@ public static class FeatureToggles
         new("hpBarUnique", "HP bars: unique", "Monsters", s => s.HpBarUnique, (s, v) => s.HpBarUnique = v),
 
         // ── Prices ──
+        new("priceCheck.enabled", "Price check", "Prices", s => s.PriceCheck.Enabled, (s, v) => s.PriceCheck.Enabled = v, "Price of the item under the mouse, from the trade site"),
+        new("regexMenu.enabled", "Regex menu", "Prices", s => s.RegexMenu.Enabled, (s, v) => s.RegexMenu.Enabled = v, "Copies one of your saved stash searches"),
+        new("marketScout.enabled", "Market scout", "Prices", s => s.MarketScout.Enabled, (s, v) => s.MarketScout.Enabled = v, "Repeats your searches on the trade site and tells what shows up at your price"),
+        new("marketScout.showBox", "Market scout box", "Prices", s => s.MarketScout.ShowBox, (s, v) => s.MarketScout.ShowBox = v, "The small box on the left of the game"),
+        new("marketScout.sound", "Market scout sound", "Prices", s => s.MarketScout.Sound, (s, v) => s.MarketScout.Sound = v),
         new("groundItems.enabled", "Ground loot values", "Prices", s => s.GroundItems.Enabled, (s, v) => s.GroundItems.Enabled = v,
             "Value labels on dropped items (also gates runeforge/ritual chips)"),
         new("groundItems.anchorValuesToTags", "Anchor values to loot tags", "Prices", s => s.GroundItems.AnchorValuesToTags, (s, v) => s.GroundItems.AnchorValuesToTags = v),
+        new("groundItems.onlyOnHover", "Ground price only on hover", "Prices", s => s.GroundItems.OnlyOnHover, (s, v) => s.GroundItems.OnlyOnHover = v, "The price of a drop shows only with the mouse on it"),
         new("groundItems.showRuneforge", "Runeforge reward values", "Prices", s => s.GroundItems.ShowRuneforge, (s, v) => s.GroundItems.ShowRuneforge = v),
         new("groundItems.ritualGuide", "Ritual guide", "Prices", s => s.GroundItems.RitualGuide, (s, v) => s.GroundItems.RitualGuide = v, "What to take, defer or reroll in the Favours window"),
         new("groundItems.showRitual", "Ritual tribute values", "Prices", s => s.GroundItems.ShowRitual, (s, v) => s.GroundItems.ShowRitual = v),
@@ -104,6 +113,10 @@ public static class FeatureToggles
             "Auto-detected 'detonated' phase hides everything planner-related (the replan action un-latches it)"),
         new("expeditionPlanner.freezeRoute", "Expedition planner: freeze route", "Expeditions", s => s.ExpeditionPlanner.FreezeRoute, (s, v) => s.ExpeditionPlanner.FreezeRoute = v,
             "Keep the plan stable while placing explosives; re-plan only on a deviation, a material change or on request"),
+        new("expeditionPlanner.rerollInMaps", "Expedition: spend Liquid Verisium in maps", "Expeditions", s => s.ExpeditionPlanner.RerollInMaps, (s, v) => s.ExpeditionPlanner.RerollInMaps = v,
+            "Suggest rerolls in the expedition inside a map"),
+        new("expeditionPlanner.rerollInGrand", "Expedition: spend Liquid Verisium in a Grand Expedition", "Expeditions", s => s.ExpeditionPlanner.RerollInGrand, (s, v) => s.ExpeditionPlanner.RerollInGrand = v,
+            "Suggest rerolls in a Grand Expedition"),
         new("expeditionPlanner.useTerrain", "Expedition planner: terrain rules", "Expeditions", s => s.ExpeditionPlanner.UseTerrain, (s, v) => s.ExpeditionPlanner.UseTerrain = v,
             "Explosives on walkable cells only; a fuse needs a walkable path within range"),
         new(ExpeditionReplanId, "Expedition planner: replan now", "Expeditions", _ => false, (_, v) => { if (v) ExpeditionPlannerSettings.RequestReplan(); },
@@ -134,7 +147,7 @@ public static class FeatureToggles
     {
         "atlasRulesInitialized", "atlasTargetsSeeded", "atlasIslandRulesMigrated", "atlasGroupsSeeded",
         "abyssRuleSeeded", "iconDefaultsApplied", "iconDefaultsApplied2", "ruleCleanupV1", "mechanicLabelsV1",
-        "groundDefaultsV2", "iconSizesV1", "builtInTileRulesSeeded", "essenceRuleV1", "suppliesRuleV1",
+        "groundDefaultsV2", "iconSizesV1", "builtInTileRulesSeeded", "waygateRuleV2", "oneBlastV1", "essenceRuleV1", "breachRuleV1", "breachDefenceRuleV1", "abyssRuleV1", "suppliesRuleV1",
         "atlasDrawAll",            // debug: draw every atlas node
         "showPath", "drawAllLandmarkPaths", // legacy reserved flags, never wired (showNavPaths is the live one)
         // Per-icon Enabled flags other than the landmark layer only seed the display rules on first run;
@@ -148,20 +161,28 @@ public static class FeatureToggles
 
     public static Feature? TryGet(string? id) => id != null && ById.TryGetValue(id, out var f) ? f : null;
 
+    /// <summary>F3 opens the control panel. F12 is the Steam screenshot key and F8 the game's: neither can be ours.</summary>
+    public const int PanelVk = 0x72;
+
+    /// <summary>Ctrl+F12 opens the in-overlay settings menu. Bare F12 stays Steam's; the whole F12 key is kept out of user
+    /// bindings, since a binding matches the key whatever the modifiers.</summary>
+    public const int MenuVk = 0x7B;
+
     /// <summary>Built-in (hard-wired) overlay hotkeys; a toggle binding on one of these VKs is rejected.
-    /// Mirrors RadarApp.HandleHotkeys (F6/F7 paths, F9 quit, F10 atlas route pick,
-    /// F12 dashboard) plus the configurable price-unit key (HoverPrice.UnitHotkey, default F11).</summary>
+    /// Mirrors RadarApp.HandleHotkeys (F5/F7 paths, F9 quit, F10 atlas route pick,
+    /// F3 control panel, Ctrl+F12 settings menu) plus the configurable price-unit key (HoverPrice.UnitHotkey, default F11).</summary>
     public static IReadOnlyList<(int Vk, string Label)> BuiltInHotkeys(RadarSettings s)
     {
         var list = new List<(int, string)>
         {
-            (0x75, "F6 · route to nearest"), (0x76, "F7 · clear routes"),
-            (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"), (0x7B, "F12 · open control panel"),
-            (0x7B, "Ctrl+F12 · in-game settings menu"),
+            (PanelVk, "F3 · control panel"), (0x74, "F5 · route to nearest"), (0x76, "F7 · clear routes"),
+            (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"), (MenuVk, "Ctrl+F12 · in-game settings menu"),
         };
         var unit = s.HoverPrice?.UnitHotkey ?? 0;
         if (unit > 0) list.Add((unit, $"{VkName(unit)} · price unit"));
-        return list;
+        if (s.PriceCheck is { Enabled: true, Hotkey: > 0 } pc) list.Add((pc.Hotkey, $"{VkName(pc.Hotkey)} · price check"));
+        if (s.RegexMenu is { Enabled: true, Hotkey: > 0 } rx) list.Add((rx.Hotkey, $"{VkName(rx.Hotkey)} · regex menu"));
+        return list.OrderBy(k => k.Item1).ToList();
     }
 
     /// <summary>Validate a binding; null = OK, else the reason it's rejected.</summary>

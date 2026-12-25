@@ -138,7 +138,12 @@ public enum ExpeditionDecision { Ok, Change, Reroll, Ignore }
 /// plan); <see cref="Done"/> = already inside a placed explosion; <see cref="Missed"/> = a HIGH-VALUE remnant (best reward ≥
 /// <c>HighValueDiv</c>) the plan does NOT cover — drawn red with its tag ("⚠ off route: Divine x2 (5.2 div)") in every phase.</summary>
 public sealed record ExpeditionRemnantView(
-    NumVec2 Grid, int Order, ExpeditionDecision Decision, string Tag, IReadOnlyList<string> Details, bool Done, bool Missed = false);
+    NumVec2 Grid, int Order, ExpeditionDecision Decision, string Tag, IReadOnlyList<string> Details, bool Done, bool Missed = false)
+{
+    /// <summary>What the player calls it by: a letter, because the numbers are the explosives. "!" = valuable and off the route.</summary>
+    public string Letter => Missed ? "!" : LetterOf(Order);
+    public static string LetterOf(int order) => order is > 0 and <= 26 ? ((char)('A' + order - 1)).ToString() : order > 0 ? order.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+}
 
 /// <summary>One planned explosive still to place: its chain number (counting already-placed explosives, so it matches
 /// the game's own count) and grid position.</summary>
@@ -181,8 +186,12 @@ public sealed record ExpeditionPlanView(
     ExpeditionPhase Phase, NumVec2 Detonator, NumVec2 Start, IReadOnlyList<ExpeditionStepView> Steps,
     IReadOnlyList<ExpeditionRemnantView> Remnants, IReadOnlyList<ExpeditionChestView> Chests, float Radius,
     string Header, IReadOnlyList<string> ActionLines, IReadOnlyList<string> FullLines,
-    bool ShowPanel, bool FullList, bool ShowChests, bool ShowOnGround, int NextCircles, float DetailMaxDist)
+    bool ShowPanel, bool FullList, bool ShowChests, bool ShowOnGround, int NextCircles, float DetailMaxDist, bool Grand = true)
 {
+    /// <summary>The way over walkable ground from the last explosive (or the detonator) to the next spot, for the arrows.</summary>
+    public IReadOnlyList<NumVec2> Way { get; init; } = [];
+    /// <summary>An island of the Grand Expedition, or the small one inside a map.</summary>
+    public string Title => Grand ? "Grand Expedition" : "Expedition";
     public static string PhaseName(ExpeditionPhase p) => p switch
     {
         ExpeditionPhase.Preparation => "Preparation",
@@ -262,9 +271,9 @@ public sealed record RenderContext(
     // Always mark alive hostile rare/unique monsters (fallback icon when no rule draws them + rarity ring).
     // Mirrors RadarSettings.AlwaysMarkRareUnique.
     bool MarkRareUnique = true,
-    // Remembered hostile rares/uniques that left the network bubble (RememberRareUnique): last-known dots,
+    // Remembered rares/uniques, breaches and rare chests that left the network bubble (Core SeenMemory): last-known dots,
     // drawn as a dimmed outline under the live entity markers. Null/empty when off.
-    IReadOnlyList<Poe2Live.EntityDot>? RememberedRares = null,
+    IReadOnlyList<Poe2Live.EntityDot>? Remembered = null,
     // ── Atlas overlay (takes precedence over the minimap/radar when the Atlas screen is open). ──
     bool AtlasOpen = false,                       // the Atlas screen is open → draw atlas highlights + route, suppress radar
     IReadOnlyList<AtlasMark>? AtlasNodes = null,   // tracked/arrowed nodes to highlight (canvas-space coords)
@@ -311,6 +320,8 @@ public sealed record RenderContext(
     // Value chips drawn ON the game's own loot tags (screen-space rects, re-read live each frame). Covers
     // items the game already names; unidentified uniques use the world-projected ItemLabels instead.
     IReadOnlyList<LootTagLabel>? LootTags = null,
+    // Where the mouse is, only when ground prices show on hover (GroundItemSettings.OnlyOnHover); null = every price shows.
+    (float X, float Y)? GroundCursor = null,
     // Hover price chip for the item under the cursor (inventory/stash/vendor). Null → nothing hovered.
     HoverPriceLabel? HoverPrice = null,
     // Runeshape monoliths to mark on the map (value-coloured icon + N badge + value/reward label) and
@@ -339,8 +350,8 @@ public sealed record RenderContext(
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
     // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
     TempleGuideView? Temple = null,
-    // Exalted value → text in the chosen price unit (PriceBook.Format).
-    Func<double, string>? PriceText = null,
+    // Exalted value + name of the item → text in the chosen price unit (PriceBook.Format).
+    Func<double, string?, string>? PriceText = null,
     // Master "Overlay visible" switch OFF (RadarSettings.OverlayEnabled): draw nothing but the toast.
     bool OverlayHidden = false,
     // Draw the A* guidance routes to the selected nav targets (RadarSettings.ShowNavPaths).
@@ -351,6 +362,9 @@ public sealed record RenderContext(
     bool ShowIconLabels = true,
     // Brief on-screen notice (e.g. "Price unit: Divine" after the unit hotkey); null = none.
     string? Toast = null,
+    // Menu animation (NavMenuMotion): 0 = only the mark, 1 = header bar; then 1 = list fully down.
+    float NavOpen = 0f,
+    float NavDrop = 0f,
     // The in-overlay settings menu (Ctrl+F12) when it is open AND PoE2 is foreground; null = not shown. Drawn last
     // (under the toast), independent of OverlayHidden / in-game / atlas state.
     Menu.SettingsMenu? Menu = null);

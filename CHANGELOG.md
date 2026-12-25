@@ -2,6 +2,62 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## 0.26.1 (2026-12-24)
+
+### Fixed
+
+- Map presets made on the *Regex* page now show up in the F6 menu. Open that page once to bring yours.
+- The expedition planner no longer takes a chat message for a map modifier.
+
+## 0.26.0 (2026-12-24)
+
+### Added
+
+- **The radar updates itself.** When it opens, it looks for a newer version here on GitHub, checks the file against the SHA-256 GitHub publishes, installs it and opens again. *Not now* puts it off. If a version comes out while you play, the radar says so in the game and the panel gets an *Update now* button. The version it replaced stays in the same folder as `POE2Radar.Overlay.previous.exe`, and opening that one is the way back. Turn it off under *Diagnostics*, *Update when the radar opens*. This is the last version you need to download by hand.
+- **Market scout.** Tell it the item, the stats and the most you would pay, and it repeats the search on the trade site while the game is open. When something shows up at your price, a small box on the left of the game shows it with a soft sound, and *View on site* opens that listing. While it only scans, the mouse goes through the box, and it nearly vanishes when the cursor gets close. With the game in the background, Windows shows a notice instead. It never buys, has no login and sends nothing to the game. It leaves most of the trade site's limit to your price checks, and waits while PoE2 Round Radar is scanning on the same computer. The new *Market scout* page has the list, takes an import code or a trade site link, and brings the searches of PoE2 Round Radar the first time.
+- **Minimum quality** in a scout search. *Corrupted only* starts it at 20, because a corrupted item can no longer gain quality.
+- **You choose whether to spend Liquid Verisium**, with one switch for maps and one for Grand Expeditions, both on: *Expedition*, *Planner*. Off, the planner never suggests a reroll there.
+
+### Changed
+
+- **F3 opens the control panel**, instead of F12, which is the Steam screenshot key.
+- **Clearer expedition markings.** Every explosive is a numbered spot, only the next one is filled and shows its blast, and arrows lead to it. Off the screen, an arrow at the edge points to it. The lines to the remnants step aside while you place, and come back after the detonation. Remnants are now called by letters (A, B, C), on the panel and on the ground, so they are not mistaken for the explosives.
+- **The temple entrance** (the waygate to the Vaal Ruins) shows up by that name, with an icon of its own, and no longer starts a route by itself. Pick it in the destination list to draw one.
+- **Removed: prices on the stash and the inventory** (F3). The price of the item under the mouse and the price check are still there.
+
+### Fixed
+
+- **The expedition inside a map is planned with its own number of explosives** (5, or what your Atlas passives give: the radar keeps the last count it saw). It was planned with the 15 of a Grand Expedition, and the panel called it one.
+- **The route of the expedition inside a map uses its real range and blast**, both smaller than in a Grand Expedition, so the spots are where the game lets you place them. The range grows on its own if your Atlas passives allow longer steps. The arrows go around what you can't walk through, such as a bridge.
+- **The expedition route follows what changes before you place the first explosive**: the real count of explosives, new chests and remnants, prices and your settings. It used to stay as first drawn.
+- **Taking your explosives back no longer hides the plan.** The radar took it for a detonation.
+- **The breach you defend** is marked like a breach, with the word *Defend*, stays on the map after you walk away and turns gray once it is over. It used to show as a small plain point.
+
+## 0.25.0 (2026-12-24)
+
+### Added
+
+- **Price check.** Point at an item, in any window or on the ground, and press **F2**: the radar reads it from memory (nothing is copied, no key goes to the game) and searches the trade site. Check or uncheck the mods to compare by. When mods are left out, it says the price is probably low. Resistances are compared by their totals, so the single resistance lines start unchecked. A belt always starts with its charm slots checked.
+- **Regex menu.** **F6** lists your starred stash searches and one search per map preset. Pick one and paste it with Ctrl+F, Ctrl+V. The new *Regex* page creates and saves them. If PoE2 Round Radar is installed, its searches are brought over the first time.
+- **Prices on your currency.** With the stash or the inventory open, press **F3**: each currency shows what one unit is worth, and a strip under the window adds up the open tab and names what is worth most. F3 again, or closing the window, hides it. Labels start at 1 chaos and the outline at 10, both under *Prices*, *Stash and inventory*.
+- **Ground prices only on hover**, off by default: *Prices*, *Only with the mouse on the item*.
+- **Mechanics from farther away.** Breaches, Abyss pits, supply chests, strongboxes, shrines and rare chests show up on the map, faded, before the game marks them, and stay there after you walk away. Turn it off under *Map*, *Mechanics from farther away*.
+- **Finished mechanics turn gray**: Breach, Abyss, Ritual and the supply chest. The last ritual, where you buy the Favours, turns red instead. Strongboxes, shrines and chests disappear once used.
+- Every ritual, breach, Abyss pit and supply chest still to do is in the destination list, so you can draw a route to it.
+
+### Changed
+
+- **The route to the nearest landmark moved from F6 to F5.**
+- **A currency is never priced in itself.** A Divine Orb shows its value in chaos (or in exalted, with *Exalted and Divine*), a Chaos Orb in divine and an Exalted Orb in chaos. Applies to every price: tooltip, ground, Ritual, Runeforge, Expedition and hideout rewards.
+- **Atlas marks say which map it is.** With the whole *Citadel* category marked, every one read "Citadel". Now it reads The Iron Citadel, The Copper Citadel or The Stone Citadel. Same for towers, unique maps and the other categories.
+- **The menu in the game is now only its icon**, so it stops covering the stash tabs. Rest the cursor on it to open the bar with the corner buttons, click to drop the list, and it opens and closes smoothly.
+
+### Fixed
+
+- **The Jade Isles are no longer marked as a Citadel**, nor are the two Enigma Chambers of the quest: the game's internal names for them contain "Citadel". The category is now only Iron, Copper and Stone. To keep the Jade Isles marked, mark them by name under *Atlas*.
+- Abyss pits have their own rule. They were drawn small, as a plain point of interest.
+- The Breach rule works again. The game calls the breach by another name, so it was drawn small, as a plain point of interest, and ignored the rule's icon and size.
+
 ## 0.24.0 (2026-12-23)
 
 ### Added

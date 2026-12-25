@@ -57,6 +57,7 @@ public sealed class OverlayWindow : IDisposable
 
     /// <summary>Raised by the tray icon (left click, or its "Open panel" item): show the control panel.</summary>
     public Action? OnOpenPanel;
+    public Action? OnNoticeClick;
 
     private bool _trayAdded;
 
@@ -120,6 +121,19 @@ public sealed class OverlayWindow : IDisposable
             szInfoTitle      = "",
         };
         _trayAdded = OverlayNative.Shell_NotifyIconW(OverlayNative.NIM_ADD, ref nid);
+    }
+
+    /// <summary>A Windows notice from the tray icon, without Windows' own sound. Clicking it raises <see cref="OnNoticeClick"/>.</summary>
+    public void Notify(string title, string text)
+    {
+        if (!_trayAdded) return;
+        static string Cut(string s, int max) => s.Length > max ? s[..max] : s;
+        var nid = new OverlayNative.NOTIFYICONDATAW
+        {
+            cbSize = (uint)Marshal.SizeOf<OverlayNative.NOTIFYICONDATAW>(), hWnd = _hwnd, uID = 1, uFlags = OverlayNative.NIF_INFO,
+            szTip = "", szInfoTitle = Cut(title, 63), szInfo = Cut(text, 255), dwInfoFlags = 0x10 /* NIIF_NOSOUND */,
+        };
+        OverlayNative.Shell_NotifyIconW(OverlayNative.NIM_MODIFY, ref nid);
     }
 
     private void RemoveTrayIcon()
@@ -349,6 +363,7 @@ public sealed class OverlayWindow : IDisposable
             var ev = (uint)(lParam & 0xFFFF);
             if (ev == OverlayNative.WM_RBUTTONUP) ShowTrayMenu();
             else if (ev == OverlayNative.WM_LBUTTONUP) OnOpenPanel?.Invoke();
+            else if (ev == OverlayNative.NIN_BALLOONUSERCLICK) OnNoticeClick?.Invoke();
             return 0;
         }
         if (msg == OverlayNative.WM_LBUTTONDOWN)

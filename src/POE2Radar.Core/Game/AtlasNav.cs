@@ -28,6 +28,18 @@ public static class AtlasNav
         return null;
     }
 
+    /// <summary>What to write next to a node a rule matched. A rule on a whole category (the kind "Citadel", a map type, "Expedition
+    /// Island") or on an internal id says less than the map itself, so the map's name wins: "The Iron Citadel", not "Citadel". A rule on
+    /// a map name or on rolled content keeps its own text.</summary>
+    public static string Label(string matched, in Poe2Atlas.AtlasNodeLive nd)
+    {
+        if (string.IsNullOrEmpty(nd.MapName)) return matched;
+        bool Is(string? s) => string.Equals(s, matched, StringComparison.OrdinalIgnoreCase);
+        var broad = Is(nd.Kind) || Is(nd.MapType) || Is(nd.MapCode) || Is(nd.EndgameRowId) || Is(Poe2Atlas.AtlasNodeLive.ExpeditionIslandTag);
+        if (!broad && nd.MapDataTags is { Count: > 0 }) foreach (var t in nd.MapDataTags) broad |= Is(t);
+        return broad ? nd.MapName : matched;
+    }
+
     /// <summary>Player-hideout reward filter: a comma-separated list of case-insensitive substrings matched against
     /// the reward display text, reward id and owner. Empty/blank filter ⇒ every player hideout. Non-player-hideout
     /// nodes never match.</summary>

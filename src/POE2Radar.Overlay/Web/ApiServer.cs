@@ -78,9 +78,13 @@ public sealed class ApiServer : IDisposable
     private readonly Action<IReadOnlyList<(string tag, string color, bool track, bool nav, bool arrow)>>? _atlasHighlight;
     // Version/update info provider ({current, latest, updateAvailable, url}) for the dashboard banner.
     private readonly Func<object>? _version;
+    private readonly Func<string?>? _startUpdate;     // POST /api/update; the answer is why it can't, null = started
     // Diagnostics: cheap attach/offset health ({gameStateResolved, areaCode, atlasOpen, …}) for /api/diag/snapshot.
     private readonly Func<object>? _diagHealth;
     private volatile bool _running;
+
+    /// <summary>Price check and regex (/tools-api/): set once the radar has them.</summary>
+    public Tools.ToolsHub? Tools { get; set; }
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly JsonSerializerOptions JsonIndented = new(Json) { WriteIndented = true };
@@ -104,7 +108,8 @@ public sealed class ApiServer : IDisposable
         Func<object>? diagHealthProvider = null,
         int port = 7777,
         Func<object>? atlasHideoutsProvider = null,
-        Func<object>? hideoutRewardsProvider = null)
+        Func<object>? hideoutRewardsProvider = null,
+        Func<string?>? startUpdate = null)
     {
         _state = state;
         _atlas = atlasProvider;
@@ -113,6 +118,7 @@ public sealed class ApiServer : IDisposable
         _atlasSelect = atlasSelect;
         _atlasHighlight = atlasHighlight;
         _version = versionProvider;
+        _startUpdate = startUpdate;
         _diagHealth = diagHealthProvider;
         _settings = settings;
         _navGet = navGet;
@@ -285,7 +291,7 @@ public sealed class ApiServer : IDisposable
                     {
                         id = e.Id, addr = $"0x{e.Address:X}", category = e.Category.ToString(), metadata = e.Metadata,
                         name = EntityNameResolver.Shared.ResolveOrShorten(e.Metadata),
-                        poi = e.Poi, iconComplete = e.IconComplete, opened = e.Opened, reaction = e.Reaction, friendly = e.IsFriendly, rarity = e.Rarity.ToString(),
+                        poi = e.Poi, iconComplete = e.IconComplete, done = e.Done, opened = e.Opened, reaction = e.Reaction, friendly = e.IsFriendly, rarity = e.Rarity.ToString(),
                         mods = e.ModList, itemArt = e.ItemArt, itemName = e.ItemName,
                         x = e.Grid.X, y = e.Grid.Y, hpCur = e.HpCur, hpMax = e.HpMax,
                         alive = e.HpMax <= 0 || e.HpCur > 0,
@@ -451,6 +457,15 @@ public sealed class ApiServer : IDisposable
                 Write(ctx, 200, JsonSerializer.Serialize(_atlasHideouts?.Invoke() ?? new { open = false, list = Array.Empty<object>() }, Json));
                 break;
 
+            case "/api/update":
+            {
+                if (ctx.Request.HttpMethod != "POST") { Write(ctx, 405, JsonSerializer.Serialize(new { error = "method not allowed" }, Json)); break; }
+                if (!IsLoopbackHost(ctx.Request)) { Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json)); break; }
+                var why = _startUpdate == null ? "not available" : _startUpdate();
+                Write(ctx, why == null ? 200 : 409, JsonSerializer.Serialize(why == null ? new { ok = true } : (object)new { error = why }, Json));
+                break;
+            }
+
             case "/api/hideout-rewards":
                 Write(ctx, 200, JsonSerializer.Serialize(_hideoutRewards?.Invoke() ?? new { rewards = Array.Empty<object>() }, Json));
                 break;
@@ -559,6 +574,14 @@ public sealed class ApiServer : IDisposable
                                && PanelAssets.Serve(ctx, path[PanelAssets.Prefix.Length..]):
                 break;
 
+            case not null when path.StartsWith("/tools-api/", StringComparison.Ordinal) && Tools != null:
+                if (!IsLoopbackHost(ctx.Request)) Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json));
+                else Tools.Handle(ctx, path["/tools-api/".Length..]);
+                break;
+
+            case not null when path.StartsWith("/tools/", StringComparison.Ordinal) && PanelAssets.ServeTool(ctx, path["/tools/".Length..]):
+                break;
+
             default:
                 Write(ctx, 404, JsonSerializer.Serialize(new { error = "not found", path }, Json));
                 break;
@@ -592,6 +615,7 @@ public sealed class ApiServer : IDisposable
         showIconLabels = _settings.ShowIconLabels,
         alwaysMarkRareUnique = _settings.AlwaysMarkRareUnique,
         rememberRareUnique = _settings.RememberRareUnique,
+        rememberFinds = _settings.RememberFinds,
         fpsCap = _settings.FpsCap,
         hpBarNormal = _settings.HpBarNormal,
         hpBarMagic = _settings.HpBarMagic,
@@ -605,6 +629,7 @@ public sealed class ApiServer : IDisposable
         hpBars = _settings.HpBars,   // monster HP-bar geometry (width/height/offset)
         terrain = _settings.Terrain, // walkable-terrain bitmap colors/transparency
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
+        priceCheck = _settings.PriceCheck, regexMenu = _settings.RegexMenu, marketScout = _settings.MarketScout,
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
@@ -724,6 +749,7 @@ public sealed class ApiServer : IDisposable
                 case "showIconLabels" when TryBool(p.Value, out var b): _settings.ShowIconLabels = b; applied.Add(p.Name); break;
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;
                 case "rememberRareUnique" when TryBool(p.Value, out var b): _settings.RememberRareUnique = b; applied.Add(p.Name); break;
+                case "rememberFinds" when TryBool(p.Value, out var b): _settings.RememberFinds = b; applied.Add(p.Name); break;
                 case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = SettingsLimits.FpsCap(n); applied.Add(p.Name); break;
                 case "hpBarNormal" when TryBool(p.Value, out var b): _settings.HpBarNormal = b; applied.Add(p.Name); break;
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;
@@ -788,6 +814,19 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "groundItems" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseGroundItems(p.Value, out var gi)) { _settings.GroundItems = gi; applied.Add(p.Name); }
+                    break;
+                case "priceCheck" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<PriceCheckSettings>(p.Value) is { } pc)
+                    {
+                        SettingsLimits.Sanitize(pc);
+                        _settings.PriceCheck = pc; applied.Add(p.Name);
+                    }
+                    break;
+                case "regexMenu" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<RegexMenuSettings>(p.Value) is { } rx) { SettingsLimits.Sanitize(rx); _settings.RegexMenu = rx; applied.Add(p.Name); }
+                    break;
+                case "marketScout" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<MarketScoutSettings>(p.Value) is { } ms) { SettingsLimits.Sanitize(ms); _settings.MarketScout = ms; applied.Add(p.Name); }
                     break;
                 case "hoverPrice" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseHoverPrice(p.Value, out var hp)) { _settings.HoverPrice = hp; applied.Add(p.Name); }
@@ -1236,7 +1275,7 @@ public sealed class ApiServer : IDisposable
             // needing action unless its full-list toggle is on). Null when not in a Grand Expedition area / disabled.
             expeditionPlan = s.ExpeditionPlan is not { } ep ? null : new
             {
-                phase = ExpeditionPlanView.PhaseName(ep.Phase), header = ep.Header, actions = ep.ActionLines, lines = ep.FullLines,
+                title = ep.Title, phase = ExpeditionPlanView.PhaseName(ep.Phase), header = ep.Header, actions = ep.ActionLines, lines = ep.FullLines,
                 remnants = ep.Remnants.OrderBy(r => r.Order == 0 ? int.MaxValue : r.Order).Select(r => new
                 {
                     order = r.Order, decision = r.Decision.ToString(), tag = r.Tag, details = r.Details, done = r.Done, missed = r.Missed,

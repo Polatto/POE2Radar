@@ -188,9 +188,13 @@ public static class Poe2
     public static class StateMachine
     {
         public const int ListenerVec = 0x20; // ✓ StdVector {first,last} of listener-node ptrs
-        /// <summary>Grand Expedition detonator: an int that went 0→1 during the 2026-12-19 live test (placement or
-        /// detonation — not pinned down). UNVERIFIED: used only as a change signal (Poe2Live.ReadDetonatorState).</summary>
-        public const int DetonatorWord = 0x10;
+        /// <summary>✓ live 2026-12-23 → int64 array, one per state in the order the .ot declares them. A breach has only
+        /// encounter_state: 0 closed, 1 expanding, 2 enraged, 3 and 4 over (names from BrequelInitiator.ot). A ritual altar starts with
+        /// current_state: 0 monsters around, 1 ready, 2 running, 3 over, 4 over and Favours opened; on RitualRuneInteractable the
+        /// second is interaction_enabled, still 1 after the end only on the last altar, where the Favours are bought. The breach you defend
+        /// (BrequelStabiliser.ot): interaction_state (0 can interact, 1 cannot), then bomb_defence: 0 inactive, 1 running, 2 succeeded, 3 failed.
+        /// The expedition detonator: activated, light_colour, explosives_placed (✓ 0,0,0 live 2026-12-24 with nothing placed).</summary>
+        public const int States = 0x160;
     }
 
     /// <summary>RuneStation — the heap object behind a runeshape-monolith device (the persistent
@@ -290,6 +294,8 @@ public static class Poe2
     {
         public const int NameRow        = 0x10; // → row carrying the rendered display name
         public const int RowDisplayName = 0x30; // row + this → UTF-16 display base-type name
+        public const int Flags = 0xC7;          // byte; bit 0 = corrupted (⚠ one corrupted item in the 2026-12-24 check, 12 clean ones)
+        public const byte CorruptedBit = 0x01; public const byte TwiceCorruptedBit = 0x40;   // the game's "Twice Corrupted": set on the one such item seen (a gem), clear on 51 others
     }
 
     /// <summary>Mods component (on items) — rarity lives at a DIFFERENT offset than ObjectMagicProperties.
@@ -313,6 +319,10 @@ public static class Poe2
         public const int ModArrayStride = 0x40; // ✓ sizeof(ModArrayStruct)
         public const int ModRecordPtr   = 0x28; // ✓ element + this → Mods.dat row
         public const int ModRecordIdPtr = 0x00; // ✓ row's first qword → UTF-16 internal mod id
+        // ✓ 2026-12-24 against a character import: levels on 12 of 12 items, origin on 36 of 36 modifiers.
+        public const int ModOrigin = 0x38;      // byte in the record: 1 desecrated, 2 crafted, 8 fractured, 0 none
+        public const int ItemLevel = 0x240;     // int
+        public const int RequiredLevel = 0x244; // int, with the modifiers' own requirements
     }
 
     /// <summary>Stack component (on stackable items) — current stack count. ✓ validated live 2026-06-16
@@ -321,6 +331,11 @@ public static class Poe2
     {
         public const int Count = 0x18; // ✓ int — current stack size
     }
+
+    /// <summary>✓ 2026-12-24: 12 of 12 items.</summary>
+    public static class QualityComponent { public const int Value = 0x18; }
+    /// <summary>The gem's own level, without levels from gear. ✓ 2026-12-24: 11 gems against a character import.</summary>
+    public static class SkillGemComponent { public const int Level = 0x24; public const int LevelBonus = 0x34; }   // Bonus = "+1 Level from Corruption": 1 on the one corrupted gem seen (21 in the game), 0 on 16 others
 
     /// <summary>Player inventory chain. ✓ validated live 2026-06-16 (--inventory): every inventory
     /// (equipment + backpack + flasks + stash-style) resolved with correct box dimensions and items.
@@ -369,7 +384,8 @@ public static class Poe2
     public static class SocketsComponent
     {
         public const int Owner          = 0x08; // ComponentHeader.EntityPtr
-        public const int SocketedItems  = 0x30; // ⚠ first socketed item entity ptr (then +0x38, …)
+        public const int SocketedItems  = 0x30; // ✓ 2026-12-24: one pointer per socket (+0x30, +0x38, …), 0 = empty
+        public const int Kinds          = 0x60; // ✓ 2026-12-24: StdVector<byte>, one byte per socket
     }
 
     /// <summary>Stats / LocalStats component — aggregated stat (key,value) pairs. ⚠ observed 2026-06-16.

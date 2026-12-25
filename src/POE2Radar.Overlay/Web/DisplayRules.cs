@@ -258,14 +258,28 @@ public sealed class DisplayRules
     /// </summary>
     public static IEnumerable<DisplayRule> BuiltInTileRules() => new[]
     {
-        // Incursion Vaal-Ruins waygate device (Metadata/Terrain/Leagues/Incursion/Tiles/Features/Waygates/
-        // WaygateDevice). A yellow "Eye" so it stands out; navigable so the auto-router paths to it.
+        // The waygate to the Vaal Ruins and the temple (Metadata/Terrain/Leagues/Incursion/Tiles/Features/Waygates/WaygateDevice*).
+        // Marked, never routed to on its own: the player picks it in the destination list.
         new DisplayRule
         {
-            Name = "WaygateDevice", Categories = new() { "Tile" }, Match = new() { "WaygateDevice" },
-            Shape = "Eye", Color = "#F2E55A", Opacity = 1f, Size = 5f, Label = "WaygateDevice", Navigable = true,
+            Name = "Temple entrance", Categories = new() { "Tile" }, Match = new() { "WaygateDevice" },
+            Shape = "Eye", Icon = "IncursionAtziriActive", Color = "#F2E55A", Opacity = 1f, Size = 5f, Label = "Temple entrance",
         },
     };
+
+    /// <summary>Brings a saved stock waygate rule up to date: no automatic route, and the temple's name and icon where the user hadn't
+    /// picked their own. True when something changed.</summary>
+    public static bool RetuneWaygate(List<DisplayRule> rules)
+    {
+        var n = 0;
+        foreach (var r in rules.Where(r => r.Name == "WaygateDevice" && r.Match.Contains("WaygateDevice")))
+        {
+            r.Name = "Temple entrance"; r.Navigable = false; r.Icon ??= "IncursionAtziriActive";
+            if (r.Label == "WaygateDevice") r.Label = "Temple entrance";
+            n++;
+        }
+        return n > 0;
+    }
 
     // ── internals ───────────────────────────────────────────────────────────
 

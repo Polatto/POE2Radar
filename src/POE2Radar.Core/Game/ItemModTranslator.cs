@@ -157,6 +157,7 @@ public sealed class ItemModTranslator
         "milliseconds_to_seconds_1dp" or "milliseconds_to_seconds_2dp" => v / 1000.0,
         "deciseconds_to_seconds" => v / 10.0,
         "per_minute_to_per_second" or "per_minute_to_per_second_1dp" or "per_minute_to_per_second_2dp" => v / 60.0,
+        _ when h.EndsWith("_if_required", StringComparison.Ordinal) => ApplyHandler(v, h[..^12]),   // "only the decimals it needs": what FormatNumber does
         "times_twenty" => v * 20.0,
         "times_one_point_five" => v * 1.5,
         "multiplicative_damage_modifier" or "multiplicative_permyriad_damage_modifier" => v,

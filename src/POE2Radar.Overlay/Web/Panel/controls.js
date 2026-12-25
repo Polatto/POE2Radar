@@ -63,7 +63,7 @@ export function select(path, options, label, cast = String) {
 function text(path, label) {
   const el = h('input', { type: 'text', 'aria-label': label, autocomplete: 'off', spellcheck: 'false', onchange: () => set(path, el.value.trim()),
     onkeydown: e => { if (e.key === 'Enter') el.blur(); } });
-  live(() => { if (!busy(el)) el.value = value(path) ?? ''; el.placeholder = store.league || ''; });
+  live(() => { if (!busy(el)) el.value = value(path) ?? ''; el.placeholder = path === 'groundItems.league' ? store.league || '' : path === 'priceCheck.accountName' ? 'Account#1234' : ''; });
   return el;
 }
 
