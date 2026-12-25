@@ -2,12 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
-## Unreleased
+## 0.26.1 (2026-12-24)
 
 ### Fixed
 
-- **Map presets show up in the F6 menu again.** A preset created or changed on the *Regex* page never reached the menu, which kept the old list. Open the *Regex* page once and yours are there.
-- **The expedition planner no longer takes a chat message for a map modifier.** Someone writing about remnants in the chat could hide the map's real modifiers from it, or change its numbers.
+- Map presets made on the *Regex* page now show up in the F6 menu. Open that page once to bring yours.
+- The expedition planner no longer takes a chat message for a map modifier.
 
 ## 0.26.0 (2026-12-24)
 
