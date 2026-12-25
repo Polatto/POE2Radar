@@ -170,6 +170,7 @@ public sealed class RadarSettings
     public int AtlasCastleArrows { get; set; } = 3;
     // "" = read it from the castles on the Atlas; else Ezomyte, Karui or Maraketh.
     public string AtlasCastleFaction { get; set; } = "";
+    public string AtlasCastleSeen { get; set; } = "";   // the last one read, as "league|faction" (AtlasCastles.Seen)
     // Public PLAYER hideouts (0.5.5 supporter-pack beacon, content tag "Player Hideout"): ring + "Owner · Reward"
     // label (also on fogged nodes) + an off-screen arrow on every player hideout matching the reward filter.
     public bool AtlasShowPlayerHideouts { get; set; } = true;

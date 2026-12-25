@@ -58,8 +58,14 @@ public static class AtlasCastles
             .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
     }
 
-    /// <summary>Castles held by the other factions, nearest first, measured from the maps the player can open now.</summary>
-    public static List<CastleTarget> Enemies(IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, IReadOnlyList<AtlasCastle> castles, string faction)
+    /// <summary>The faction read before, kept with its league: a new league starts without one.</summary>
+    public static string Remember(string league, string faction) => $"{league}|{faction}";
+    public static string? Seen(string? saved, string league)
+        => saved?.LastIndexOf('|') is int i and > 0 && saved[..i] == league && Factions.Contains(saved[(i + 1)..]) ? saved[(i + 1)..] : null;
+
+    /// <summary>Castles held by the other factions (all of them when the player's is not known), nearest first, measured from the maps the player can
+    /// open now.</summary>
+    public static List<CastleTarget> Enemies(IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, IReadOnlyList<AtlasCastle> castles, string? faction)
     {
         var loaded = new Dictionary<(int X, int Y), int>();
         var open = new List<(int X, int Y)>();
