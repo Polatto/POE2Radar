@@ -738,7 +738,7 @@ public sealed class ApiServer : IDisposable
                 case "alwaysShowOverlay" when TryBool(p.Value, out var b): _settings.AlwaysShowOverlay = b; applied.Add(p.Name); break;
                 case "mapBossLandmarks" when TryBool(p.Value, out var mb): _settings.MapBossLandmarks = mb; applied.Add(p.Name); break;
                 case "useCuratedLandmarks" when TryBool(p.Value, out var b): _settings.UseCuratedLandmarks = b; applied.Add(p.Name); break;
-                case "landmarkClusterGap" when TryInt(p.Value, out var n): _settings.LandmarkClusterGap = Math.Clamp(n, 0, 64); applied.Add(p.Name); break;
+                case "landmarkClusterGap" when TryInt(p.Value, out var n): _settings.LandmarkClusterGap = SettingsLimits.LandmarkClusterGap(n); applied.Add(p.Name); break;
                 case "scaleMul" when TryFloat(p.Value, out var f): _settings.ScaleMul = f; applied.Add(p.Name); break;
                 case "offX" when TryFloat(p.Value, out var f): _settings.OffX = f; applied.Add(p.Name); break;
                 case "offY" when TryFloat(p.Value, out var f): _settings.OffY = f; applied.Add(p.Name); break;
@@ -746,12 +746,12 @@ public sealed class ApiServer : IDisposable
                 case "showTerrain" when TryBool(p.Value, out var b): _settings.ShowTerrain = b; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
                 case "gameIcons" when TryBool(p.Value, out var b): _settings.GameIcons = b; applied.Add(p.Name); break;
-                case "gameIconScale" when TryFloat(p.Value, out var f): _settings.GameIconScale = Math.Clamp(f, 0.5f, 2.5f); applied.Add(p.Name); break;
+                case "gameIconScale" when TryFloat(p.Value, out var f): _settings.GameIconScale = SettingsLimits.GameIconScale(f); applied.Add(p.Name); break;
                 case "showIconLabels" when TryBool(p.Value, out var b): _settings.ShowIconLabels = b; applied.Add(p.Name); break;
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;
                 case "rememberRareUnique" when TryBool(p.Value, out var b): _settings.RememberRareUnique = b; applied.Add(p.Name); break;
                 case "rememberFinds" when TryBool(p.Value, out var b): _settings.RememberFinds = b; applied.Add(p.Name); break;
-                case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = n <= 0 ? 0 : Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
+                case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = SettingsLimits.FpsCap(n); applied.Add(p.Name); break;
                 case "hpBarNormal" when TryBool(p.Value, out var b): _settings.HpBarNormal = b; applied.Add(p.Name); break;
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;
                 case "hpBarRare" when TryBool(p.Value, out var b): _settings.HpBarRare = b; applied.Add(p.Name); break;
@@ -760,7 +760,7 @@ public sealed class ApiServer : IDisposable
                 case "atlasHideCompleted" when TryBool(p.Value, out var b): _settings.AtlasHideCompleted = b; applied.Add(p.Name); break;
                 case "atlasHideAccessible" when TryBool(p.Value, out var b): _settings.AtlasHideAccessible = b; applied.Add(p.Name); break;
                 case "atlasShowContentIcons" when TryBool(p.Value, out var b): _settings.AtlasShowContentIcons = b; applied.Add(p.Name); break;
-                case "atlasContentIconSize" when TryFloat(p.Value, out var f): _settings.AtlasContentIconSize = Math.Clamp(f, 12f, 64f); applied.Add(p.Name); break;
+                case "atlasContentIconSize" when TryFloat(p.Value, out var f): _settings.AtlasContentIconSize = SettingsLimits.AtlasContentIconSize(f); applied.Add(p.Name); break;
                 case "atlasShowFogLabels" when TryBool(p.Value, out var b): _settings.AtlasShowFogLabels = b; applied.Add(p.Name); break;
                 case "atlasShowRumours" when TryBool(p.Value, out var b): _settings.AtlasShowRumours = b; applied.Add(p.Name); break;
                 case "atlasShowBoatLinks" when TryBool(p.Value, out var b): _settings.AtlasShowBoatLinks = b; applied.Add(p.Name); break;
@@ -805,8 +805,8 @@ public sealed class ApiServer : IDisposable
                 case "atlasCastleFaction" when p.Value.ValueKind == JsonValueKind.String:
                     { var cf = p.Value.GetString() ?? ""; if (cf.Length == 0 || AtlasCastles.Factions.Contains(cf)) { _settings.AtlasCastleFaction = cf; applied.Add(p.Name); } }
                     break;
-                case "atlasFogLabelRadius" when TryInt(p.Value, out var n): _settings.AtlasFogLabelRadius = Math.Clamp(n, 0, 100); applied.Add(p.Name); break;
-                case "atlasRouteArrowSpacing" when TryFloat(p.Value, out var f): _settings.AtlasRouteArrowSpacing = Math.Clamp(f, 1.5f, 18f); applied.Add(p.Name); break;
+                case "atlasFogLabelRadius" when TryInt(p.Value, out var n): _settings.AtlasFogLabelRadius = SettingsLimits.AtlasFogLabelRadius(n); applied.Add(p.Name); break;
+                case "atlasRouteArrowSpacing" when TryFloat(p.Value, out var f): _settings.AtlasRouteArrowSpacing = SettingsLimits.AtlasRouteArrowSpacing(f); applied.Add(p.Name); break;
                 // Whole-object writes (the dashboard re-POSTs the full sub-object on edit). Parsed,
                 // sanitized/clamped, then swapped in. A malformed sub-object is skipped, not fatal.
                 case "styles" when p.Value.ValueKind == JsonValueKind.Object:
@@ -824,16 +824,15 @@ public sealed class ApiServer : IDisposable
                 case "priceCheck" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParse<PriceCheckSettings>(p.Value) is { } pc)
                     {
-                        pc.Hotkey = pc.Hotkey is < 0 or > 0xFE ? 0x71 : pc.Hotkey; pc.Scale = Math.Clamp(pc.Scale, 0.7, 1.6); pc.AccountName = (pc.AccountName ?? "").Trim();
-                        if (pc.Listing is not ("securable" or "available" or "online" or "any")) pc.Listing = "available";
+                        SettingsLimits.Sanitize(pc);
                         _settings.PriceCheck = pc; applied.Add(p.Name);
                     }
                     break;
                 case "regexMenu" when p.Value.ValueKind == JsonValueKind.Object:
-                    if (TryParse<RegexMenuSettings>(p.Value) is { } rx) { rx.Hotkey = rx.Hotkey is < 0 or > 0xFE ? 0x75 : rx.Hotkey; _settings.RegexMenu = rx; applied.Add(p.Name); }
+                    if (TryParse<RegexMenuSettings>(p.Value) is { } rx) { SettingsLimits.Sanitize(rx); _settings.RegexMenu = rx; applied.Add(p.Name); }
                     break;
                 case "marketScout" when p.Value.ValueKind == JsonValueKind.Object:
-                    if (TryParse<MarketScoutSettings>(p.Value) is { } ms) { ms.Volume = Math.Clamp(ms.Volume, 5, 100); _settings.MarketScout = ms; applied.Add(p.Name); }
+                    if (TryParse<MarketScoutSettings>(p.Value) is { } ms) { SettingsLimits.Sanitize(ms); _settings.MarketScout = ms; applied.Add(p.Name); }
                     break;
                 case "hoverPrice" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseHoverPrice(p.Value, out var hp)) { _settings.HoverPrice = hp; applied.Add(p.Name); }
@@ -866,7 +865,7 @@ public sealed class ApiServer : IDisposable
         return applied.ToArray();
     }
 
-    private static readonly Regex HexColor = new("^#[0-9A-Fa-f]{6}$", RegexOptions.Compiled);
+    private static Regex HexColor => SettingsLimits.HexColor;
 
     /// <summary>Parse the atlas colour-groups array (#7) the dashboard re-POSTs on edit: each entry is
     /// <c>{ name, color (#RRGGBB), maps[] }</c>. Sanitized + capped; a malformed entry is skipped.</summary>
@@ -943,7 +942,7 @@ public sealed class ApiServer : IDisposable
 
     /// <summary>Return <paramref name="c"/> upper-cased if it's a valid #RRGGBB, else <paramref name="fallback"/>.</summary>
     private static string ValidHexOr(string? c, string fallback)
-        => c != null && HexColor.IsMatch(c) ? c.ToUpperInvariant() : fallback;
+        => SettingsLimits.ValidHexOr(c, fallback);
 
     /// <summary>Deserialize + clamp a full <see cref="HpBarSettings"/> from posted JSON.</summary>
     private static bool TryParseHpBars(JsonElement el, out HpBarSettings hp)
@@ -953,21 +952,7 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<HpBarSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.Height = Math.Clamp(parsed.Height, 1f, 30f);
-            parsed.OffsetX = Math.Clamp(parsed.OffsetX, -200f, 200f);
-            parsed.OffsetY = Math.Clamp(parsed.OffsetY, -200f, 200f);
-            parsed.WidthNormal = Math.Clamp(parsed.WidthNormal, 4f, 400f);
-            parsed.WidthMagic = Math.Clamp(parsed.WidthMagic, 4f, 400f);
-            parsed.WidthRare = Math.Clamp(parsed.WidthRare, 4f, 400f);
-            parsed.WidthUnique = Math.Clamp(parsed.WidthUnique, 4f, 400f);
-            parsed.BorderNormal = Math.Clamp(parsed.BorderNormal, 0f, 20f);
-            parsed.BorderMagic = Math.Clamp(parsed.BorderMagic, 0f, 20f);
-            parsed.BorderRare = Math.Clamp(parsed.BorderRare, 0f, 20f);
-            parsed.BorderUnique = Math.Clamp(parsed.BorderUnique, 0f, 20f);
-            parsed.BorderColorNormal = ValidHexOr(parsed.BorderColorNormal, "#FF3333");
-            parsed.BorderColorMagic = ValidHexOr(parsed.BorderColorMagic, "#73A6FF");
-            parsed.BorderColorRare = ValidHexOr(parsed.BorderColorRare, "#FFD926");
-            parsed.BorderColorUnique = ValidHexOr(parsed.BorderColorUnique, "#FF7300");
+            SettingsLimits.Sanitize(parsed);
             hp = parsed;
             return true;
         }
@@ -983,10 +968,7 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<TerrainSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.InteriorColor = parsed.InteriorColor != null && HexColor.IsMatch(parsed.InteriorColor) ? parsed.InteriorColor.ToUpperInvariant() : "#506482";
-            parsed.EdgeColor = parsed.EdgeColor != null && HexColor.IsMatch(parsed.EdgeColor) ? parsed.EdgeColor.ToUpperInvariant() : "#3CDCFF";
-            parsed.InteriorOpacity = Math.Clamp(parsed.InteriorOpacity, 0f, 1f);
-            parsed.EdgeOpacity = Math.Clamp(parsed.EdgeOpacity, 0f, 1f);
+            SettingsLimits.Sanitize(parsed);
             t = parsed;
             return true;
         }
@@ -1000,37 +982,7 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<ExpeditionPlannerSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.BaseRange = Math.Clamp(parsed.BaseRange, 20f, 1000f);
-            parsed.BaseRadius = Math.Clamp(parsed.BaseRadius, 5f, 300f);
-            parsed.MapRange = Math.Clamp(parsed.MapRange, 20f, 1000f);
-            parsed.MapRadius = Math.Clamp(parsed.MapRadius, 5f, 300f);
-            parsed.ExtraRangePct = Math.Clamp(parsed.ExtraRangePct, -90f, 500f);
-            parsed.ExtraRadiusPct = Math.Clamp(parsed.ExtraRadiusPct, -90f, 500f);
-            parsed.DefaultExplosives = Math.Clamp(parsed.DefaultExplosives, 0, 100);
-            parsed.MapExplosives = Math.Clamp(parsed.MapExplosives, 0, 100);
-            parsed.TierWeight = Math.Clamp(parsed.TierWeight, 0f, 5f);
-            parsed.MatchTolerance = Math.Clamp(parsed.MatchTolerance, 5f, 200f);
-            parsed.OverlapPenalty = Math.Clamp(parsed.OverlapPenalty, 0f, 20f);
-            static float F(float v, float lo, float hi, float def) => float.IsFinite(v) ? Math.Clamp(v, lo, hi) : def;
-            parsed.NextCircles = Math.Clamp(parsed.NextCircles, 0, 5);
-            parsed.DetailMaxDist = F(parsed.DetailMaxDist, 0f, 1000f, 80f);
-            parsed.ChangeMinGainPct = F(parsed.ChangeMinGainPct, 0f, 1000f, 15f);
-            parsed.RerollCostMultiple = F(parsed.RerollCostMultiple, 0f, 100f, 2f);
-            parsed.RerollAggressiveCostMultiple = F(parsed.RerollAggressiveCostMultiple, 0f, 1000f, 8f);
-            parsed.RerollMaxPerMap = Math.Clamp(parsed.RerollMaxPerMap, 0, 99);
-            parsed.RerollMaxPerMapAggressive = Math.Clamp(parsed.RerollMaxPerMapAggressive, 0, 99);
-            parsed.FallbackVerisiumEx = F(parsed.FallbackVerisiumEx, 0f, 100000f, 20f);
-            parsed.FallbackExPerDiv = F(parsed.FallbackExPerDiv, 1f, 100000f, 355f);
-            parsed.RemnantWeightPerDiv = F(parsed.RemnantWeightPerDiv, 0f, 1000f, 20f);
-            parsed.HighValueDiv = F(parsed.HighValueDiv, 0f, 1000f, 1f);
-            parsed.ReplanChestMinWeight = F(parsed.ReplanChestMinWeight, 0f, 1000f, 6f);
-            parsed.RerollMinHoles = Math.Clamp(parsed.RerollMinHoles, 0, 12);
-            parsed.RerollKeepTier = Math.Clamp(parsed.RerollKeepTier, 1, 6);
-            parsed.Weights ??= new ExpeditionTargetWeights();
-            var w = parsed.Weights;
-            static float W(float v) => float.IsFinite(v) ? Math.Clamp(v, 0f, 100f) : 1f;
-            w.CurrencyRare = W(w.CurrencyRare); w.Unique = W(w.Unique); w.Runes = W(w.Runes); w.Maps = W(w.Maps);
-            w.Currency = W(w.Currency); w.Generic = W(w.Generic); w.Marker = W(w.Marker); w.Relic = W(w.Relic);
+            SettingsLimits.Sanitize(parsed);
             s = parsed;
             return true;
         }
@@ -1044,10 +996,7 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<MonolithSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.HighlightMinEx = Math.Max(0, parsed.HighlightMinEx);
-            parsed.MinRewardEx = Math.Max(0, parsed.MinRewardEx);
-            parsed.MinValueEx = Math.Max(0, parsed.MinValueEx);
-            parsed.PanelMaxDistance = Math.Max(0, parsed.PanelMaxDistance);
+            SettingsLimits.Sanitize(parsed);
             m = parsed;
             return true;
         }
@@ -1061,14 +1010,7 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<GroundItemSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.HighlightMinEx = Math.Max(0, parsed.HighlightMinEx);
-            parsed.UniqueMinEx = Math.Max(0, parsed.UniqueMinEx);
-            parsed.CurrencyMinEx = Math.Max(0, parsed.CurrencyMinEx);
-            parsed.OtherMinEx = Math.Max(0, parsed.OtherMinEx);
-            parsed.MinQuantity = Math.Clamp(parsed.MinQuantity, 0, 100000);
-            parsed.League = (parsed.League ?? "").Trim();
-            parsed.Categories = (parsed.Categories ?? new())
-                .Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList();
+            SettingsLimits.Sanitize(parsed);
             g = parsed;
             return true;
         }
@@ -1084,9 +1026,7 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<HoverPriceSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.HighlightMinEx = Math.Max(0, parsed.HighlightMinEx);
-            parsed.PriceUnit = Pricing.PriceBook.NormalizeUnit(parsed.PriceUnit);
-            if (parsed.UnitHotkey < 0 || parsed.UnitHotkey > 0xFE) parsed.UnitHotkey = 0x7A;
+            SettingsLimits.Sanitize(parsed);
             h = parsed;
             return true;
         }
@@ -1109,7 +1049,7 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<CurrencyExchangeSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.MaxRows = Math.Clamp(parsed.MaxRows, 1, 64);
+            SettingsLimits.Sanitize(parsed);
             c = parsed;
             return true;
         }

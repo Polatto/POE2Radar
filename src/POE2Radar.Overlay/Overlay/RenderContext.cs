@@ -365,4 +365,7 @@ public sealed record RenderContext(
     string? Toast = null,
     // Menu animation (NavMenuMotion): 0 = only the mark, 1 = header bar; then 1 = list fully down.
     float NavOpen = 0f,
-    float NavDrop = 0f);
+    float NavDrop = 0f,
+    // The in-overlay settings menu (Ctrl+F12) when it is open AND PoE2 is foreground; null = not shown. Drawn last
+    // (under the toast), independent of OverlayHidden / in-game / atlas state.
+    Menu.SettingsMenu? Menu = null);

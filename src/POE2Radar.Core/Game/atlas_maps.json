@@ -3,7 +3,9 @@
       "name": "Alpine Ridge",
       "type": "normal",
       "group": "map",
-      "tags": [],
+      "tags": [
+         "tower"
+      ],
       "translates": {
          "english": "Alpine Ridge",
          "french": "Crête alpine",
@@ -185,7 +187,9 @@
       "name": "Bluff",
       "type": "normal",
       "group": "map",
-      "tags": [],
+      "tags": [
+         "tower"
+      ],
       "translates": {
          "english": "Bluff",
          "french": "Falaise",
@@ -961,7 +965,9 @@
       "name": "Mesa",
       "type": "normal",
       "group": "map",
-      "tags": [],
+      "tags": [
+         "tower"
+      ],
       "translates": {
          "english": "Mesa",
          "french": "Mesa",
@@ -1955,7 +1961,9 @@
       "name": "Sinking Spire",
       "type": "normal",
       "group": "map",
-      "tags": [],
+      "tags": [
+         "tower"
+      ],
       "translates": {
          "english": "Sinking Spire",
          "french": "Cîme engloutie",

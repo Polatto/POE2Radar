@@ -123,7 +123,7 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 - Updates (`autoUpdate`): `Updater.cs` checks, downloads, verifies and swaps the exe; `Program.cs` does it before anything starts and `StartNewVersion` opens the new one (`--updated --after <pid>`);
   `RadarApp.WatchForUpdatesAsync` tells about a version that comes out later and `POST /api/update` is the button. It needs a release with `POE2Radar-vX.Y.Z-win-x64.zip` holding `POE2Radar.Overlay.exe`, whose
   own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Development builds never replace themselves.
-- Built-in keys: `FeatureToggles.BuiltInHotkeys`. Never F12 (Steam screenshot) or F8 (the game's own).
+- Built-in keys: `FeatureToggles.BuiltInHotkeys`. Never bare F12 (Steam screenshot) or F8 (the game's own); Ctrl+F12 is the in-overlay menu.
 - Ground prices on hover (`groundItems.onlyOnHover`): `Overlay/GroundHover.cs`.
 - Prices: every price on screen goes through `Pricing/PriceBook.Format(ex, item)`. Pass the item's name: a currency is never measured in itself.
 - Hideout reward table (`atlasHideoutRewards`, `atlasHideoutOthers`): `Core/Game/HideoutRewards.cs` is the rule (pure logic, `Pick` = hidden / shown / star),
@@ -138,6 +138,40 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes/snapshots/zip export behind
   `/api/diag/{status,note,snapshot,export}` (dashboard Diagnostics tab). Redacts profile path, user/machine
   name, character name, e-mails.
+
+**In-overlay settings menu** (`Overlay/Menu/`, Ctrl+F12 toggles, Esc / × closes; phase 1 = mouse only):
+- Files: `SettingsMenu` (chrome: "Radar Plus" header with "Control panel" (= F3, `IMenuHost.OpenControlPanel` →
+  PanelWindow) + close, drag-to-move; sidebar; scroll region; public entry point), `MenuState` (open/section/scroll/drag/
+  pending input), `MenuTheme` (colour/metric tokens — colours are `Skin`'s, i.e. the panel's `:root`: near-black plates,
+  light blue for action/selection; the menu only keeps its own structure: caps section headers with a diamond, sidebar,
+  rows), `MenuUi` (immediate-mode widgets: SectionHeader, Row, Toggle, Slider, Segmented, Swatches, Chips,
+  Button(Strip/Row), Keycap, InfoRow, Hint), `MenuPage` (base + `IMenuHost`) and one page per section in `Pages/`
+  (Radar, Atlas, Hideouts, Expedition, Temple, Item Value, HP / Terrain, Hotkeys). All text is English; row names
+  follow `Web/Panel/settings.js`. `AtlasPresets` is the C# port of the classic dashboard's Quick-set presets (keep in
+  sync with `DashboardHtml` `ATLAS_PRESETS`/`atlasFilterRows`).
+- Fonts: the embedded Jost (titles, caps headers) / Fira Sans Condensed (everything else) from `OverlayPen.Fonts` —
+  the renderer passes the collection to `SettingsMenu.Draw`; `MenuUi` builds its formats from it once (Segoe UI if the
+  embedded fonts failed to load). Same factory as the pen (`OverlayWindow.DWriteFactory`).
+- Flow (all render thread): `OverlayWindow` WndProc forwards WM_LBUTTONDOWN (via `RadarApp.OnOverlayClick`, the menu
+  wins inside its panel), WM_LBUTTONUP and WM_MOUSEWHEEL; `RadarApp.Tick` polls cursor + button (`PollMenuInput`) and
+  passes the menu in `RenderContext.Menu` only while it is open AND PoE2 is foreground; `OverlayRenderer.Render` calls
+  `SettingsMenu.Draw` last (before the toast), independent of OverlayHidden / in-game / atlas.
+- Hit-testing: each widget draws and hit-tests in the SAME pass against the rect it just drew. A click = the queued
+  WM_LBUTTONDOWN (first widget containing it consumes it); drags claim `MenuState.ActiveId` and follow the polled cursor
+  until the button is up. Logical px under a uniform scale transform (`winH/1440`, clamped 1–2).
+- Input capture: `RadarApp.UpdateClickThrough` drops WS_EX_TRANSPARENT only while the cursor is inside the panel rect
+  drawn last frame (or a drag is active); WS_EX_NOACTIVATE is never touched, so PoE2 keeps focus.
+- Writes: top-level scalars assigned directly; sub-objects (GroundItems, HoverPrice, PriceCheck, MarketScout, Monoliths, CurrencyExchange,
+  HpBars, Terrain, ExpeditionPlanner, Essences, Temple) are COPY-ON-WRITE (`Clone()` → edit → `SettingsLimits.Sanitize` →
+  swap); lists are replaced, never mutated. Feature bools go through `FeatureToggles` setters like the API.
+  **Validation ranges live in `Config/SettingsLimits.cs`, shared with `ApiServer`** — never clamp inline in either.
+  Saves are debounced: `IMenuHost.MarkDirty` schedules `Save()` ~500 ms after the last change, flushed on menu close
+  and app exit. Atlas presets read nodes on a worker task and apply via `SetAtlasHighlight` (same as the API).
+- Keys: `RadarApp.HandleHotkeys` — Ctrl+F12 (`FeatureToggles.MenuVk`) toggles the menu (edge, `_menuKeyHeld` until F12 is released); bare F12
+  does nothing (Steam's screenshot key; the panel is F3). `FeatureToggles.BuiltInHotkeys` lists Ctrl+F12, so F12 can't be bound with any modifier.
+- Phase-2 seam (focus only while typing): text fields / key capture will call a host hook that clears
+  WS_EX_NOACTIVATE and activates the overlay only while a field has focus, restoring both on commit/Esc/click-away;
+  nothing else in the menu assumes the window is non-activating. Until then text settings are shown read-only.
 
 **Research** (`src/POE2Radar.Research/Program.cs`) — **post-patch recovery starts here**:
 `--recover [--deep]` (relaxed AOB + structural GameState validation, then brute-forces
@@ -207,12 +241,23 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   `+0x00`, Slot `+0x08`. Item = Entity; Mods rarity `+0x94`/identified `+0x90`, affix vecs Implicit `+0xA0`/
   Explicit `+0xB8`/Enchant `+0xD0` (ModArrayStruct stride `0x40`, `+0x28` → Mods.dat row → first qword →
   UTF-16 internal mod id); Stack count `+0x18`; RenderItem art `+0x28`.
-- Player hideout atlas nodes (✓ live 2026-11-27, Research `--player-hideouts`): content tag
-  "Player Hideout" (plain claimable hideouts are tagged "Hideout" — excluded). Node `+0x3B0` = inline
-  MSVC std::wstring owner "Name#1234" (+0x10 size, +0x18 cap; cap ≥ 8 ⇒ heap ptr); `+0x3D0` = UNALIGNED
-  ptr to a reward .dat row (stride 0x4B): row `+0x00` → UTF-16 id ("CurrencyModValuesx1"), `+0x1E` →
-  UTF-16 display ("Divine Orb"). Read only for "Player Hideout" nodes (`Poe2Atlas.ReadPlayerHideout`);
-  reward rows cached by row ptr. Hideout mechanic modifier not decoded yet.
+- Player hideout atlas nodes (✓ live 2026-12-23 on 1.0, Research `--player-hideouts` / `--fog-hideouts`): the
+  "Player Hideout" content tag is GONE on 1.0 — identify by EndgameMaps row id `PlayerAtlasHideout`
+  (`AtlasNode.PlayerHideoutRowId`; map codes HideoutDivine/HideoutFelled/…; plain claimable "Hideout" nodes excluded).
+  Node `+0x3D8` = inline MSVC std::wstring owner "Name#1234" (+0x10 size, +0x18 cap; cap ≥ 8 ⇒ heap ptr); `+0x3F8` =
+  UNALIGNED ptr to a reward .dat row (stride 0x4B): row `+0x00` → UTF-16 id ("CurrencyModValuesx3"), `+0x1E` → display
+  ("3x Divine Orb"). ONLY read these on hideout nodes: atlas node elements are POOLED UiElements, so ordinary maps can
+  carry STALE owner/reward/text residue (seen: reward on neighbour maps; a "Name#1234" wstring at `+0x598` and tooltip
+  text — pure garbage that vanished on atlas reopen). Fog: no fogged player hideout observed yet (3/3 were revealed), so
+  whether fog nodes expose them is still open. Fog nodes DO expose map name/code (all loaded) and content tags (only
+  within ~20 grid cells of the explored frontier). The loaded node window varies with camera (716..2966 nodes).
+- Vision (fog-revealing) towers (✓ live 2026-12-23): EndgameMaps row `+0x3C` (`AtlasMapRow.MapType`, unaligned) → type
+  row `+0x00` → UTF-16 "DefaultTower" on exactly MapLostTowers/MapBluff/MapMesa/MapAlpineRidge/MapSwampTower ("DefaultMap"
+  on normal maps, "BreachTower*" on Hive Fortress/Colony). `Classify(code, mapType)` → "Tower"; `ChayulaLeague_*` → "Breach".
+- Region quick-action buttons / Expedition boats (✓ live 2026-12-23, Research `--boat-links`): .dat is now
+  `EndgameQuickActionButtons`, row ids "<Kind>_Reveal" (suffix stripped). KindRow `+0x310`, Kind enum `+0x308`
+  (0 Breach, 1 Forest, 2 Ocean, 3 Tower, 5 View_Conqueors_Castle), GridPos `+0x320`. ~5450 buttons (5320 Tower, invisible)
+  cost ~10 ms per node read. Boat → unrevealed islands of its 16×16 block still holds (4 boats per block, one per edge).
 - Grand Expedition (✓ live 2026-12-19, Research `--expedition-probe [--brief]`): RuneStation `+0x40` StdVector<int32>
   propagate hole indices, `+0x5C` byte fixed (Liquid Verisium reroll), `+0x60` unaligned ptr → Expedition2Recipes row
   (`+0x00` UTF-16 id, `+0x08` {u64 count, ptr} of 16-byte rune FKs, `+0x3C` reward count) — all in `Poe2Live.ReadMonolith`.

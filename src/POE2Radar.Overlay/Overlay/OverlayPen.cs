@@ -41,6 +41,9 @@ internal sealed class OverlayPen : IDisposable
     private readonly Dictionary<Face, (IDWriteTextFormat Format, IDWriteInlineObject Ellipsis)> _formats = new();
     private readonly Dictionary<(string, Face, int), (IDWriteTextLayout Layout, float W, float H)> _layouts = new();
 
+    /// <summary>The embedded fonts (Jost, Fira Sans Condensed); null when they failed to load. Shared with the settings menu.</summary>
+    public IDWriteFontCollection? Fonts => _fonts;
+
     /// <summary>Scale over 1080p.</summary>
     public float S { get; private set; }
 

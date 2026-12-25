@@ -45,8 +45,11 @@ public sealed class Poe2Atlas
 
     /// <summary>Archetype class derived from the code — drives "valuable map" filtering. (Per-node rolled
     /// content like a boss modifier isn't reachable; this is the map TYPE's inherent class.)</summary>
-    public static string Classify(string code)
+    public static string Classify(string code, string mapType = "")
     {
+        // 1.0 vision towers (reveal atlas fog): identified by the EndgameMaps map-type row, not the code —
+        // MapBluff / MapMesa / MapAlpineRidge have no "Tower" in their code.
+        if (mapType == Poe2.AtlasMapRow.VisionTowerType) return "Tower";
         // "Citadel" in the id is not enough (✓ live 2026-12-24): The Jade Isles, an Expedition island, is MapUberBoss_JadeCitadel, and the
         // Western / Eastern Enigma Chamber of the quest are the Iron / Stone ones with _Quest. None of the three is a Citadel.
         if (code is "MapUberBoss_JadeCitadel" or "MapUberBoss_IronCitadel_Quest" or "MapUberBoss_StoneCitadel_Quest") return "Boss";
@@ -55,6 +58,10 @@ public sealed class Poe2Atlas
         if (code.Contains("HildaCampsite", StringComparison.Ordinal) || code.Contains("Wildwood", StringComparison.Ordinal)) return "Unique";
         if (code.Contains("Merchant", StringComparison.Ordinal)) return "Merchant";
         if (code.Contains("Unique", StringComparison.Ordinal)) return "Unique";
+        // Breach Hive Fortress/Colony (map type BreachTower*) are NOT vision towers.
+        if (code.StartsWith("ChayulaLeague_", StringComparison.Ordinal)) return "Breach";
+        // Fallback when the map-type read fails (catalog path has no node row): known 1.0 vision-tower codes.
+        if (code is "MapBluff" or "MapMesa" or "MapAlpineRidge") return "Tower";
         if (code.Contains("Tower", StringComparison.Ordinal)) return "Tower";
         return "Normal";
     }
@@ -462,7 +469,7 @@ public sealed class Poe2Atlas
                 if (resolveBudget > 0) { resolved = ResolveTags(el); _tagCache[(el, gridX, gridY)] = resolved; resolveBudget--; }
                 else { resolved = ("", "", NoTags, default); allCached = false; } // budget spent — retried next call (not cached)
             }
-            var kind = Classify(resolved.code);   // map-archetype class (Citadel/Boss/Tower/Unique/Merchant/Normal) — first-class track target
+            var kind = Classify(resolved.code, ReadMapType(el));   // map-archetype class (Citadel/Boss/Tower/Unique/Merchant/Normal) — first-class track target
             var meta = resolved.meta;             // offline maps.json classification (type/group/tags); default when unmapped
             var rumourRow = ReadRumour(el);
             outNodes.Add(new AtlasNodeLive(el, id, content, state, biome, flags, 0, x, y, w, h, scale, visible, 0, gridX, gridY, resolved.map, resolved.code, resolved.content, accessible, completed, kind,
@@ -472,7 +479,7 @@ public sealed class Poe2Atlas
                 RevealedFlag: _reader.TryReadStruct<byte>(el + Poe2.AtlasNode.RevealedFlag, out var rvf) ? rvf : (byte)0));
             // Public PLAYER hideout (supporter-pack beacon): owner + reward, read ONLY for nodes tagged
             // "Player Hideout" (a handful) — plain claimable "Hideout" nodes don't carry these fields.
-            if (Array.IndexOf(resolved.content, Poe2.AtlasNode.PlayerHideoutTag) >= 0)
+            if (rumourRow.RowId == Poe2.AtlasNode.PlayerHideoutRowId || Array.IndexOf(resolved.content, Poe2.AtlasNode.PlayerHideoutTag) >= 0)
             {
                 var (owner, rewardId, reward) = ReadPlayerHideout(el);
                 outNodes[^1] = outNodes[^1] with { HideoutOwner = owner, HideoutRewardId = rewardId, HideoutReward = reward };
@@ -482,6 +489,21 @@ public sealed class Poe2Atlas
         AllTagsResolved = allCached;   // true once every node's tags are cached (seed defaults only then)
         EnsureGraph();                 // (re)read the connection-edge vector once per canvas (cached)
         return true;
+    }
+
+    // EndgameMaps row → map-type id ("DefaultTower"/"DefaultMap"/…), cached per row (static .dat data). Caller holds _nodeLock.
+    private readonly Dictionary<nint, string> _mapTypeCache = new();
+    private string ReadMapType(nint el)
+    {
+        var row = Ptr(el + Poe2.AtlasNode.EndgameMapRow);
+        if (row == 0) return "";
+        if (_mapTypeCache.TryGetValue(row, out var t)) return t;
+        var typeRow = Ptr(row + Poe2.AtlasMapRow.MapType);     // unaligned field — RPM doesn't care
+        var idP = typeRow != 0 ? Ptr(typeRow) : 0;
+        var id = idP != 0 ? _reader.ReadStringUtf16(idP, 48) : "";
+        if (!LooksLikeName(id) || !IsPrintable(id)) id = "";
+        if (_mapTypeCache.Count > 4096) _mapTypeCache.Clear();
+        return _mapTypeCache[row] = id;
     }
 
     /// <summary>The node's Expedition "island rumour" ("Warm but risky...") or "" — el+0x2F0 → EndgameMaps row,
@@ -607,8 +629,8 @@ public sealed class Poe2Atlas
     private long _buttonChildCount; private nint _buttonCanvas;
     private static readonly string[] ButtonKinds = { "Breach", "Forest", "Ocean", "Tower" };
 
-    /// <summary>Region-action-button class detection is STRUCTURAL (vtables drift per patch): +0x308 -> a dat row
-    /// whose +0x00 is a UTF-16 kind name in {Breach, Forest, Ocean, Tower} matching the +0x320 enum. Each foreign
+    /// <summary>Region-action-button class detection is STRUCTURAL (vtables drift per patch): KindRow -> a dat row
+    /// whose +0x00 is a UTF-16 kind name in {Breach, Forest, Ocean, Tower} (+ "_Reveal" on 1.0) matching the Kind enum. Each foreign
     /// vtable is tested once; afterwards it's one vtable compare per child. Grid/kind are cached per element;
     /// only Flags (visibility) is re-read each call.</summary>
     private void TryCollectButton(nint el, nint vt)
@@ -635,13 +657,18 @@ public sealed class Poe2Atlas
 
     private (int kind, string name)? ReadButtonKind(nint el)
     {
-        if (!_reader.TryReadStruct<int>(el + Poe2.AtlasRegionButton.Kind, out var kind) || kind is < 0 or > 3) return null;
+        if (!_reader.TryReadStruct<int>(el + Poe2.AtlasRegionButton.Kind, out var kind) || kind is < 0 or > 7) return null;
         var row = Ptr(el + Poe2.AtlasRegionButton.KindRow);
         if (row == 0) return null;
         var sp = Ptr(row);
         if (sp == 0) return null;
-        var name = _reader.ReadStringUtf16(sp, 16);
-        return name == ButtonKinds[kind] ? (kind, name) : null;
+        var name = _reader.ReadStringUtf16(sp, 32);
+        // 1.0 row ids are "<Kind>_Reveal" (EndgameQuickActionButtons.dat); pre-1.0 they were the bare kind name.
+        if (name.EndsWith(Poe2.AtlasRegionButton.KindRowSuffix, StringComparison.Ordinal))
+            name = name[..^Poe2.AtlasRegionButton.KindRowSuffix.Length];
+        if (kind < ButtonKinds.Length) return name == ButtonKinds[kind] ? (kind, name) : null;
+        // Other quick-action kinds (e.g. 5 = "View_Conqueors_Castle"): accept only once the class is known.
+        return _buttonVtable != 0 && name.Length is >= 3 and <= 32 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? (kind, name) : null;
     }
 
     /// <summary>Read the live atlas nodes AND the region action buttons (boats) found on the same canvas walk,

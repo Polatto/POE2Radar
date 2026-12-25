@@ -166,15 +166,19 @@ public static class FeatureToggles
     /// <summary>F3 opens the control panel. F12 is the Steam screenshot key and F8 the game's: neither can be ours.</summary>
     public const int PanelVk = 0x72;
 
+    /// <summary>Ctrl+F12 opens the in-overlay settings menu. Bare F12 stays Steam's; the whole F12 key is kept out of user
+    /// bindings, since a binding matches the key whatever the modifiers.</summary>
+    public const int MenuVk = 0x7B;
+
     /// <summary>Built-in (hard-wired) overlay hotkeys; a toggle binding on one of these VKs is rejected.
     /// Mirrors RadarApp.HandleHotkeys (F5/F7 paths, F9 quit, F10 atlas route pick,
-    /// F3 control panel) plus the configurable price-unit key (HoverPrice.UnitHotkey, default F11).</summary>
+    /// F3 control panel, Ctrl+F12 settings menu) plus the configurable price-unit key (HoverPrice.UnitHotkey, default F11).</summary>
     public static IReadOnlyList<(int Vk, string Label)> BuiltInHotkeys(RadarSettings s)
     {
         var list = new List<(int, string)>
         {
             (PanelVk, "F3 · control panel"), (0x74, "F5 · route to nearest"), (0x76, "F7 · clear routes"),
-            (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"),
+            (0x78, "F9 · quit overlay"), (0x79, "F10 · atlas route pick"), (MenuVk, "Ctrl+F12 · in-game settings menu"),
         };
         var unit = s.HoverPrice?.UnitHotkey ?? 0;
         if (unit > 0) list.Add((unit, $"{VkName(unit)} · price unit"));

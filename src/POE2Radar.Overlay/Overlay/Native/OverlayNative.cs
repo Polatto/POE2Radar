@@ -261,6 +261,7 @@ internal static partial class OverlayNative
     public const uint WM_APP        = 0x8000;
     public const uint WM_LBUTTONUP  = 0x0202;
     public const uint WM_RBUTTONUP  = 0x0205;
+    public const uint WM_MOUSEWHEEL = 0x020A;
     public const uint NIM_ADD       = 0x0;
     public const uint NIM_DELETE    = 0x2;
     public const uint NIF_MESSAGE   = 0x1;

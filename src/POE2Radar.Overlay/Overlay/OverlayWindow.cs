@@ -43,6 +43,15 @@ public sealed class OverlayWindow : IDisposable
     /// </summary>
     public Action<int, int>? OnClientClick;
 
+    /// <summary>Raised on WM_LBUTTONUP (client coords) — ends a settings-menu drag. Only delivered while the
+    /// window is not click-through.</summary>
+    public Action<int, int>? OnClientRelease;
+
+    /// <summary>Raised on WM_MOUSEWHEEL with the wheel delta (120 per notch). Windows routes the wheel to the window
+    /// under the cursor ("scroll inactive windows", default on), so this arrives while the cursor is over a
+    /// captured (non-click-through) overlay region such as the settings menu.</summary>
+    public Action<int>? OnWheel;
+
     private const uint WmTrayCallback = OverlayNative.WM_APP + 1;
     private const uint MenuExitId = 1, MenuOpenId = 2;
 
@@ -364,6 +373,18 @@ public sealed class OverlayWindow : IDisposable
             var x = (short)(lParam & 0xFFFF);
             var y = (short)((lParam >> 16) & 0xFFFF);
             OnClientClick?.Invoke(x, y);
+            return 0;
+        }
+        if (msg == OverlayNative.WM_LBUTTONUP)
+        {
+            OnClientRelease?.Invoke((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
+            return 0;
+        }
+        if (msg == OverlayNative.WM_MOUSEWHEEL)
+        {
+            // High word of wParam = signed wheel delta; lParam carries SCREEN coords (unused — the menu uses the
+            // polled cursor to decide which region scrolls).
+            OnWheel?.Invoke((short)(((long)wParam >> 16) & 0xFFFF));
             return 0;
         }
         if (msg == OverlayNative.WM_DESTROY)
