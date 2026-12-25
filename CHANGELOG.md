@@ -2,7 +2,7 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
-## Unreleased
+## 0.27.1 (2026-12-25)
 
 ### Fixed
 
