@@ -1442,15 +1442,6 @@ public sealed class RadarApp : IDisposable
         string CurName, int CurCount, double CurEx, string BestName, int BestCount, double BestEx, bool BestIsCurrent,
         ExpeditionDecision Decision, double ValueEx, bool RerollCand);
 
-    private static readonly System.Text.RegularExpressions.Regex ExpModRx = new(
-        @"(\d+)%\s+(increased|reduced)\s+.*Explosive\s+(Placement Range|Radius)",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    // "All Verisium Remnants have at least 6 Rune slots" (wording UNVERIFIED — matched loosely; the texts are logged once per
-    // area as "[expedition] map mods: …" so the real line can be confirmed).
-    private static readonly System.Text.RegularExpressions.Regex ExpRuneSlotRx = new(
-        @"Remnants?\b.*?(?:at least|minimum(?:\s+of)?)\s+(\d+)\s+(?:\w+\s+)?Rune\s*Slots?",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
     /// <summary>Chest kind from a chest marker's MinimapIcons.dat id (✓ live 2026-12-19); "" / non-chest id = ordinary marker.</summary>
     private static ExpeditionTargetKind ExpChestKind(string iconId) => iconId switch
     {
@@ -1911,40 +1902,19 @@ public sealed class RadarApp : IDisposable
             Math.Clamp(cfg.NextCircles, 0, 5), cfg.DetailMaxDist, grand) { Way = steps.Count > 0 ? ExpeditionFuse.Path(startPos, steps[0].Grid, walk) : [] });
     }
 
-    /// <summary>One map-mod UI scan's texts (see <see cref="Poe2Live.ScanExpeditionUi"/>): "% increased/reduced Explosive
-    /// Placement Range / Radius" (summed) and "Remnants have at least N Rune slots" (→ aggressive reroll mode). Committed
-    /// only from a scan that found any expedition text (so repeated scans can't double-count); logged ONCE per area as
-    /// "[expedition] map mods: …" — the overlay has no mod-id read path for area mods, so the texts are what to confirm.</summary>
+    /// <summary>One map-mod UI scan's texts (see <see cref="Poe2Live.ScanExpeditionUi"/>), read by <see cref="ExpeditionMods"/>: explosive range and radius,
+    /// and "Remnants have at least N Rune slots" (→ aggressive reroll mode). Committed only from a scan that found a modifier; until then it looks again.</summary>
     private void ExpParseMapMods(IReadOnlyList<string> rawTexts)
     {
         _expModScans++;
-        var texts = rawTexts.Select(raw => System.Text.RegularExpressions.Regex.Replace(raw, @"\[[^\]|]*\|([^\]]*)\]", "$1"))   // "[A|B]" → "B"
-                            .Where(t => t.Any(char.IsDigit))   // a mod always has a number: the quest "The Grand Expedition" is not one
-                            .Distinct().ToList();
-        if (texts.Count == 0)
+        if (ExpeditionMods.Parse(rawTexts) is not { } mods)
         {
             if (_expModScans >= 4) Console.WriteLine("[expedition] map mods: (no expedition mod text visible in 4 scans)");
             return;
         }
-        float rangePct = 0f, radiusPct = 0f; var slots = 0;
-        foreach (var t in texts)
-        {
-            var mm = ExpModRx.Match(t);
-            if (mm.Success && float.TryParse(mm.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pct))
-            {
-                if (mm.Groups[2].Value.Equals("reduced", StringComparison.OrdinalIgnoreCase)) pct = -pct;
-                if (mm.Groups[3].Value.StartsWith("Placement", StringComparison.OrdinalIgnoreCase)) rangePct += pct; else radiusPct += pct;
-            }
-            var rs = ExpRuneSlotRx.Match(t);
-            if (rs.Success && int.TryParse(rs.Groups[1].Value, out var n)) slots = Math.Max(slots, n);
-            else if (t.Contains("Remnant", StringComparison.OrdinalIgnoreCase) && t.Contains("Rune", StringComparison.OrdinalIgnoreCase)
-                     && t.Contains("slot", StringComparison.OrdinalIgnoreCase)
-                     && System.Text.RegularExpressions.Regex.Match(t, @"\d+") is { Success: true } d && int.TryParse(d.Value, out var n2))
-                slots = Math.Max(slots, n2);   // looser fallback for an unexpected wording
-        }
-        _expModRangePct = rangePct; _expModRadiusPct = radiusPct; _expMinRuneSlots = slots; _expModsSeen = true;
-        Console.WriteLine($"[expedition] map mods: {string.Join(" | ", texts)}");
-        Console.WriteLine($"[expedition] map mods parsed: range {rangePct:+0;-0;0}%, radius {radiusPct:+0;-0;0}%, remnant min rune slots {(slots > 0 ? slots.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—")} → rerolls {(slots >= 5 ? "agressivo" : "conservador")}");
+        _expModRangePct = mods.RangePct; _expModRadiusPct = mods.RadiusPct; _expMinRuneSlots = mods.MinRuneSlots; _expModsSeen = true;
+        Console.WriteLine($"[expedition] map mods: {string.Join(" | ", mods.Lines)}");
+        Console.WriteLine($"[expedition] map mods parsed: range {mods.RangePct:+0;-0;0}%, radius {mods.RadiusPct:+0;-0;0}%, remnant min rune slots {mods.MinRuneSlots}");
     }
 
     private void ExpMarkDetonated(string why)
