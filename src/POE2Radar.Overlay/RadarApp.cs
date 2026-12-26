@@ -4260,9 +4260,11 @@ public sealed class RadarApp : IDisposable
             // Non-Nav marks (Track/Arrow-only rules, hideouts without a Nav rule) are untouched.
             if (_settings.AtlasNavNearestOnly && routed.Count > 0)
             {
+                var open = plan.Results.Where(r => r.Status == "is-source").Select(r => r.Goal).ToHashSet();   // open now: never dimmed
                 for (var i = 0; i < marks.Count; i++)
                 {
                     var m = marks[i];
+                    if (open.Contains(markGrids[i])) continue;
                     if (routed.Contains(markGrids[i])) marks[i] = m with { Focus = 1 };
                     else if (m.Nav) marks[i] = m with { Focus = 2 };
                 }

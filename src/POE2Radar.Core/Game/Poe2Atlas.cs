@@ -278,6 +278,10 @@ public sealed class Poe2Atlas
 
     // ── Live node graph (atlas nodes are UiElements) ─────────────────────────────────────────────
 
+    /// <summary>Whether the map can be run now or is done, from the node's state byte. Only the two lowest bits say it (1 and 2 open, 3 done): the
+    /// bits above them are locks and marks, and a Corrupted Nexus the player could enter read 0x0D (✓ live 2026-12-26).</summary>
+    public static (bool Accessible, bool Completed) Progress(byte state) => ((state & 3) is 1 or 2, (state & 3) == 3);
+
     /// <summary>One live atlas node. <see cref="X"/>/<see cref="Y"/> are the element's RelativePos
     /// (canvas/screen-space units that the game updates live as you pan; project ×scale + origin to draw).</summary>
     public readonly record struct AtlasNodeLive(
@@ -455,8 +459,7 @@ public sealed class Poe2Atlas
                 _currentNodeGrid = (gridX, gridY);
             _reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var uiFlags);
             var visible = ((uiFlags >> Poe2.UiElement.FlagVisibleBit) & 1) != 0;
-            var accessible = state is 1 or 2;
-            var completed = state == 3;
+            var (accessible, completed) = Progress(flags);
             var status = flags;   // full state byte (fork bits: 0x04 locked, 0x10 has content)
             // Resolved (cached): map names and rolled content tags.
             // Budget-limited per call so the first read doesn't hitch the tick; fills in over a few calls.

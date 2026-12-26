@@ -99,7 +99,7 @@ public static class AtlasNav
     /// <paramref name="navSet"/>. Every goal gets a result with a reason (ok / not-in-graph / unreachable /
     /// too-many-hops / is-source / not-nearest / capped). <paramref name="nearestPerRule"/> keeps, for EACH tag of
     /// <paramref name="navSet"/> on its own, only the nearest routable node (one node that is the nearest of two tags gives
-    /// one route) and ignores <paramref name="cap"/>, which otherwise limits the "ok" results (view readability).
+    /// one route; a tag with a goal already open gives none) and ignores <paramref name="cap"/>, which otherwise limits the "ok" results (view readability).
     /// <paramref name="exclude"/> drops nodes from the goal set (e.g. player hideouts the user turned off).
     /// <paramref name="always"/> adds goals that match no tag and are never dropped by "nearest" (highlighted player hideouts).</summary>
     public static Plan Solve(Poe2Atlas atlas, IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, ISet<string> navSet,
@@ -136,6 +136,8 @@ public static class AtlasNav
             foreach (var tag in navSet)
             {
                 var one = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { tag };
+                // One of this tag is already open: that is the nearest, and a route to the next one would only send the player past it.
+                if (results.Any(r => r.Status == "is-source" && Match(one, goalNodes[r.Goal]) != null)) continue;
                 foreach (var r in results)
                 {
                     if (r.Status != "ok") break;   // "ok" results come first, nearest first

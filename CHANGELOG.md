@@ -2,6 +2,13 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## Unreleased
+
+### Fixed
+
+- A map marked in another way by the game, such as a Corrupted Nexus, is read as open when you can run it. No more route around to a map right in front of you.
+- With *Only to the nearest of each*, no route goes to a farther map while one of that kind is already open.
+
 ## 0.27.2 (2026-12-25)
 
 ### Changed
