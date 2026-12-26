@@ -81,8 +81,8 @@ public static class FeatureToggles
         new("groundItems.showRitual", "Ritual tribute values", "Prices", s => s.GroundItems.ShowRitual, (s, v) => s.GroundItems.ShowRitual = v),
         new("hoverPrice.enabled", "Hover price chip", "Prices", s => s.HoverPrice.Enabled, (s, v) => s.HoverPrice.Enabled = v),
         new("hoverPrice.suppressOnRitualTiles", "Hide hover chip on Ritual tiles", "Prices", s => s.HoverPrice.SuppressOnRitualTiles, (s, v) => s.HoverPrice.SuppressOnRitualTiles = v),
-        new("currencyExchange.enabled", "Currency Exchange panel", "Prices", s => s.CurrencyExchange.Enabled, (s, v) => s.CurrencyExchange.Enabled = v),
-        new("currencyExchange.collapsed", "Currency Exchange panel collapsed", "Prices", s => s.CurrencyExchange.Collapsed, (s, v) => s.CurrencyExchange.Collapsed = v),
+        new("currencyExchange.enabled", "Currency Exchange guide", "Prices", s => s.CurrencyExchange.Enabled, (s, v) => s.CurrencyExchange.Enabled = v),
+        new("currencyExchange.collapsed", "Currency Exchange guide collapsed", "Prices", s => s.CurrencyExchange.Collapsed, (s, v) => s.CurrencyExchange.Collapsed = v),
 
         // ── Temple ──
         new("temple.enabled", "Temple guide", "Temple", s => s.Temple.Enabled, (s, v) => s.Temple.Enabled = v, "Where each room card goes, while the Temple Console is open"),

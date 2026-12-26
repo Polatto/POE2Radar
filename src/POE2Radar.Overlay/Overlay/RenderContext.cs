@@ -91,14 +91,6 @@ public readonly record struct LootTagLabel(float X, float Y, float W, float H, s
 /// is the value (stacks include the "(N × unit)" breakdown). Border/emphasis when <see cref="Highlight"/>.</summary>
 public readonly record struct HoverPriceLabel(float X, float Y, float W, float H, string Text, string Sub, bool Highlight);
 
-/// <summary>One row of the Currency Exchange order-book ladder, aggregated at world rate in RadarApp.
-/// <see cref="Ratio"/> is Get/Give for the row; <see cref="Stock"/> is its listed count; <see cref="CumStock"/>
-/// is the running cumulative listed count down the ladder; <see cref="Recommended"/> marks the best (first)
-/// row of its side (drawn highlighted). Carried in <see cref="RenderContext"/> so the renderer just draws it.</summary>
-// One ladder tier: Ratio (normalized want-per-have), Stock/CumStock in SELL units (have-currency), and the
-// tier order's raw integer Give/Get amounts (for "clean lot" whole-number listing suggestions).
-public readonly record struct ExchangeRow(double Ratio, long Stock, long CumStock, bool Recommended, long Give = 0, long Get = 0);
-
 /// <summary>One reward a runeshape monolith will offer (computed BEFORE the panel is opened, from the
 /// device→station read + offline catalog). <see cref="Ex"/> is the priced full-stack value in Exalted
 /// (0 = unpriced); <see cref="Runes"/> is the rune pattern (for tooltips/detail).</summary>
@@ -337,18 +329,7 @@ public sealed record RenderContext(
     ExpeditionPlanView? ExpeditionPlan = null,
     // The planner's "details" hold key is down → every remnant shows its full details (not just the nearest one).
     bool ExpeditionDetail = false,
-    // ── Currency Exchange (Kalguur market) order-book depth panel (screen-space, top-right). Only populated
-    //    when the exchange panel is open; Offered/Wanted are the aggregated ladders, Summary the one-line
-    //    best-ratio/spread header. Mirrors the RuneLabels/Monoliths render-input pattern. ──
-    bool ExchangeOpen = false,
-    IReadOnlyList<ExchangeRow>? ExchangeOffered = null,
-    IReadOnlyList<ExchangeRow>? ExchangeWanted = null,
-    string? ExchangeSummary = null,
-    int ExchangeHaveQty = 0,           // the "I Have" quantity the user is selling (0 = blank/unknown)
-    string? ExchangeFillNote = null,   // the recommended-sale-ratio headline for that quantity
-    float ExchangePanelX = 0f,         // exchange-window screen rect top-left (pin anchor; 0 = default corner)
-    float ExchangePanelY = 0f,
-    bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
+    ExchangeGuideView? ExchangeGuide = null,   // which currency to trade in, while the Currency Exchange is open
     // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
     TempleGuideView? Temple = null,
     // Exalted value + name of the item → text in the chosen price unit (PriceBook.Format).

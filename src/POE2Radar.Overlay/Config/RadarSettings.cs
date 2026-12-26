@@ -653,15 +653,10 @@ public sealed class EssenceSettings
     public double HighlightMinEx { get; set; } = 10.0;   // total value (Exalted) at/above which the marker turns green
 }
 
-/// <summary>
-/// Currency Exchange (Kalguur market) order-book overlay: when the exchange panel is open, draws a
-/// top-right depth panel listing the best offered + wanted ratios and stock. <see cref="MaxRows"/> caps
-/// how many ladder rows each side shows. Mirrors <see cref="GroundItemSettings"/>/<see cref="MonolithSettings"/>.
-/// </summary>
+/// <summary>Guide beside the Currency Exchange: which currency to sell for or buy with.</summary>
 public sealed class CurrencyExchangeSettings
 {
     public bool Enabled { get; set; } = true;
-    public int MaxRows { get; set; } = 8;        // how many ladder rows to draw per side
     public bool Collapsed { get; set; } = false; // card shrunk to a small "expand" tab (click to toggle)
 }
 

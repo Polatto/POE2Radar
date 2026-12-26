@@ -49,13 +49,13 @@ public sealed partial class Poe2Live
                 if (items > 0) continue;
                 var text = ReadStdWString(kid + Poe2.UiElement.Text);
                 if (text.Length is 0 or > 40) continue;
-                if (text.EndsWith("Tribute", StringComparison.Ordinal)) tribute = Digits(text);                     // "2.203 Tribute"
+                if (char.IsAsciiDigit(text[0]) && text.EndsWith("Tribute", StringComparison.Ordinal)) tribute = Digits(text);   // "2.203 Tribute"; a failed defer leaves "Deferring Failed: Insufficient Tribute" behind
                 else if (cn == 1 && text.Length <= 2 && text.All(char.IsAsciiDigit)) { rerolls = Digits(text); dice = el; }
             }
             if (items > most) { most = items; grid = el; }
         }
 
-        var rewards = new List<RitualReward>(); var deferring = 0;
+        var rewards = new List<RitualReward>(); int fees = 0, prices = 0;
         if (grid != 0 && ChildSpan(grid, out var gf, out var gn))
             for (long i = 0; i < gn; i++)
             {
@@ -68,11 +68,11 @@ public sealed partial class Poe2Live
                 {
                     deferred = now == Poe2.Ritual.CostDeferred;
                     if (!deferred) { cost = now; full = price; }
-                    if (cost > 0 && cost * 2 < full) deferring++;           // a deferred item that came back is only a little cheaper; the fee is a tenth
+                    if (cost > 0) { if (cost * 2 < full) fees++; else prices++; }   // the hourglass turns every cost into a fee (a tenth); one item that came back after a defer can be under half by itself
                 }
                 rewards.Add(new RitualReward(rarity, art, name, identified, x, y, w, h, Math.Max(1, stack), cost, full, deferred));
             }
-        return new RitualView(rewards, tribute, rerolls, deferring > 0, Rect(window), Rect(dice), Rect(NamedChild(window, Poe2.Ritual.DeferButton)), Rect(NamedChild(window, Poe2.Ritual.KingButton)));
+        return new RitualView(rewards, tribute, rerolls, fees > prices, Rect(window), Rect(dice), Rect(NamedChild(window, Poe2.Ritual.DeferButton)), Rect(NamedChild(window, Poe2.Ritual.KingButton)));
     }
 
     /// <summary>The visible direct child with this element name, or 0.</summary>

@@ -130,7 +130,7 @@ public sealed class OverlayRenderer : IDisposable
                 DrawHoverPrice(rt, ctx);               // price chip beside the hovered item's tooltip (screen-space)
                 DrawMonolithPanel(rt, ctx);            // nearby-monolith reward list (screen-space)
                 DrawExpeditionPanel(rt, ctx);          // Grand Expedition plan order + totals (screen-space, left)
-                DrawCurrencyExchange(rt, ctx);         // currency-exchange order-book depth panel (top-right, screen-space)
+                if (ctx.ExchangeGuide is { } exchange) DrawExchangeGuide(ctx, exchange);
             }
             if (ctx.Active && ctx.Toast is { Length: > 0 } toast) DrawToast(rt, ctx, toast);
         }
@@ -1220,81 +1220,41 @@ public sealed class OverlayRenderer : IDisposable
 
     private static string Price(RenderContext ctx, double ex, string? item) => ctx.PriceText?.Invoke(ex, item) ?? $"{ex:F0} ex";
 
-    /// <summary>The Currency Exchange "Sell Guide": a TOP-RIGHT panel (only while the exchange is open) that
-    /// answers "what ratio do I list at to get the best return for what I'm selling?". The WANTED side is the
-    /// RECEIVE ladder (your counterparties — what you get per unit sold); rows are best-ratio-first, shown as
-    /// "list ≥ {ratio} → move up to {cumulative}". The best ratio (thin top — only a little fills there) is
-    /// green; the deepest single tier (best ratio you can actually move size at) is amber. A one-line note
-    /// shows the competition (other sellers, the OFFERED side's best). Screen-space; mirrors DrawRuneforge's
-    /// brush/text reuse. NOTE: volume units (raw ListedCount vs ×Give/Get) pending in-game validation.</summary>
-    private void DrawCurrencyExchange(ID2D1RenderTarget rt, RenderContext ctx)
+    /// <summary>The exchange guide, left of the window: what is being traded, the answer, and the currencies compared. Its title opens and closes it.</summary>
+    private void DrawExchangeGuide(RenderContext ctx, ExchangeGuideView v)
     {
-        if (!ctx.ExchangeOpen) return;
-        // OFFERED = orders giving your have-item for your want-item = your actual SELL ladder (the ≤market
-        // rows the game shows). WANTED = the opposite (buy) side. Both already in SELL units (RadarApp).
-        var sell = ctx.ExchangeOffered ?? (IReadOnlyList<ExchangeRow>)Array.Empty<ExchangeRow>();
-        var buy = ctx.ExchangeWanted ?? (IReadOnlyList<ExchangeRow>)Array.Empty<ExchangeRow>();
-        if (sell.Count == 0) return;
-
         var pen = _pen!;
-        float pad = pen.U(12), row = pen.U(20), head = pen.U(36), small = pen.U(18), gap = pen.U(8), arrow = pen.U(16);
-        // Pin to the exchange window: the card sits just LEFT of the panel, top-aligned (fall back to the
-        // top-right corner when the panel screen rect isn't available). Its title bar opens and closes it.
-        var pinned = ctx.ExchangePanelX > 1f;
-        const string title = "Selling guide";
-        var w = ctx.ExchangeCollapsed ? MathF.Round(pen.Width(title, Face.Title) + arrow + pen.U(4) + pad * 2f) : pen.U(320);
-        float x = MathF.Round(pinned ? MathF.Max(4f, ctx.ExchangePanelX - w - pen.U(8)) : ctx.WindowWidth - w - pen.U(10));
-        float y = MathF.Round(pinned ? ctx.ExchangePanelY : pen.U(10));
-
-        const int maxRows = 6;
-        var rowsShown = Math.Min(maxRows, sell.Count);
-        var hasFill = ctx.ExchangeHaveQty > 0 && !string.IsNullOrEmpty(ctx.ExchangeFillNote);
-        float h = ctx.ExchangeCollapsed ? head : head + small + (hasFill ? gap + pen.U(22) : 0f) + gap * 2f + small + row * rowsShown + gap;
+        float pad = pen.U(14), head = pen.U(38), row = pen.U(26), small = pen.U(18), gap = pen.U(8), arrow = pen.U(16), w = pen.U(340), inner = w - pad * 2f;
+        var why = Wrap(v.Why, Face.Body, inner).ToList(); var notes = v.Notes.SelectMany(n => Wrap(n, Face.Small, inner)).ToList();
+        if (v.Collapsed) w = MathF.Min(w, MathF.Round(pen.Width(v.Answer, Face.Strong) + arrow + pen.U(4) + pad * 2f));
+        float h = v.Collapsed ? head : head + pen.U(30) + pen.U(20) * why.Count + (v.Options.Count > 0 ? gap * 2f + small + row * v.Options.Count : 0f) + (notes.Count > 0 ? gap * 2f + small * notes.Count : 0f) + gap;
+        float x = MathF.Round(MathF.Max(4f, v.X - w - pen.U(8))), y = MathF.Round(v.Y), left = x + pad, right = x + w - pad;
+        var tone = v.Change ? Skin.Blue : Skin.Good;
         pen.Plate(new Vortice.RawRectF(x, y, x + w, y + h));
-        pen.Chevron(x + pad - pen.U(3), y + (head - arrow) * 0.5f, arrow, !ctx.ExchangeCollapsed, Skin.Mail);
-        pen.Text(title, Face.Title, x + pad + arrow + pen.U(4), y, head, Skin.Ivory);
+        pen.Chevron(left - pen.U(3), y + (head - arrow) * 0.5f, arrow, !v.Collapsed, Skin.Mail);
+        pen.Text(v.Collapsed ? v.Answer : v.Title, Face.Strong, left + arrow + pen.U(4), y, head, v.Collapsed ? tone : Skin.Ivory2, right - left - arrow - pen.U(4));
         _legendRowRects.Add((new Vortice.RawRectF(x, y, x + w, y + head), "exchange-collapse"));
-        if (ctx.ExchangeCollapsed) return;
+        if (v.Collapsed) return;
 
-        var top = sell[0];
-        // The deepest tier (max marginal volume) gets the amber bar; scale all bars to the largest tier.
-        var deepIdx = 0; long maxStock = 1;
-        for (var i = 0; i < rowsShown; i++) if (sell[i].Stock > maxStock) { maxStock = sell[i].Stock; deepIdx = i; }
-        float lx = x + pad, rx = x + w - pad, cy = y + head;
-
-        // Best sell/buy ratios + spread, at a glance.
-        var sub = $"Sell {top.Ratio:0.##}:1";
-        if (buy.Count > 0 && buy[0].Ratio > 0 && top.Ratio > 0)
-            sub += $", buy {buy[0].Ratio:0.##}:1, spread {Math.Abs(top.Ratio - buy[0].Ratio) / Math.Min(top.Ratio, buy[0].Ratio) * 100.0:0.#}%";
-        pen.Text(sub, Face.Small, lx, cy, small, Skin.Mail, rx - lx);
-        cy += small;
-
-        // The recommended sale ratio for the user's quantity (the one bold element).
-        if (hasFill)
+        var cy = y + head;
+        pen.Text(v.Answer, Face.Title, left, cy - pen.U(4), pen.U(30), tone, inner); cy += pen.U(30);
+        foreach (var l in why) { pen.Text(l, Face.Body, left, cy - pen.U(4), pen.U(20), Skin.Ivory, inner); cy += pen.U(20); }
+        if (v.Options.Count == 0) return;
+        cy += gap; pen.Rule(left, right, cy); cy += gap;
+        float amount = left + inner * 0.62f;   // right edge of the amounts
+        pen.TextRight(v.AmountHead, Face.Small, amount, cy, small, Skin.Mail); pen.TextRight("Worth", Face.Small, right, cy, small, Skin.Mail); cy += small;
+        foreach (var o in v.Options)
         {
-            cy += gap;
-            pen.Text(ctx.ExchangeFillNote!, Face.Strong, lx, cy, pen.U(22), Skin.Blue, rx - lx);
-            cy += pen.U(22);
-        }
-
-        // Depth ladder: ratio | bar ∝ this tier's volume (best = green, deepest = amber) | cumulative.
-        cy += gap;
-        pen.Rule(lx, rx, cy);
-        cy += gap;
-        pen.Text("Rate", Face.Small, lx, cy, small, Skin.Mail);
-        pen.TextRight("Volume so far", Face.Small, rx, cy, small, Skin.Mail);
-        cy += small;
-        float ratioW = pen.U(58), cumW = pen.U(62), barX = lx + ratioW, barMax = rx - cumW - barX;
-        for (var i = 0; i < rowsShown; i++)
-        {
-            var r = sell[i];
-            var mark = i == 0 ? Skin.Good : i == deepIdx ? Skin.Wait : (Color4?)null;
-            var bw = MathF.Max(2f, (float)r.Stock / maxStock * barMax);
-            pen.Fill(new Vortice.RawRectF(barX, cy + pen.U(5), barX + bw, cy + row - pen.U(5)), mark ?? Skin.Edge, 2f);
-            pen.Text($"{r.Ratio:0.##}:1", i == 0 ? Face.Strong : Face.Body, lx, cy, row, mark ?? Skin.Ivory2);
-            pen.TextRight(r.CumStock.ToString("N0"), Face.Body, rx, cy, row, mark ?? Skin.Ivory2);
+            if (o.Best) pen.Fill(new Vortice.RawRectF(x + pen.U(6), cy, x + w - pen.U(6), cy + row), Skin.Good.Fade(0.14f), pen.U(4));
+            var color = o.Best ? Skin.Good : Skin.Ivory2; var face = o.Best ? Face.Strong : Face.Body;
+            var name = pen.Text(o.Currency, face, left, cy, row, color);
+            if (o.Open) pen.Text("selected", Face.Small, left + name + pen.U(6), cy, row, Skin.Mail);
+            pen.TextRight(o.Amount, face, amount, cy, row, color); pen.TextRight(o.Worth, face, right, cy, row, color);
             cy += row;
         }
+        if (notes.Count == 0) return;
+        cy += gap; pen.Rule(left, right, cy); cy += gap;
+        foreach (var n in notes) { pen.Text(n, Face.Small, left, cy, small, Skin.Mail, inner); cy += small; }
     }
 
     /// <summary>

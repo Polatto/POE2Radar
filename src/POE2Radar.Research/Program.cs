@@ -327,6 +327,9 @@ if (HasFlag(args, "--exchange-panel3"))
 if (HasFlag(args, "--exchange-qty"))
     return RunExchangeQty(process, reader, TryGetIntArg(args, "--have") ?? 0, TryGetIntArg(args, "--want") ?? 0);
 
+if (HasFlag(args, "--exchange-watch"))
+    return POE2Radar.Research.ExchangeWatch.Run(process, reader, TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "exchange-watch.txt"), TryGetIntArg(args, "--minutes") ?? 20);
+
 if (HasFlag(args, "--exchange-read"))
     return RunExchangeRead(process, reader);
 

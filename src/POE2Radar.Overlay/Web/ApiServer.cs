@@ -633,7 +633,7 @@ public sealed class ApiServer : IDisposable
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
-        currencyExchange = _settings.CurrencyExchange, // currency-exchange order-book depth panel (enabled / max rows)
+        currencyExchange = _settings.CurrencyExchange, // Currency Exchange guide (enabled / collapsed)
         temple = _settings.Temple, // Temple Console guide
         // Atlas declutter / content-icon / route-chevron options + colour groups (#3/#4/#5/#7).
         atlasHideCompleted = _settings.AtlasHideCompleted,
@@ -1110,7 +1110,6 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<CurrencyExchangeSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.MaxRows = Math.Clamp(parsed.MaxRows, 1, 64);
             c = parsed;
             return true;
         }
@@ -1327,17 +1326,7 @@ public sealed class ApiServer : IDisposable
                 bestEx = m.BestEx, bestName = m.BestName, bestTrade = m.BestTrade, color = m.Color,
                 rewards = m.Rewards.Select(r => new { name = r.Name, count = r.Count, ex = r.Ex, size = r.Size, runes = r.Runes, trade = r.Trade, pending = r.Pending }),
             }),
-            // Currency-exchange live order book (when the exchange panel is open) for the dashboard
-            // depth card + autonomous verification. Ratio = Get/Give; cum = running stock total.
-            currencyExchange = new
-            {
-                open = s.ExchangeOpen,
-                summary = s.ExchangeSummary,
-                haveQty = s.ExchangeHaveQty,
-                fillNote = s.ExchangeFillNote,
-                offered = (s.ExchangeOffered ?? Array.Empty<ExchangeRow>()).Select(r => new { ratio = r.Ratio, stock = r.Stock, cum = r.CumStock, rec = r.Recommended }),
-                wanted = (s.ExchangeWanted ?? Array.Empty<ExchangeRow>()).Select(r => new { ratio = r.Ratio, stock = r.Stock, cum = r.CumStock, rec = r.Recommended }),
-            },
+            currencyExchange = s.ExchangeGuide is not { } eg ? null : new { title = eg.Title, answer = eg.Answer, why = eg.Why, options = eg.Options, notes = eg.Notes },
             // Grand Expedition planner: phase + compact header + the FULL list (the overlay panel shows only the remnants
             // needing action unless its full-list toggle is on). Null when not in a Grand Expedition area / disabled.
             expeditionPlan = s.ExpeditionPlan is not { } ep ? null : new
@@ -1448,13 +1437,7 @@ public sealed record RadarState(
     IReadOnlyList<MonolithMarker>? Monoliths = null,
     // Measured effective render FPS (rolling window) — for verifying the overlay actually hits FpsCap.
     float Fps = 0,
-    // Currency-exchange live order book (when the exchange panel is open): per-side ladder rows + summary.
-    bool ExchangeOpen = false,
-    string ExchangeSummary = "",
-    IReadOnlyList<ExchangeRow>? ExchangeOffered = null,
-    IReadOnlyList<ExchangeRow>? ExchangeWanted = null,
-    int ExchangeHaveQty = 0,
-    string ExchangeFillNote = "",
+    ExchangeGuideView? ExchangeGuide = null,   // null = the Currency Exchange is closed
     // Grand Expedition plan (phase, top line, remnant decisions, full list) — the dashboard's full-list card. Null = none.
     ExpeditionPlanView? ExpeditionPlan = null)
 {

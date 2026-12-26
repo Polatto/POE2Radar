@@ -595,16 +595,18 @@ public static class Poe2
     /// in place as orders fill, so read them LIVE. See <see cref="Poe2CurrencyExchange"/>.</summary>
     public static class CurrencyExchange
     {
-        public const int WantedStockVec  = 0x478; // ✓ StdVector<StockEntry> — the "I Want" side
-        public const int OfferedStockVec = 0x490; // ✓ StdVector<StockEntry> — the "I Have" / offered side
+        public const int WantedStockVec  = 0x478; // ✓ StdVector<StockEntry>: the orders of one side of the pair
+        public const int OfferedStockVec = 0x490; // ✓ StdVector<StockEntry>: the other side. WHICH side the user can take changes with the items (Poe2CurrencyExchange.Sides)
         // StockEntry (stride 0x10): the ratio is Get/Give (derived, not stored). Last entry {0,0,n} = "< rest".
         public const int EntryStride      = 0x10;
         public const int EntryGet         = 0x0; // u16 — amount received
         public const int EntryGive        = 0x2; // u16 — amount given
         public const int EntryListedCount = 0x8; // i32 — listed stock at this order/bucket
-        // The "I Have" quantity the user is selling = the Text of the panel's Nth direct child (the count
-        // input). ✓ live 2026-06-29 (Research --exchange-qty --have 1689 → panel.Children[8].Text="1689").
-        public const int HaveQtyChildIndex = 8;
+        // The panel's own pointers to its parts. ✓ live 2026-12-26 (Research --exchange-read, --eldump): want Divine Orb 4, have Omen 1, 3,200 gold.
+        // A pick button's first child holds the item's name; an element that isn't the exchange never has both buttons, so they also tell the window apart.
+        public const int WantPick = 0x418, WantQty = 0x420, HavePick = 0x438, HaveQty = 0x440;
+        public const int MarketText = 0x4A8;      // "<<market_ratio>> Market Ratio\n<c>{108} : <c>{1}": want : have
+        public const int GoldText = 0x4D0;        // "<<village_gold>> <goldvalue>{3.200}": what the order costs
     }
 
     /// <summary>The world-anchored "items on the ground" label layer (the <c>ItemsOnGroundLabelElement</c>

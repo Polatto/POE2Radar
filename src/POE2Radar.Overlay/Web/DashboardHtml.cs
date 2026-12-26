@@ -799,13 +799,11 @@ internal static class DashboardHtml
           <!-- Currency Exchange depth panel — value/pricing feature, grouped here. -->
           <div class="card">
             <h3>Currency Exchange <span class="tag">&middot; Kalguur market</span></h3>
-            <div class="row"><div class="rl">Enabled<small>show the order-book depth panel when the exchange is open</small></div>
+            <div class="row"><div class="rl">Enabled<small>which currency to trade in, while the exchange is open</small></div>
               <label class="sw"><input type="checkbox" data-ce="enabled"><span class="track"></span><span class="knob"></span></label></div>
-            <div class="row"><div class="rl">Panel collapsed<small>shrink the depth panel to a small expand tab (same as clicking it)</small></div>
+            <div class="row"><div class="rl">Panel collapsed<small>show only the answer (same as clicking the title)</small></div>
               <label class="sw"><input type="checkbox" data-ce="collapsed"><span class="track"></span><span class="knob"></span></label></div>
-            <div class="row"><div class="rl">Max rows<small>ladder rows to show per side</small></div>
-              <input class="numin" type="number" step="1" min="1" max="64" data-ce="maxRows"></div>
-            <div class="row"><div class="rl hint-row">When the in-game Currency Exchange is open, a top-right panel lists the best offered/wanted ratios + depth (the best row of each side is highlighted).</div></div>
+            <div class="row"><div class="rl hint-row">While the Currency Exchange is open, a card beside it says which currency sells the item for more, or buys it for less.</div></div>
           </div>
         </div>
         <div style="margin-top:18px; height:14px"><span class="saved" id="savedMsg2">&#10003; saved to config</span></div>

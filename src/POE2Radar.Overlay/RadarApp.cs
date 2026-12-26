@@ -97,15 +97,10 @@ public sealed class RadarApp : IDisposable
     }
     private volatile RuneRender _runeRender = RuneRender.Closed;
 
-    // ── Currency Exchange (Kalguur market) order-book depth: same lock-free published-record idiom as
-    //    Runeforge. Built on the world thread (panel read + ladder aggregation), read by the render thread.
-    //    ExchangeRow is defined in RenderContext.cs so the ctx can carry it directly. ──
-    private sealed record ExchangeRender(bool Open, IReadOnlyList<ExchangeRow> Offered, IReadOnlyList<ExchangeRow> Wanted,
-        string Summary, int HaveQty, string FillNote, float PanelX, float PanelY, bool Collapsed)
-    {
-        public static readonly ExchangeRender Closed = new(false, Array.Empty<ExchangeRow>(), Array.Empty<ExchangeRow>(), "", 0, "", 0f, 0f, false);
-    }
-    private volatile ExchangeRender _exchangeRender = ExchangeRender.Closed;
+    // ── Currency Exchange guide: built on the world thread, read by the render thread (null = closed). ──
+    private volatile ExchangeGuideView? _exchangeGuide;
+    private readonly Pricing.ExchangeFeed _exchangeFeed = new();       // GGG's public averages of the last hour
+    private readonly Dictionary<(string Want, string Have), (double Best, DateTime At)> _exchangeSeen = new();   // best orders of the pairs opened lately. World thread.
 
     // ── Ritual tribute-shop priced-reward labels: same lock-free published-record idiom. Built on the world
     //    thread (read the 5 reward tiles' item entities + price each), drawn by the render thread on each tile.
@@ -905,7 +900,7 @@ public sealed class RadarApp : IDisposable
         }
         if (!ReferenceEquals(_runeRender, RuneRender.Closed)) _runeRender = RuneRender.Closed;
         if (!ReferenceEquals(_ritualRender, RitualRender.Closed)) _ritualRender = RitualRender.Closed;
-        if (!ReferenceEquals(_exchangeRender, ExchangeRender.Closed)) _exchangeRender = ExchangeRender.Closed;
+        _exchangeGuide = null;
         if (!ReferenceEquals(_lootTags, LootTagRender.Empty)) _lootTags = LootTagRender.Empty;
         _templeView = null;
     }
@@ -1010,133 +1005,22 @@ public sealed class RadarApp : IDisposable
         return name.Length > 0 ? name : null;
     }
 
-    /// <summary>Read the open Currency Exchange (Kalguur market) order book (cheap when closed — the reader
-    /// returns <c>Book.Closed</c> without a panel) and publish an aggregated depth ladder per side for the
-    /// renderer to draw in the top-right corner. OFFERED ("I Have") is sorted best-ratio-first (Ratio
-    /// descending), WANTED ("I Want") best-first too (Ratio ascending); the "&lt; rest" everything-below bucket
-    /// is excluded from the drawn rows. Mirrors <see cref="UpdateRuneforge"/>'s gate→read→publish shape. World thread.</summary>
-    private void UpdateCurrencyExchange(nint inGameState)
+    /// <summary>While the Currency Exchange is open: which currency to sell the chosen item for, or to buy it with. The rule is <see cref="ExchangeAdvisor"/>,
+    /// the words <see cref="ExchangeGuide"/>. World thread.</summary>
+    private void UpdateCurrencyExchange(nint inGameState, nint areaInstance)
     {
-        var cfg = _settings.CurrencyExchange;
-        if (!cfg.Enabled)
-        {
-            if (!ReferenceEquals(_exchangeRender, ExchangeRender.Closed)) _exchangeRender = ExchangeRender.Closed;
-            return;
-        }
-        var book = _exchange.Read(inGameState);
-        if (!book.Open)
-        {
-            if (!ReferenceEquals(_exchangeRender, ExchangeRender.Closed)) _exchangeRender = ExchangeRender.Closed;
-            return;
-        }
-
-        // Build the OFFERED ladder — the orders the user actually transacts with. Validated live 2026-06-29
-        // (Research --exchange-read, Exalt→Divine): each OFFERED entry is a counterparty selling the user's
-        // WANT currency. The user PAYS `Get` units of their HAVE currency and RECEIVES `Give` units of their
-        // WANT currency, so rate = Get/Give = HAVE-per-WANT (LOWER is the better price for the user), and
-        // `ListedCount` is that order's depth in HAVE currency (the cap on how much the user can pay into it).
-        // Sort cheapest-rate-first (the order the game fills) and accumulate HAVE-currency depth. The "< rest"
-        // everything-below bucket is dropped from the drawn rows.
-        static List<ExchangeRow> BuildSellLadder(IReadOnlyList<Poe2CurrencyExchange.StockEntry> side)
-        {
-            var priced = new List<Poe2CurrencyExchange.StockEntry>(side.Count);
-            foreach (var e in side) if (!e.IsRest && e.Get > 0 && e.Give > 0 && e.ListedCount > 0) priced.Add(e);
-            priced.Sort((a, b) => a.Ratio.CompareTo(b.Ratio));   // Ratio = Get/Give = have-per-want; cheapest first
-            var rows = new List<ExchangeRow>(priced.Count);
-            long cum = 0;
-            for (var i = 0; i < priced.Count; i++)
-            {
-                long depthHave = priced[i].ListedCount;          // depth in HAVE currency (what the user pays)
-                cum += depthHave;
-                rows.Add(new ExchangeRow(priced[i].Ratio, depthHave, cum, Recommended: i == 0, Give: priced[i].Give, Get: priced[i].Get));
-            }
-            return rows;
-        }
-
-        var offered = BuildSellLadder(book.Offered);
-        // WANTED = competing buyers (people paying their HAVE for the user's WANT). For the spread display only,
-        // express their bid in the SAME have-per-want unit: a WANTED entry GETS `Get` want-units and GIVES
-        // `Give` have-units, so its bid = Give/Get. Highest bid first.
-        var wanted = new List<ExchangeRow>();
-        {
-            var bids = new List<Poe2CurrencyExchange.StockEntry>(book.Wanted.Count);
-            foreach (var e in book.Wanted) if (!e.IsRest && e.Get > 0 && e.Give > 0 && e.ListedCount > 0) bids.Add(e);
-            bids.Sort((a, b) => (b.Give / (double)b.Get).CompareTo(a.Give / (double)a.Get));
-            long cum = 0;
-            foreach (var e in bids) { var rate = e.Give / (double)e.Get; cum += e.ListedCount; wanted.Add(new ExchangeRow(rate, e.ListedCount, cum, Recommended: false, Give: e.Give, Get: e.Get)); }
-        }
-
-        var bestOfferedRatio = offered.Count > 0 ? offered[0].Ratio : 0.0;   // best (cheapest) price the user pays
-        var bestWantedRatio = wanted.Count > 0 ? wanted[0].Ratio : 0.0;      // best competing buy bid
-
-        // Summary (API + subtitle source): best price each side + the spread between them, all have-per-want.
-        var parts = new List<string>(3);
-        if (offered.Count > 0) parts.Add($"buy @ {bestOfferedRatio:0.##}:1");
-        if (wanted.Count > 0) parts.Add($"bid {bestWantedRatio:0.##}:1");
-        if (offered.Count > 0 && wanted.Count > 0 && bestOfferedRatio > 0 && bestWantedRatio > 0)
-        {
-            var spreadPct = System.Math.Abs(bestOfferedRatio - bestWantedRatio) / System.Math.Min(bestOfferedRatio, bestWantedRatio) * 100.0;
-            parts.Add($"spread {spreadPct:0.#}%");
-        }
-
-        // RECOMMENDED FILL (the headline): simulate the game filling the user's "I Have" quantity against the
-        // sell ladder, cheapest tier first, accumulating the WANT units received (= pay / rate). Then recommend
-        // the clean WHOLE-want-unit result: the HAVE spent to receive exactly `whole` want units, the blended
-        // rate, and any HAVE left over. (e.g. 1000 exalt → "spend 974 → get 2  @ 487:1  ·  26 left".)
-        var fillNote = "";
-        var haveQty = book.HaveQty;
-        if (offered.Count > 0)
-        {
-            if (haveQty <= 0)
-            {
-                fillNote = $"Best rate {bestOfferedRatio:0.##}:1. Fill in I Have.";
-            }
-            else
-            {
-                long remaining = haveQty;   // HAVE-currency still to spend
-                double received = 0;        // WANT-currency received (fractional)
-                foreach (var r in offered)
-                {
-                    if (remaining <= 0) break;
-                    long pay = System.Math.Min(remaining, r.Stock);   // r.Stock = HAVE-currency depth at this tier
-                    if (r.Ratio > 0) received += pay / r.Ratio;       // want received = have paid / (have-per-want)
-                    remaining -= pay;
-                }
-                var whole = (long)System.Math.Floor(received);
-                if (whole <= 0)
-                {
-                    // not even one whole want-unit fills — show the fractional result + effective rate
-                    var eff = received > 0 ? (haveQty - remaining) / received : bestOfferedRatio;
-                    fillNote = $"{haveQty:N0} gives {received:0.##} ({eff:0.##}:1)";
-                }
-                else
-                {
-                    // HAVE needed for exactly `whole` want units: re-sweep, stopping once `whole` is reached.
-                    long payForWhole = 0; double acc = 0;
-                    foreach (var r in offered)
-                    {
-                        if (acc >= whole || r.Ratio <= 0) break;
-                        var needWant = whole - acc;                                  // want units still needed
-                        var canWant = System.Math.Min(needWant, r.Stock / r.Ratio);  // want available at this tier
-                        payForWhole += (long)System.Math.Ceiling(canWant * r.Ratio); // have for that
-                        acc += canWant;
-                    }
-                    var effRate = payForWhole / (double)whole;
-                    var leftover = haveQty - payForWhole;
-                    fillNote = leftover > 0
-                        ? $"Spend {payForWhole:N0}, get {whole:N0} ({effRate:0.##}:1), {leftover:N0} left"
-                        : $"Spend {payForWhole:N0}, get {whole:N0} ({effRate:0.##}:1)";
-                }
-            }
-        }
-        // Pin anchor: the exchange panel's screen rect (read live on its own element) so the renderer can
-        // place the card at the panel's top-left. Falls back to (0,0) → renderer uses its default corner.
-        float panelX = 0f, panelY = 0f;
-        if (book.PanelAddr != 0 && _live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var px, out var py, out _, out _))
-        { panelX = px; panelY = py; }
-
-        _exchangeRender = new ExchangeRender(true, offered, wanted, string.Join(" · ", parts), haveQty, fillNote,
-            panelX, panelY, _settings.CurrencyExchange.Collapsed);
+        var book = _settings.CurrencyExchange.Enabled ? _exchange.Read(inGameState) : Poe2CurrencyExchange.Book.Closed;
+        if (!book.Open) { _exchangeGuide = null; return; }
+        _exchangeFeed.Poll(_live.LeagueName(areaInstance) ?? "");
+        var now = DateTime.UtcNow;
+        if (book.Best > 0) _exchangeSeen[(book.Want, book.Have)] = (book.Best, now);
+        var rates = _exchangeFeed.Rates;
+        var advice = ExchangeAdvisor.Advise(new ExchangeOrder(book.Want, book.Have, book.WantQty, book.HaveQty, book.Best), rates,
+            (want, have) => _exchangeSeen.TryGetValue((want, have), out var s) && now - s.At < TimeSpan.FromMinutes(5) ? s.Best : null);
+        if (advice is null || !_live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var x, out var y, out _, out _)) { _exchangeGuide = null; return; }
+        var open = Array.IndexOf(ExchangeAdvisor.Currencies, book.Want) >= 0 ? book.Want : book.Have;
+        _exchangeGuide = ExchangeGuide.Build(advice, open, book is { Gold: > 0, WantQty: > 0 } ? book.Gold / (double)book.WantQty : 0,
+            rates is null && _exchangeFeed.Waiting, rates is not null, x, y, _settings.CurrencyExchange.Collapsed);
     }
 
     private double _ritualFee = 0.1;      // share of the price the game asks to defer; passives change it, so it is learned from the window
@@ -2117,7 +2001,6 @@ public sealed class RadarApp : IDisposable
         var snap = _world;
         var ar = _atlasRender;
         var rr = _runeRender;
-        var ex = _exchangeRender;
         var rit = _ritualRender;
         var mr = _monoRender;
         var lt = _lootTags;
@@ -2289,7 +2172,7 @@ public sealed class RadarApp : IDisposable
         _state = new RadarState(inGame, snap.AreaHash, snap.AreaLevel, map.IsVisible, map.Zoom, player,
             snap.Entities, snap.Landmarks, _hpPct, _manaPct, _esPct,
             snap.AreaCode, _charName, snap.CharLevel, _worldMs, _renderMs, mr.Markers, _fps,
-            ex.Open, ex.Summary, ex.Offered, ex.Wanted, ex.HaveQty, ex.FillNote,
+            _exchangeGuide,
             _expPlanRender is { View: { } epState } eprState && eprState.AreaHash == snap.AreaHash ? epState : null);
 
         var realActive = _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd;
@@ -2387,17 +2270,7 @@ public sealed class RadarApp : IDisposable
             ExpeditionDetail: ExpeditionPlannerSettings.DetailHeld,
             ShowMonolithPanel: _settings.Monoliths.ShowPanel,
             MonolithPanelCollapsed: _settings.Monoliths.PanelCollapsed,
-            // Currency Exchange order-book depth panel (screen-space; only when the exchange panel is open).
-            // RenderContext can't reference the private ExchangeRender record, so pass its pieces.
-            ExchangeOpen: ex.Open,
-            ExchangeOffered: ex.Open ? ex.Offered : null,
-            ExchangeWanted: ex.Open ? ex.Wanted : null,
-            ExchangeSummary: ex.Open ? ex.Summary : null,
-            ExchangeHaveQty: ex.Open ? ex.HaveQty : 0,
-            ExchangeFillNote: ex.Open ? ex.FillNote : null,
-            ExchangePanelX: ex.Open ? ex.PanelX : 0f,
-            ExchangePanelY: ex.Open ? ex.PanelY : 0f,
-            ExchangeCollapsed: ex.Open && ex.Collapsed,
+            ExchangeGuide: _exchangeGuide,
             Temple: _templeView,
             PriceText: _priceBook.Format,
             OverlayHidden: !_settings.OverlayEnabled,
@@ -2542,8 +2415,8 @@ public sealed class RadarApp : IDisposable
         UpdateRitualRewards(inGameState);
 
         // Currency Exchange (Kalguur market) order book — cheap when the panel is closed (the reader returns
-        // Book.Closed without resolving). Publishes its own _exchangeRender bundle.
-        UpdateCurrencyExchange(inGameState);
+        // Book.Closed without resolving). Publishes _exchangeGuide.
+        UpdateCurrencyExchange(inGameState, areaInstance);
         UpdateTemple(inGameState);
 
         // Loot-tag value chips — throttled, invisible-subtree-pruned UI scan; matches tag text → price.

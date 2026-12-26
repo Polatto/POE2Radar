@@ -2,6 +2,18 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## 0.28.0 (2026-12-26)
+
+### Changed
+
+- The card beside the **Currency Exchange** is new. It tells you which currency sells your item for more, or buys it for less, counting only the whole coins your quantity really gets. The other currencies use the game's own average of the last hour. It needs the game in English.
+
+### Fixed
+
+- The Ritual guide no longer disappears after a defer that failed for lack of tribute.
+- One reward that got much cheaper after being deferred no longer makes the guide think the hourglass is on.
+- The Currency Exchange card no longer shows up with nonsense over other windows.
+
 ## 0.27.3 (2026-12-26)
 
 ### Fixed

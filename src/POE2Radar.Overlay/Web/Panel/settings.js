@@ -218,9 +218,8 @@ export const PAGES = [
         { path: 'groundItems.showRuneforge', name: 'Runeforge prices' },
       ] },
       { title: 'Currency Exchange', rows: [
-        { path: 'currencyExchange.enabled', name: 'Panel with the best rates', help: 'Shows up when you open the Currency Exchange.' },
-        { path: 'currencyExchange.collapsed', name: 'Rates panel collapsed' },
-        { path: 'currencyExchange.maxRows', ...num(1, 64), name: 'Rows on each side' },
+        { path: 'currencyExchange.enabled', name: 'Currency Exchange guide', help: 'Tells you which currency sells an item for more, or buys it for less.' },
+        { path: 'currencyExchange.collapsed', name: 'Currency Exchange guide collapsed' },
       ] },
     ],
   },

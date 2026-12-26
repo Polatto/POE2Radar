@@ -100,6 +100,9 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   cost of each offer, deferred ones, hourglass on), `RitualPlanner.cs` is the rule (pure logic), `RadarApp.UpdateRitualRewards` prices and plans,
   `Overlay/RitualGuide.cs` writes the text. Probes with the window open: Research `--ritual-shop` (what we read), `--ritual-cost N` (finds the cost field again
   from one known cost), `--ritual-watch --out dir` (records every change).
+- Currency Exchange guide (`currencyExchange.*`): `Core/Game/Poe2CurrencyExchange.cs` reads the window (items, quantities, gold, orders), `ExchangeAdvisor.cs` is the rule (pure logic, whole
+  units only), `Pricing/ExchangeFeed.cs` gets GGG's public hourly averages for the pairs that are not open, `RadarApp.UpdateCurrencyExchange` ties them and `Overlay/ExchangeGuide.cs` writes the
+  text. The game swaps the two order lists depending on the items: `Poe2CurrencyExchange.Sides` tells them apart by price. Research `--exchange-watch --out file` records every change of the window.
 - `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).

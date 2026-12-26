@@ -76,6 +76,8 @@ Fixes and additions so far:
 - **Ritual guide** — with the Ritual Favours window open, suggests the next click: take, defer, reroll or give the tribute to
   the king. It uses the exact cost of each offer, the tribute and the rerolls left, all read from memory, and shows nothing when one
   of them can't be read (dashboard *Prices* page, *Ritual guide*).
+- **Currency Exchange guide** — beside the open exchange, tells which currency sells your item for more, or buys it for less,
+  counting only the whole coins your quantity really gets (dashboard *Prices* page). Needs the game in English.
 - **Atlas sub-tabs** — the dashboard Atlas tab is split into *Maps*, *Expeditions* and *Player
   Hideouts* (the chosen sub-tab is remembered). The hideout table no longer jumps back to the top on
   its 3-second refresh (it only re-renders when the data changes and keeps scroll and focus).
