@@ -133,6 +133,11 @@ public sealed partial class MarketScout(ScoutWorld world)
     private const double OrderDrift = 0.12, SamePrice = 0.01, DropThatTells = 0.1;
     private const long ReviewAfter = 20 * Min, ProbeEvery = 180 * Min, ForgetAfter = 24 * 60 * Min, RefusedWait = 60 * Min;
 
+    // Hunt: one search only, for items that sell in less than a minute. It ends by itself and, past half of the site's 6-hour allowance, goes back to the normal pace.
+    private const long HuntPace = 15 * Sec, HuntLasts = 60 * Min;
+    private const double HuntUse = 0.5;
+    private const double HuntOrderSlack = 1.1;   // with every listing in divine the site's order is the price order: no need to open the ones just over the maximum
+
     public const string Empty = "vazio", Paused = "pausado", NoGame = "sem-jogo", Scanning = "procurando", Yielding = "cedendo", Blocked = "bloqueado", Error = "erro";
 
     private readonly Lock _gate = new(), _saving = new();
@@ -141,13 +146,14 @@ public sealed partial class MarketScout(ScoutWorld world)
     private string _listName = "", _currentId = "", _lastState = "";
     private long _blockedUntil, _errorUntil, _nextAt;
     private int _errors; private bool _busy;
+    private (string Id, long Until) _hunt = ("", 0);
 
     // ── The list ──
 
     /// <summary>What has to survive closing the radar.</summary>
     public JsonObject Export()
     {
-        lock (_gate) return new JsonObject { ["versao"] = 1, ["codigoNome"] = _listName, ["bloqueadoAte"] = _blockedUntil, ["buscas"] = JsonSerializer.SerializeToNode(_searches), ["achados"] = JsonSerializer.SerializeToNode(_finds) };
+        lock (_gate) return new JsonObject { ["versao"] = 1, ["codigoNome"] = _listName, ["bloqueadoAte"] = _blockedUntil, ["caca"] = _hunt.Id.Length > 0 ? new JsonObject { ["id"] = _hunt.Id, ["ate"] = _hunt.Until } : null, ["buscas"] = JsonSerializer.SerializeToNode(_searches), ["achados"] = JsonSerializer.SerializeToNode(_finds) };
     }
 
     public void Load(JsonObject? data)
@@ -158,6 +164,7 @@ public sealed partial class MarketScout(ScoutWorld world)
         {
             _listName = data["codigoNome"]?.ToString() ?? "";
             _blockedUntil = Math.Min((long)Num(data["bloqueadoAte"]), world.Now() + 6 * 60 * Min);   // a clock that was ahead must not stop it for days
+            _hunt = data["caca"] is JsonObject h ? (h["id"]?.ToString() ?? "", Math.Min((long)Num(h["ate"]), world.Now() + HuntLasts)) : ("", 0);
             _searches = Each<ScoutSearch>(data["buscas"]).Where(s => s.Id.Length > 0 && s.Query != null && s.Max.Value > 0).Take(MaxSearches).ToList();
             _finds = Each<ScoutFind>(data["achados"]).Where(f => f.Key.Length > 0).Take(MaxFinds).ToList();
         }
@@ -181,13 +188,16 @@ public sealed partial class MarketScout(ScoutWorld world)
         Persist();
     }
 
-    public void Remove(string id) { lock (_gate) _searches.RemoveAll(s => s.Id == id); Persist(); }
+    public void Remove(string id) { lock (_gate) { _searches.RemoveAll(s => s.Id == id); if (_hunt.Id == id) _hunt = ("", 0); } Persist(); }
 
-    public void Change(string id, bool? active = null, bool? high = null, ScoutPrice? max = null)
+    public void Change(string id, bool? active = null, bool? high = null, ScoutPrice? max = null, bool? hunt = null)
     {
         lock (_gate)
         {
             if (_searches.Find(s => s.Id == id) is not { } s) return;
+            // Hunting turns the search on; turning it off ends the hunt.
+            if (hunt == true) { _hunt = (id, world.Now() + HuntLasts); active = true; }
+            else if ((hunt == false || active == false) && _hunt.Id == id) _hunt = ("", 0);
             s.Active = active ?? s.Active; s.High = high ?? s.High;
             // A new maximum shows listings that already existed: the next round counts as the first ("already listed"), not as news.
             if (max is { Value: > 0 }) { s.Max = max; s.Last = 0; s.First = true; }
@@ -241,20 +251,26 @@ public sealed partial class MarketScout(ScoutWorld world)
 
     private long BlockedUntil() => Math.Max(_blockedUntil, world.Slack(false).BlockedUntil);
     private bool FirstSweep() => _searches.Exists(s => s.Active && s.Last == 0);
-    private bool MayAsk() => world.StandAside().Length == 0 && world.Slack(FirstSweep()).Free && world.Now() - world.LastPriceCheck() >= PriceTurn;
-    private long Pace() => FirstSweep() ? PaceFirst : PaceBase + (long)(PaceExtra * Math.Clamp(world.Slack(false).LongUse, 0, 1));
+    /// <summary>The search being hunted, while its time runs and the site accepts it.</summary>
+    private ScoutSearch? Hunted() => _hunt.Until > world.Now() ? _searches.Find(s => s.Id == _hunt.Id && s.Active && s.Problem.Length == 0) : null;
+    private bool MayAsk() => world.StandAside().Length == 0 && world.Slack(FirstSweep() || Hunted() != null).Free && world.Now() - world.LastPriceCheck() >= PriceTurn;
+    private long Pace()
+    {
+        var use = Math.Clamp(world.Slack(false).LongUse, 0, 1); var hunting = Hunted() != null;
+        return hunting && use < HuntUse ? HuntPace : FirstSweep() && !hunting ? PaceFirst : PaceBase + (long)(PaceExtra * use);
+    }
 
     /// <summary>What the screens get: everything but the queries and the listings already seen.</summary>
     public JsonObject Summary()
     {
         lock (_gate)
         {
-            var t = world.Now(); var state = StateNow(); var league = world.League();
+            var t = world.Now(); var state = StateNow(); var league = world.League(); var hunted = Hunted()?.Id;
             var list = new JsonArray(); foreach (var s in _searches)
             {
                 var c = s.Copy(); c.Query = null; c.Order = []; c.Seen = []; var o = JsonSerializer.SerializeToNode(c)!.AsObject();
                 foreach (var hidden in new[] { "consulta", "ordem", "visto", "sondadoEm" }) o.Remove(hidden);
-                if (s.League.Length == 0) o["liga"] = league; list.Add((JsonNode)o);
+                o["cacaAte"] = s.Id == hunted ? _hunt.Until : 0; if (s.League.Length == 0) o["liga"] = league; list.Add((JsonNode)o);
             }
             return new JsonObject
             {
@@ -273,6 +289,7 @@ public sealed partial class MarketScout(ScoutWorld world)
     /// <summary>The most overdue one; high priority gets overdue twice as fast.</summary>
     private ScoutSearch? Pick()
     {
+        if (Hunted() is { } hunted) return hunted;
         var t = world.Now();
         return _searches.Where(s => s.Active && (s.Problem.Length == 0 || t - s.Last >= RefusedWait)).MaxBy(s => (s.Last > 0 ? t - s.Last : long.MaxValue / 8) * (s.High ? 2 : 1));
     }
@@ -329,10 +346,11 @@ public sealed partial class MarketScout(ScoutWorld world)
 
     /// <summary>Which listings are worth opening this round. The site sorts by its own conversion, which isn't the market's (150 exalted lands between 22
     /// and 23 chaos): that is what the slacks are for.</summary>
-    private static (List<string> Open, bool More) ToOpen(List<string> ids, Dictionary<string, ScoutSeen> seen, double max, long t, List<string> order)
+    private static (List<string> Open, bool More) ToOpen(List<string> ids, Dictionary<string, ScoutSeen> seen, double max, long t, List<string> order, bool hunting)
     {
+        var slack = hunting && ids.TrueForAll(id => !seen.TryGetValue(id, out var v) || v.Div == null || v.Currency == "divine") ? HuntOrderSlack : OrderSlack;
         var news = new List<string>();
-        foreach (var id in ids) { if (!seen.TryGetValue(id, out var v)) news.Add(id); else if (v.Div > max * OrderSlack) break; }
+        foreach (var id in ids) { if (!seen.TryGetValue(id, out var v)) news.Add(id); else if (v.Div > max * slack) break; }
         // A listing that went past a cheaper one since the last round: one of the two changed its price.
         var before = new Dictionary<string, int>(); for (var i = 0; i < order.Count; i++) before[order[i]] = i;
         var known = ids.FindAll(id => seen.TryGetValue(id, out var v) && v.Div != null); var moved = new List<string>();
@@ -362,7 +380,8 @@ public sealed partial class MarketScout(ScoutWorld world)
         var max = InDiv(b.Max, rates) ?? throw new TradeException("exchange rates unavailable");
         var r = await world.Search(league, WithMax(b.Query!, max, exalted)).ConfigureAwait(false);
         var t = world.Now(); var seen = b.Seen.ToDictionary(p => p.Key, p => p.Value); var news = new List<ScoutFind>(); var updates = new Dictionary<string, (ScoutPrice Price, double Div)>();
-        var (open, more) = ToOpen(r.Ids, seen, max, t, b.Order);
+        bool hunting; lock (_gate) hunting = Hunted()?.Id == b.Id;
+        var (open, more) = ToOpen(r.Ids, seen, max, t, b.Order, hunting);
         if (open.Count > 0)
         {
             var items = new Dictionary<string, JsonNode>(); foreach (var x in await world.Listings(open, r.Id).ConfigureAwait(false)) if (x?["id"] != null) items[x["id"]!.ToString()] = x;

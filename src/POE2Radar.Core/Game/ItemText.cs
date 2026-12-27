@@ -165,6 +165,7 @@ public static partial class ItemText
     /// <summary>The lines of a modifier, plain and with the roll's range next to each number that can vary: "+118(100-119) to maximum Life".</summary>
     private static (List<string> Plain, List<string> Shown) Lines(ItemModFact m, ItemTables.Mod? known, Dictionary<string, int> map, List<string> unread, List<string>? ready = null)
     {
+        if (Affinities.Line(m.Id, m.Values) is { } affinity) return ([affinity], [affinity]);
         List<string> Render(IReadOnlyList<int> v) => ItemModTranslator.Shared.RenderMod(m.Id, v).SelectMany(l => l.Replace("\r", "").Split('\n')).Select(l => l.Trim()).ToList();
         var lines = ready ?? Render(m.Values); List<string>? lo = null, hi = null;
         if (known != null && known.Ranges.Length == m.Values.Count && known.Ranges.Any(r => r.Min != r.Max)) { lo = Render(known.Ranges.Select(r => r.Min).ToList()); hi = Render(known.Ranges.Select(r => r.Max).ToList()); }

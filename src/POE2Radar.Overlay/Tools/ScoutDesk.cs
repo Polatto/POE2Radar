@@ -174,7 +174,7 @@ public sealed class ScoutDesk : IDisposable
             case "search": var one = Search(); return new JsonObject { ["id"] = one.Id, ["nome"] = one.Name, ["slot"] = one.Slot, ["teto"] = JsonSerializer.SerializeToNode(one.Max), ["consulta"] = one.Query?.DeepClone() };
             case "edit": if (!_scout.Replace(S("id"), ScoutCode.Manual(b?["entry"]))) Search(); break;
             case "remove": _scout.Remove(S("id")); break;
-            case "change": _scout.Change(S("id"), Flag(b?["patch"]?["ativa"]), Flag(b?["patch"]?["alta"]), ScoutCode.Max(b?["patch"]?["teto"])); break;
+            case "change": _scout.Change(S("id"), Flag(b?["patch"]?["ativa"]), Flag(b?["patch"]?["alta"]), ScoutCode.Max(b?["patch"]?["teto"]), Flag(b?["patch"]?["caca"])); break;
             case "enable": _settings.MarketScout.Enabled = S("on") == "true"; _settings.Save(); _scout.Resume(); break;
             case "clear": _scout.ClearFinds(); break;
             case "dismiss": _scout.Dismiss(S("key")); break;
