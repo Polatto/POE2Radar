@@ -62,6 +62,7 @@ public static class Poe2
         public const int SleepingEntities = 0x760;  // 1.0 Steam (upstream) candidate: second entity-tree sentinel. Pre-1.0 fork: 0x728.
         public const int TerrainMetadata  = 0x940;  // 1.0 Steam (upstream): inline terrain constructor; grid vectors retain 0xD0..0x118. Pre-1.0 fork: 0x8F8.
         public const int CurrentAreaLevel = 0x0D0;  // ✓ live 2026-12-25 (level 80 in Client.txt "Generating level"): 0x0CC read 0 since the 12-23 patch. Pre-1.0 fork: 0xC4.
+        public const int Seed             = 0x4CC;  // ✓ live 2026-12-30: equals the seed Client.txt prints (repeated at +0x4D0); two areas checked. Only the area recorder reads it.
         public const int InstanceSequence = 0x8E0;  // 1.0 Steam (upstream): incrementing client counter copied by the area constructor
     }
 
@@ -761,9 +762,9 @@ public static class Poe2
     public static class AtlasRegionButton
     {
         public const nint VtableRva = 0x30F8918; // reference only (2026-11-25); detection is structural
-        public const int KindRow    = 0x308;     // ptr → EndgameRegionActionButtons.dat row; row+0x00 → UTF-16 "Ocean"/"Forest"/"Breach"/"Tower"
-        public const int GridPos    = 0x318;     // int x, y — grid of the node the button sits on (same space as AtlasNode.GridPos)
-        public const int Kind       = 0x320;     // int enum: 0 Breach, 1 Forest, 2 Ocean (Expedition boat), 3 Tower
+        public const int KindRow    = 0x310;     // ✓ 2026-12-29 (4944/4944 buttons; was 0x308): ptr → EndgameQuickActionButtons.dat row; row+0x00 → UTF-16 "Ocean_Reveal"/"Forest_Reveal"/"Breach_Reveal"/"Tower_Reveal"/"Station_Conquerors_Commander"
+        public const int GridPos    = 0x320;     // ✓ 2026-12-29 (was 0x318): int x, y — grid of the node the button sits on (same space as AtlasNode.GridPos)
+        public const int Kind       = 0x308;     // ✓ 2026-12-29 (was 0x320): int enum 0 Breach, 1 Forest, 3 Tower, 6 Commander seen live; 2 Ocean (boat) not seen since the move
         public const int KindOcean  = 2;
         public const int BlockShift = 4;         // 16×16 grid blocks
     }

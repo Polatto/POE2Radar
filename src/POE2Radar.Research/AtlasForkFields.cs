@@ -178,14 +178,14 @@ internal static class AtlasForkFields
             Console.WriteLine($"  reward? +0x{off:X3}  {h.n}  e.g. {h.ex}{(off == Poe2.AtlasNode.PlayerHideoutReward ? "   <= committed" : "")}");
 
         // ── Region action buttons (boats): canvas children of another class whose +KindRow → row → "Ocean"/... ──
-        Console.WriteLine("\n[AtlasRegionButton] non-node canvas children with a ptr → row → {Breach,Forest,Ocean,Tower}:");
-        string[] kinds = { "Breach", "Forest", "Ocean", "Tower" };
+        Console.WriteLine("\n[AtlasRegionButton] non-node canvas children with a ptr → row → {Breach,Forest,Ocean,Tower}_Reveal:");
+        string[] kinds = { "Breach_Reveal", "Forest_Reveal", "Ocean_Reveal", "Tower_Reveal" };
         var btnHits = new Dictionary<int, int>(); var btnEls = new List<(nint el, int off, string kind)>();
         foreach (var el in Kids(canvas).Where(e => P(e) != nodeVt))
             for (var off = 0x200; off <= 0x480; off += 8)
             {
                 var row = P(el + off); if (row == 0) continue;
-                var k = S(P(row), 16);
+                var k = S(P(row), 40);
                 if (Array.IndexOf(kinds, k) >= 0) { btnHits[off] = btnHits.GetValueOrDefault(off) + 1; btnEls.Add((el, off, k)); }
             }
         foreach (var (off, n) in btnHits.OrderByDescending(k => k.Value).Take(3))
@@ -196,7 +196,7 @@ internal static class AtlasForkFields
             var btns = btnEls.Where(b => b.off == kOff).ToList();
             var nodeGrids = new HashSet<(int, int)>();
             foreach (var el in nodes) if (r.TryReadStruct<int>(el + Poe2.AtlasNode.GridPos, out var gx) && r.TryReadStruct<int>(el + Poe2.AtlasNode.GridPos + 4, out var gy)) nodeGrids.Add((gx, gy));
-            for (var off = kOff; off <= kOff + 0x40; off += 4)
+            for (var off = kOff - 0x10; off <= kOff + 0x40; off += 4)
             {
                 int enumOk = 0, gridOk = 0;
                 foreach (var (el, _, kind) in btns)
@@ -205,7 +205,7 @@ internal static class AtlasForkFields
                     if (r.TryReadStruct<int>(el + off, out var gx) && r.TryReadStruct<int>(el + off + 4, out var gy) && nodeGrids.Contains((gx, gy))) gridOk++;
                 }
                 if (enumOk == btns.Count) Console.WriteLine($"  Kind enum +0x{off:X3}  {enumOk}/{btns.Count}{(off == Poe2.AtlasRegionButton.Kind ? "   <= committed" : "")}");
-                if (gridOk >= btns.Count * 0.9) Console.WriteLine($"  GridPos  +0x{off:X3}  {gridOk}/{btns.Count} on a node grid{(off == Poe2.AtlasRegionButton.GridPos ? "   <= committed" : "")}");
+                if (gridOk >= btns.Count * 0.2) Console.WriteLine($"  GridPos  +0x{off:X3}  {gridOk}/{btns.Count} on a node grid{(off == Poe2.AtlasRegionButton.GridPos ? "   <= committed" : "")}");
             }
             Console.WriteLine($"  kinds: {string.Join(" ", btns.GroupBy(b => b.kind).Select(g => $"{g.Key}={g.Count()}"))}");
         }

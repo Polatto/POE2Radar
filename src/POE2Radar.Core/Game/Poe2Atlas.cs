@@ -55,7 +55,12 @@ public sealed class Poe2Atlas
         if (code.Contains("HildaCampsite", StringComparison.Ordinal) || code.Contains("Wildwood", StringComparison.Ordinal)) return "Unique";
         if (code.Contains("Merchant", StringComparison.Ordinal)) return "Merchant";
         if (code.Contains("Unique", StringComparison.Ordinal)) return "Unique";
+        // The Breach league's Hive Fortress / Hive Colony are ChayulaLeague_Tower(Boss): they reveal nothing.
+        if (code.StartsWith("ChayulaLeague_", StringComparison.Ordinal)) return "Normal";
         if (code.Contains("Tower", StringComparison.Ordinal)) return "Tower";
+        // The open-Atlas towers have no "Tower" in the id (WorldAreas tag map_tower, poe2db 2026-12-29). Lost Towers and Sinking Spire
+        // (MapSwampTower) are caught above; "Precursor Tower" is only the quest one and the ones on the Fortress walls.
+        if (code is "MapAlpineRidge" or "MapBluff" or "MapMesa") return "Tower";
         return "Normal";
     }
 
@@ -612,12 +617,13 @@ public sealed class Poe2Atlas
     private readonly HashSet<nint> _nonButtonVt = new();       // vtables already rejected by the structural check
     private nint _buttonVtable;                                // detected region-button class (0 = not yet)
     private long _buttonChildCount; private nint _buttonCanvas;
-    private static readonly string[] ButtonKinds = { "Breach", "Forest", "Ocean", "Tower" };
+    private static readonly string[] ButtonKinds = { "Breach_Reveal", "Forest_Reveal", "Ocean_Reveal", "Tower_Reveal" };
 
-    /// <summary>Region-action-button class detection is STRUCTURAL (vtables drift per patch): +0x308 -> a dat row
-    /// whose +0x00 is a UTF-16 kind name in {Breach, Forest, Ocean, Tower} matching the +0x320 enum. Each foreign
-    /// vtable is tested once; afterwards it's one vtable compare per child. Grid/kind are cached per element;
-    /// only Flags (visibility) is re-read each call.</summary>
+    /// <summary>Region-action-button class detection is STRUCTURAL (vtables drift per patch): KindRow -> a dat row
+    /// whose +0x00 is a UTF-16 name: {Breach, Forest, Ocean, Tower}_Reveal matching the Kind enum, or another button of the same
+    /// class (Station_Conquerors_Commander, kind 6). Each foreign vtable is tested once; afterwards it's one vtable compare per
+    /// child. Grid/kind are cached per element; only a boat's Flags (visibility) are re-read, and only boats are kept: the
+    /// atlas holds thousands of hidden Tower_Reveal ones (4904 on 2026-12-29).</summary>
     private void TryCollectButton(nint el, nint vt)
     {
         if (_buttonVtable == 0)
@@ -636,23 +642,25 @@ public sealed class Poe2Atlas
             c = (gx, gy, k.Value.kind, k.Value.name);
             _buttonCache[el] = c;
         }
+        if (c.kind != Poe2.AtlasRegionButton.KindOcean) return;
         _reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var fl);
         _buttons.Add(new AtlasBoatButton(el, c.gx, c.gy, c.kind, c.name, ((fl >> Poe2.UiElement.FlagVisibleBit) & 1) != 0));
     }
 
     private (int kind, string name)? ReadButtonKind(nint el)
     {
-        if (!_reader.TryReadStruct<int>(el + Poe2.AtlasRegionButton.Kind, out var kind) || kind is < 0 or > 3) return null;
+        if (!_reader.TryReadStruct<int>(el + Poe2.AtlasRegionButton.Kind, out var kind) || kind is < 0 or > 32) return null;
         var row = Ptr(el + Poe2.AtlasRegionButton.KindRow);
         if (row == 0) return null;
         var sp = Ptr(row);
         if (sp == 0) return null;
-        var name = _reader.ReadStringUtf16(sp, 16);
-        return name == ButtonKinds[kind] ? (kind, name) : null;
+        var name = _reader.ReadStringUtf16(sp, 40);
+        var ok = kind < ButtonKinds.Length ? name == ButtonKinds[kind] : name.StartsWith("Station_", StringComparison.Ordinal);
+        return ok ? (kind, name) : null;
     }
 
     /// <summary>Read the live atlas nodes AND the region action buttons (boats) found on the same canvas walk,
-    /// as one consistent snapshot. <paramref name="buttonsOut"/> is cleared + filled (all kinds, visible or not).</summary>
+    /// as one consistent snapshot. <paramref name="buttonsOut"/> is cleared + filled (boats only, visible or not).</summary>
     public List<AtlasNodeLive> ReadNodes(nint inGameState, List<AtlasBoatButton> buttonsOut)
     {
         lock (_nodeLock)
