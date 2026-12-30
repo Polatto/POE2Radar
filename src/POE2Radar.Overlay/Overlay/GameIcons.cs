@@ -62,7 +62,7 @@ public static class GameIcons
         ("TownPortal", "Portal"), ("AreaTransition", "Entrance"), ("QuestChests", "QuestObject"), ("QuestObjects", "QuestObject"),
         ("ReforgingBench", "CraftingBenchIcon"), ("TransmutationBench", "CraftingBenchIcon"), ("MapDevice", "MapDevice"),
         ("Shrine", "ShrineActive"), ("LeagueRitual", "RitualRune"), ("RitualRune", "RitualRune"), ("Breach", "Breach"), ("BrequelInitiator", "Breach"),
-        ("EinharQuestMarker", "QuestObject"), ("Monsters/NPC/", "NPC"), ("Essence", "Essence"), ("MiscellaneousObjects/Monolith", "Essence"), ("Abyss", "AbyssPitActive"),
+        ("EinharQuestMarker", "QuestObject"), ("Monsters/NPC/", LandmarkLook.Person), ("Essence", "Essence"), ("MiscellaneousObjects/Monolith", "Essence"), ("Abyss", "AbyssPitActive"),
     };
     // Terrain tiles: free-form names, so only the words that say what the place is.
     private static readonly (string Term, string Icon)[] TileTerms =
@@ -71,7 +71,7 @@ public static class GameIcons
         ("transition", "Entrance"), ("stairs", "Entrance"), ("treasure", "HeistPathChest"),
     };
 
-    // The face of each NPC that has a portrait in the game (faces.txt: path, tab, icon). Guards and passers-by have none and keep the game's X.
+    // The face of each NPC that has a portrait in the game (faces.txt: path, tab, icon). Guards and passers-by have none: they get the silhouette, because the game's X does not say "person".
     private static readonly Lazy<Dictionary<string, string>> Faces = new(() =>
     {
         using var s = new StreamReader(typeof(GameIcons).Assembly.GetManifestResourceStream("gameicons/faces.txt")!);
@@ -105,7 +105,7 @@ public static class GameIcons
     public static string? For(in Poe2Live.EntityDot e, string? choice)
     {
         if (choice != null) return Has(choice) ? choice : null;
-        if (e.Category == Poe2Live.EntityCategory.Npc && (!Has(e.IconId) || e.IconId.Equals("NPC", StringComparison.OrdinalIgnoreCase))) return Face(e.Metadata) ?? "NPC";
+        if (e.Category == Poe2Live.EntityCategory.Npc && (!Has(e.IconId) || e.IconId.Equals("NPC", StringComparison.OrdinalIgnoreCase))) return Face(e.Metadata) ?? LandmarkLook.Person;
         if (Has(e.IconId)) return e.IconComplete ? Finished(e.IconId) : e.IconId;
         return e.Category switch
         {

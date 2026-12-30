@@ -14,7 +14,7 @@ public static class LandmarkLook
     public sealed record Look(string? Icon, string Name, string Detail, bool Main);
 
     public const string Exit = "Entrance", Boss = "ConquerorsBossActive", Reward = "RewardGenericItems", Gems = "RewardGems", Currency = "RewardCurrency",
-        Bench = "CraftingBenchIcon", Person = "NPC", Objective = "QuestObject", Waypoint = "Waypoint";
+        Bench = "CraftingBenchIcon", Person = "FacePerson", Objective = "QuestObject", Waypoint = "Waypoint";
 
     private static readonly ConcurrentDictionary<(string, string), Look> Known = new();
     private static readonly Lazy<HashSet<string>> Zones = new(() => ZoneGuide.Shared.Names.Select(Plain).Where(n => n.Length > 3).ToHashSet(StringComparer.Ordinal));

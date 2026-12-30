@@ -76,6 +76,20 @@ def face(portrait, name):
     return Image.merge("RGBA", (r, g, b, ImageChops.multiply(a, disc))).resize((CELL, CELL), Image.LANCZOS)
 
 
+def person():
+    """Head and shoulders, for the NPCs without a portrait. Ivory: gold is what treasure looks like, and a guard should not outshine a quest NPC."""
+    n = CELL * 8
+    shape, disc = Image.new("L", (n, n)), Image.new("L", (n, n))
+    draw = ImageDraw.Draw(shape)
+    draw.ellipse((60, 322, 452, 800), fill=255)
+    draw.rounded_rectangle((212, 250, 300, 360), 30, fill=255)
+    draw.ellipse((166, 92, 346, 312), fill=255)
+    ImageDraw.Draw(disc).ellipse((4, 4, n - 5, n - 5), fill=255)
+    out = Image.composite(Image.new("RGB", (n, n), (140, 134, 120)), Image.new("RGB", (n, n), (226, 220, 204)), Image.linear_gradient("L").resize((n, n))).convert("RGBA")
+    out.putalpha(ImageChops.multiply(shape, disc))
+    return out.resize((CELL, CELL), Image.LANCZOS)
+
+
 faces, face_of = {}, {}
 with tempfile.TemporaryDirectory() as tmp:
     read(tmp, "Data/Balance/NPCs.datc64", "Data/Balance/NPCPortraits.datc64")
@@ -109,6 +123,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for name, file in sorted(art.items()):
         with Image.open(Path(tmp) / Path(file).name) as dds:
             faces[name] = face(dds.convert("RGBA"), Path(file).stem)
+    faces["FacePerson"] = person()
 
 with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["node", HERE / "read-game-files.mjs", GAME, tmp, "Data/Balance/MinimapIcons.datc64", "Art/2DArt/Minimap/Player.dds", *TEMPLE.values()], check=True, cwd=HERE)
