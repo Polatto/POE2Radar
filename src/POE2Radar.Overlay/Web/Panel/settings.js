@@ -237,7 +237,7 @@ export const PAGES = [
   },
   { id: 'regex', title: 'Regex', icon: 'search', group: 2, lead: 'Stash and vendor searches. Star the ones you want in the game: F6 opens the menu, you pick one and paste it with Ctrl+F, Ctrl+V.', keywords: 'regex search stash vendor maps waystone tablet relic' },
   { id: 'hotkeys', title: 'Hotkeys', icon: 'keys', group: 3, lead: 'A key to turn each feature on and off in the game.', keywords: 'shortcut hotkey key bind' },
-  { id: 'diagnostics', title: 'Diagnostics', icon: 'diag', group: 3, lead: 'Record a problem and send it to the developers.', keywords: 'log bug error zip snapshot version update' },
+  { id: 'diagnostics', title: 'Diagnostics', icon: 'diag', group: 3, lead: 'Record a problem and send it to the developers.', keywords: 'log bug error zip snapshot version update record areas campaign league new' },
 ];
 
 /** Shown in the sidebar on every page. */
@@ -255,6 +255,7 @@ export const ROWS = [
   ...HP_BARS.map(b => ({ path: b.path, name: b.name, page: 'monsters', section: 'Health bar' })),
   { path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
   { path: 'atlasHideoutOthers', name: 'Any other reward', help: 'Divine, Chaos, Mageblood, currency and unique rewards of a hideout', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
+  { path: 'recordAreas', name: 'Area recorder', help: 'Leave it on while you play something new. It saves what each area is made of, so new objectives and broken markers can be found later.', page: 'diagnostics' },
   { path: 'autoUpdate', name: 'Update when the radar opens', help: 'Off, it only tells you when there is a new version.', page: 'diagnostics' },
   { path: 'marketScout.enabled', name: 'Market scout', help: 'Off, it stops asking the trade site. Your searches stay.', page: 'market', tab: 'searches' },
   { path: 'regexMenu.enabled', name: 'Regex menu in the game', help: 'F6 lists your starred searches. Picking one copies it.', page: 'regex' },

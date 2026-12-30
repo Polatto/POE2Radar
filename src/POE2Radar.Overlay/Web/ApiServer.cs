@@ -86,6 +86,9 @@ public sealed class ApiServer : IDisposable
     /// <summary>Price check and regex (/tools-api/): set once the radar has them.</summary>
     public Tools.ToolsHub? Tools { get; set; }
 
+    /// <summary>The area recorder, for what /api/diag/status says about it.</summary>
+    public Diagnostics.AreaRecorder? Recorder { get; init; }
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly JsonSerializerOptions JsonIndented = new(Json) { WriteIndented = true };
 
@@ -1341,13 +1344,14 @@ public sealed class ApiServer : IDisposable
     }
 
     /// <summary>Current session log path (redacted) + size, for the dashboard Diagnostics tab.</summary>
-    private static object DiagStatus() => new
+    private object DiagStatus() => new
     {
         logPath = Diagnostics.RadarLog.Redact(Diagnostics.RadarLog.SessionPath),
         logBytes = Diagnostics.RadarLog.SessionBytes,
         logCapBytes = Diagnostics.RadarLog.MaxSessionBytes,
         capped = Diagnostics.RadarLog.Capped,
         exportDir = Diagnostics.RadarLog.Redact(Diagnostics.RadarLog.ExportDir),
+        areas = Recorder is { } r ? new { current = r.Status.Current, files = r.Status.Files, folder = Diagnostics.RadarLog.Redact(r.Folder) } : null,
     };
 
     private static object? SafePart(Func<object?> f)

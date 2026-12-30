@@ -1074,6 +1074,7 @@ public sealed partial class Poe2Live
         if (areaInstance == _landmarksKey && _landmarks is not null) return _landmarks;
         if (!TryTileTable(terrain, out var tilesX, out var first, out var count)) return Array.Empty<Landmark>();
         _landmarks = ScanLandmarks(AreaCode(areaInstance), tilesX, first, count);
+        AddRooms(_landmarks, areaInstance);
         _landmarksKey = areaInstance;
         return _landmarks;
     }

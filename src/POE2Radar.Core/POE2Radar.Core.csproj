@@ -22,6 +22,7 @@
     <EmbeddedResource Include="Game\expedition2_recipes.json" />
     <EmbeddedResource Include="Game\atlas_maps.json" />
     <EmbeddedResource Include="Game\atlas_content.json" />
+    <EmbeddedResource Include="Game\room_plans.json.gz" LogicalName="room_plans.json.gz" />
   </ItemGroup>
 
 </Project>

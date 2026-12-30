@@ -140,6 +140,16 @@ internal sealed class OverlayPen : IDisposable
         _brush.Color = color;
         _rt.DrawTextLayout(new NumVec2(px, py), l, _brush);
     }
+    /// <summary>A name on a soft dark plate, for a mark on the map: <paramref name="name"/>, then <paramref name="detail"/> in a quieter colour.</summary>
+    public void Tag(string name, string detail, float x, float midY)
+    {
+        float h = U(19), pad = U(6), gap = detail.Length > 0 ? U(6) : 0f, w = Width(name, Face.Small), d = detail.Length > 0 ? Width(detail, Face.Small) : 0f;
+        x = MathF.Round(x); var y = MathF.Round(midY - h * 0.5f);
+        Fill(new RawRectF(x, y, x + pad * 2f + w + gap + d, y + h), Skin.Steel.Fade(0.72f), U(4));
+        Text(name, Face.Small, x + pad, y, h, Skin.Ivory);
+        if (detail.Length > 0) Text(detail, Face.Small, x + pad + w + gap, y, h, Skin.Mail);
+    }
+
     private static readonly (float, float)[] Around = { (-1, 0), (1, 0), (0, -1), (0, 1), (1, 1), (0, 2) };
 
     public void Fill(RawRectF r, Color4 color, float radius = 0f)

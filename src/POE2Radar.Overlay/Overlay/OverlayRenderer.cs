@@ -1492,12 +1492,14 @@ public sealed class OverlayRenderer : IDisposable
                 var color = tr != null ? ParseColor(tr.Color, tr.Opacity) : defColor;
                 var size  = tr?.Size ?? lmStyle.Size;
                 var p = Project(new NumVec2(lm.Center.X, lm.Center.Y), player, center, scale);
-                var icon = tr?.Icon is { } pick ? (GameIcons.Has(pick) ? pick : null) : GameIcons.ForPath(lm.Path);
-                var r = DrawMark(rt, ctx, icon, shape, color, size, p);
                 // Rule label wins; else curated friendly label (if enabled); else the derived name.
                 var label = tr?.Label is { Length: > 0 } rl ? rl
                           : (ctx.UseCuratedLandmarks && lm.CuratedName is { } c ? c : lm.Name);
-                if (color.A > 0f) _pen!.Loose(label, Face.Body, p.X + r + _pen.U(7), p.Y, Skin.Ivory);
+                var look = LandmarkLook.For(lm.Path, label);
+                var icon = tr?.Icon is { } pick ? (GameIcons.Has(pick) ? pick : null) : tr != null ? GameIcons.ForPath(lm.Path) ?? look.Icon : look.Icon ?? GameIcons.ForPath(lm.Path);
+                if (tr is null && look.Main) size += 1.5f;          // bosses and rewards stand out a little from the exits
+                var r = DrawMark(rt, ctx, icon, shape, color, size, p);
+                if (color.A > 0f) _pen!.Tag(look.Name, look.Detail, p.X + r + _pen.U(4), p.Y);
             }
         }
 
@@ -1587,7 +1589,8 @@ public sealed class OverlayRenderer : IDisposable
         Ring(rt, p, side * 0.58f + 3.5f * _pen!.S, PathColor(slot), 2f);
     }
 
-    private static string? TargetIcon(RenderContext ctx, NavTarget t) => ctx.GameIcons ? GameIcons.ForPath(t.MatchKey) : null;
+    private static string? TargetIcon(RenderContext ctx, NavTarget t)
+        => !ctx.GameIcons ? null : t.MatchKey.EndsWith(".tdt", StringComparison.OrdinalIgnoreCase) ? LandmarkLook.For(t.MatchKey, t.Name).Icon ?? GameIcons.ForPath(t.MatchKey) : GameIcons.ForPath(t.MatchKey);
 
     /// <summary>Side in pixels of a game icon for a rule size (the 2–14 px radius the drawn shapes use).</summary>
     private float IconSide(RenderContext ctx, float size) => (14f + size * 2.7f) * _pen!.S * ctx.GameIconScale;

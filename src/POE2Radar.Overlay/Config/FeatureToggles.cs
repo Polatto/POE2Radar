@@ -40,6 +40,7 @@ public static class FeatureToggles
             "Draw even when PoE2 is not focused"),
 
         new("autoUpdate", "Update when it opens", "Overlay", s => s.AutoUpdate, (s, v) => s.AutoUpdate = v, "Installs a newer version from GitHub when the program opens"),
+        new("recordAreas", "Area recorder", "Overlay", s => s.RecordAreas, (s, v) => s.RecordAreas = v, "Saves what each area is made of, to find new objectives and broken markers"),
 
         // ── Radar ──
         new("showTerrain", "Terrain", "Radar", s => s.ShowTerrain, (s, v) => s.ShowTerrain = v, "Walkable-terrain bitmap"),
@@ -150,7 +151,7 @@ public static class FeatureToggles
     {
         "atlasRulesInitialized", "atlasTargetsSeeded", "atlasIslandRulesMigrated", "atlasGroupsSeeded",
         "abyssRuleSeeded", "iconDefaultsApplied", "iconDefaultsApplied2", "ruleCleanupV1", "mechanicLabelsV1",
-        "groundDefaultsV2", "iconSizesV1", "builtInTileRulesSeeded", "waygateRuleV2", "oneBlastV1", "essenceRuleV1", "breachRuleV1", "breachDefenceRuleV1", "abyssRuleV1", "suppliesRuleV1",
+        "groundDefaultsV2", "iconSizesV1", "landmarkLookV1", "builtInTileRulesSeeded", "waygateRuleV2", "oneBlastV1", "essenceRuleV1", "breachRuleV1", "breachDefenceRuleV1", "abyssRuleV1", "suppliesRuleV1",
         "atlasDrawAll",            // debug: draw every atlas node
         "showPath", "drawAllLandmarkPaths", // legacy reserved flags, never wired (showNavPaths is the live one)
         // Per-icon Enabled flags other than the landmark layer only seed the display rules on first run;

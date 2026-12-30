@@ -14,6 +14,9 @@ public sealed class RadarSettings
     /// <summary>Install a newer version when the program opens (<see cref="Updater"/>). Off = only tell about it.</summary>
     public bool AutoUpdate { get; set; } = true;
 
+    /// <summary>Save what each area is made of while playing (<see cref="Diagnostics.AreaRecorder"/>), to find new objectives and broken markers later.</summary>
+    public bool RecordAreas { get; set; }
+
     // ── Feature flags. Every on/off feature is listed in Config/FeatureToggles.cs (dashboard Hotkeys tab +
     //    toggle hotkeys) — register any new bool there. (ShowPath / DrawAllLandmarkPaths: legacy, unwired.) ──
     public bool HideJunk { get; set; } = false;
@@ -237,6 +240,9 @@ public sealed class RadarSettings
     // One-time guard: bumps the monster Magic/Rare/Unique rule sizes — the detailed Fang/Claw/Skull glyphs
     // need ~1.5× the size the old flat shapes used to be legible at radar scale.
     public bool IconSizesV1 { get; set; }
+
+    /// <summary>One-time: the pink diamond of the landmarks became a small game icon (only when it was never changed).</summary>
+    public bool LandmarkLookV1 { get; set; }
     // One-time guard: folds the built-in tracked-tile rules (DisplayRules.BuiltInTileRules — currently the
     // WaygateDevice waygate) into existing display_rules.json configs. Additive; set true after seeding so a
     // user who deletes the rule keeps it gone. Fresh configs get them via DisplayRules.BuildDefault.
@@ -774,7 +780,7 @@ public sealed class RadarStyles
     public IconStyle Poi           { get; set; } = new("MapPin",  "#8CBFFF", 0.80f, 3.6f);
 
     // Tile landmarks (shape marker + text label at the group centroid).
-    public IconStyle Landmark      { get; set; } = new("Diamond", "#F259F2", 1.00f, 5.0f);
+    public IconStyle Landmark      { get; set; } = new("Circle", "#C4CBCE", 1.00f, 2.5f);
 
     // Metadata-matched overrides (first enabled match wins). Seeded with common PoE2 mechanics.
     public List<MechanicStyle> Mechanics { get; set; } = new()

@@ -126,6 +126,13 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 - Updates (`autoUpdate`): `Updater.cs` checks, downloads, verifies and swaps the exe; `Program.cs` does it before anything starts and `StartNewVersion` opens the new one (`--updated --after <pid>`);
   `RadarApp.WatchForUpdatesAsync` tells about a version that comes out later and `POST /api/update` is the button. It needs a release with `POE2Radar-vX.Y.Z-win-x64.zip` holding `POE2Radar.Overlay.exe`, whose
   own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Development builds never replace themselves.
+- Area recorder (`recordAreas`, Diagnostics page, off by default): `Diagnostics/AreaRecorder.cs` saves one gzipped JSON per area instance in `logs/areas/` (tile grid, objects with their icon and states over
+  time, rare and unique monsters, the way walked; never other players), on its own thread and reader, from `Core/Game/Poe2Live.Record.cs`. It exists to find new objectives and broken landmarks after a patch without stopping
+  in each area. The game keeps an objective's icon ("G2_10_1_RashidaActive", "...Inactive" once done) on an object WITHOUT a position, so `Entities()` never lists it: the position comes from the room plan in the game files.
+- Room plans (campaign objectives without a tile of their own): `Core/Game/RoomPlans.cs` finds a room in the loaded tile grid by its plan (pure logic; turned or mirrored, 95% of the plan's weight, one place only) and
+  `Poe2Live.Place` joins it with the curated table: the table's name stays, the mark moves to the objective. `room_plans.json.gz` holds 326 plans of acts 1 to 6, built from the installed game by `tools/room-plans/regenerate.py`
+  (after a patch that touches the campaign; names come from the game's title cards, rewards from the quest flag). Unknown tiles count as plain ground: fill tiles are in no tile list.
+- Landmark look: `Core/Game/LandmarkLook.cs` decides from the curated label (then the tile file) which game icon a landmark gets and splits "Kabala (+2 Passive)" into name and detail; `OverlayPen.Tag` writes it. Pure logic.
 - Built-in keys: `FeatureToggles.BuiltInHotkeys`. Never F12 (Steam screenshot) or F8 (the game's own).
 - Ground prices on hover (`groundItems.onlyOnHover`): `Overlay/GroundHover.cs`.
 - Prices: every price on screen goes through `Pricing/PriceBook.Format(ex, item)`. Pass the item's name: a currency is never measured in itself.

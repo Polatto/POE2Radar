@@ -150,7 +150,7 @@ async function fromGame(add) {
     const k = e.category + e.metadata; if (seen.has(k)) continue; seen.add(k);
     items.push({ kind: 'entity', type: TYPES[e.category] || e.category, name: e.name || last(e.metadata), sub: e.metadata, rule: () => ({ ...base, name: e.name || last(e.metadata), categories: [e.category], match: [last(e.metadata)], shape: 'Star', color: '#ffd926' }) });
   }
-  for (const p of tiles.tiles) items.push({ kind: 'tile', type: TYPES.Tile, name: last(p), sub: p, rule: () => ({ ...base, name: last(p), categories: ['Tile'], match: [last(p)], shape: 'Diamond', color: '#f259f2', size: 5, navigable: true }) });
+  for (const p of tiles.tiles) items.push({ kind: 'tile', type: TYPES.Tile, name: last(p), sub: p, rule: () => ({ ...base, name: last(p), categories: ['Tile'], match: [last(p)], shape: 'Circle', color: '#c4cbce', size: 2.5, navigable: true }) });
   for (const [m, who] of mods) items.push({ kind: 'mod', type: 'Mod', name: m, sub: [...who].slice(0, 4).join(', '), rule: () => ({ ...base, name: m, categories: ['Monster'], mods: [m], shape: 'Star', color: '#26d9c0' }) });
   items.forEach(i => { i.text = norm(`${i.name} ${i.sub} ${i.type}`); });
   draw();

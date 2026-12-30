@@ -303,6 +303,7 @@ public sealed class RadarApp : IDisposable
     public void RequestShutdown() => _shutdown = true;
 
     private readonly Tools.ToolsHub? _tools;   // price check (F2) and regex menu (F6)
+    private readonly Diagnostics.AreaRecorder _recorder;   // setting recordAreas; its own thread and reader
     private readonly PanelWindow? _panel;   // the control panel's own window; null = open the dashboard in the browser
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, PanelWindow? panel = null, Updater? updater = null, bool justUpdated = false)
@@ -663,6 +664,12 @@ public sealed class RadarApp : IDisposable
             _settings.IconSizesV1 = true; _settings.Save();
             Console.WriteLine($"Display rules: bumped {n} monster icon size(s) for glyph legibility.");
         }
+        if (!_settings.LandmarkLookV1)
+        {
+            if (_settings.Styles.Landmark is { Shape: "Diamond", Size: 5f } old && string.Equals(old.Color, "#F259F2", StringComparison.OrdinalIgnoreCase))
+                _settings.Styles.Landmark = new RadarStyles().Landmark;
+            _settings.LandmarkLookV1 = true; _settings.Save();
+        }
         _displayRulesGen = _displayRules.Generation;
         // User-editable overlay on the baked curated landmark table (the "Landmarks" tab). Inject its
         // lookup so the landmark scan honors user edits on top of the shipped community data.
@@ -674,10 +681,11 @@ public sealed class RadarApp : IDisposable
         _tradeGems = new Pricing.TradeGemPricer(Path.Combine(ConfigDir, "trade_gem_cache.json"),
             () => _priceBook.League, () => _priceBook.ExPerDivine, () => _priceBook.ExPerChaos, Updater.Current);
         Console.WriteLine($"Hidden entities: {_hidden.Count} pattern(s); display rules: {_displayRules.Count}; known mods: {_modCatalog.Count}");
+        _recorder = new Diagnostics.AreaRecorder(new Poe2Live(new MemoryReader(process), gameStateSlot), () => _settings.RecordAreas, Path.Combine(Diagnostics.RadarLog.LogDir, "areas"));
         _api = new ApiServer(() => _state, _settings, GetNavSelection, ToggleNavTarget, ClearNavSelection,
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
                              SetAtlasHighlight, VersionJson, DiagHealthJson, _settings.ApiPort, AtlasHideoutsJson,
-                             () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format), StartUpdate);
+                             () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format), StartUpdate) { Recorder = _recorder };
         try
         {
             _tools = new Tools.ToolsHub(_settings, new MemoryReader(process), gameStateSlot, () => _priceBook.League, ShowToast, game: () => _gameHwnd);
@@ -4320,6 +4328,7 @@ public sealed class RadarApp : IDisposable
         _shutdown = true;
         _worldThread?.Join(1000);   // let the background world loop observe _shutdown and exit
         _modCatalog.Flush(); // persist any mods seen since the last debounced write
+        _recorder.Dispose();
         _replanner.Dispose();
         _api.Dispose();
         _tools?.Dispose();

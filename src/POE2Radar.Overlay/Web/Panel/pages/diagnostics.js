@@ -7,7 +7,12 @@ const mb = n => n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).to
 
 export default function diagnostics() {
   const file = h('p', { class: 'help path' }), about = h('p', { class: 'help' });
-  const show = st => { file.textContent = st?.logPath ? `${st.logPath} (${mb(st.logBytes)} of ${mb(st.logCapBytes)})` : 'The log file is not available.'; };
+  const areas = h('p', { class: 'help', 'aria-live': 'polite' }), folder = h('p', { class: 'help path' });
+  const show = st => {
+    const a = st?.areas, n = a?.files || 0, saved = n ? `${n} ${n === 1 ? 'area' : 'areas'} saved.` : 'No area saved yet.';
+    areas.textContent = a?.current ? `Recording ${a.current}. ${saved}` : saved; folder.textContent = n ? a.folder : '';
+    file.textContent = st?.logPath ? `${st.logPath} (${mb(st.logBytes)} of ${mb(st.logCapBytes)})` : 'The log file is not available.';
+  };
   const load = () => document.hidden || get('/api/diag/status').then(show, () => {});
   load(); const t = setInterval(load, 5000); onLeave(() => clearInterval(t));
   live(() => {
@@ -26,6 +31,7 @@ export default function diagnostics() {
         h('li', {}, h('p', {}, 'While the problem is happening, save the state of the radar'), snap),
         h('li', {}, h('p', {}, 'Download the file and send it to the developers'), h('a', { class: 'btn primary', href: '/api/diag/export', download: '' }, icon('download'), 'Download report'),
           h('p', { class: 'help' }, 'Your Windows user, PC name, character name and e-mails are removed from the file.')))),
+    h('section', { class: 'section' }, h('h2', {}, 'New content'), row(rowOf('recordAreas')), areas, folder),
     h('section', { class: 'section' }, h('h2', {}, 'Log of this session'), file, about),
     h('section', { class: 'section' }, h('h2', {}, 'Program'), row(rowOf('autoUpdate')), h('div', { class: 'toolbar' }, quit, h('a', { class: 'btn', href: '/classic' }, 'Open the old panel'))));
 }
