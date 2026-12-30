@@ -2,6 +2,26 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## 0.29.0 (2026-12-30)
+
+### Added
+
+- **NPC faces on the map.** An NPC with a portrait in the game's dialogue window now shows that face: Asala, Alva, Una, the Hooded One and dozens more. The rest, such as town guards, keep the game's X. To go back, pick another icon for the NPC rules under *Icons and rules*.
+- **Campaign objectives in acts 1 to 6.** Bosses, secret rooms and caches added in the 1.0 are found by the shape of their room, so the mark is there before you get close. The reward shows next to the name when there is one, like *Faridun War Cache, Artificer's Orb*.
+- **Hunt**, a button on each search of the *Market scout*, for items that sell in less than a minute. It repeats only that search every 15 seconds and stops after an hour. If it uses half of what the trade site allows, it slows down to the normal pace.
+- **Area recorder** under *Diagnostics*, off by default. It saves on your PC what each area is made of, never other players, and it helps us find new objectives after a patch.
+
+### Changed
+
+- Campaign marks are small game icons that tell you what the place is (exit, boss, reward, gem, bench, vendor) with a dark label. They replace the pink diamond, unless you had changed it.
+- The map icons match the game's patch of December 24: some were redrawn and 4 are new.
+
+### Fixed
+
+- The Atlas towers that reveal the map are marked again. Towers of the Breach league, which reveal nothing, no longer count as one.
+- The boats that open islands on the Atlas are read from their new place in the 1.0. We have not met one since the fix, so tell us if yours does not show up.
+- The price check reads the affinities on Pale Sovereign's Demand.
+
 ## 0.28.0 (2026-12-26)
 
 ### Changed

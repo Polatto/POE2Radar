@@ -71,9 +71,23 @@ public static class GameIcons
         ("transition", "Entrance"), ("stairs", "Entrance"), ("treasure", "HeistPathChest"),
     };
 
+    // The face of each NPC that has a portrait in the game (faces.txt: path, tab, icon). Guards and passers-by have none and keep the game's X.
+    private static readonly Lazy<Dictionary<string, string>> Faces = new(() =>
+    {
+        using var s = new StreamReader(typeof(GameIcons).Assembly.GetManifestResourceStream("gameicons/faces.txt")!);
+        return s.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(l => l.Split('\t'))
+            .Where(l => l.Length == 2 && Has(l[1])).ToDictionary(l => l[0], l => l[1], StringComparer.OrdinalIgnoreCase);
+    });
+
+    /// <summary>The face of an NPC, null when the game has no portrait of it. The level at the end of the path ("...Gate@20") does not count.</summary>
+    public static string? Face(string path) => Faces.Value.GetValueOrDefault(path.IndexOf('@') is > 0 and var at ? path[..at] : path);
+
+    public static bool IsFace(string icon) => icon.StartsWith("Face", StringComparison.Ordinal);
+
     /// <summary>Icon for an entity path or a tile path, or null when nothing fits (caller draws the rule's shape).</summary>
     public static string? ForPath(string path) => ByPath.GetOrAdd(path, static p =>
     {
+        if (Face(p) is { } face) return face;
         foreach (var (term, icon) in Terms) if (p.Contains(term, StringComparison.OrdinalIgnoreCase)) return icon;
         if (!p.Contains("/Terrain/", StringComparison.OrdinalIgnoreCase)) return null;
         var file = Path.GetFileNameWithoutExtension(p);
@@ -88,6 +102,7 @@ public static class GameIcons
     public static string? For(in Poe2Live.EntityDot e, string? choice)
     {
         if (choice != null) return Has(choice) ? choice : null;
+        if (e.Category == Poe2Live.EntityCategory.Npc && (!Has(e.IconId) || e.IconId.Equals("NPC", StringComparison.OrdinalIgnoreCase))) return Face(e.Metadata) ?? "NPC";
         if (Has(e.IconId)) return e.IconComplete ? Finished(e.IconId) : e.IconId;
         return e.Category switch
         {
@@ -97,7 +112,6 @@ public static class GameIcons
                 Poe2Live.Rarity.Rare => "RareMonsterAlive",
                 _ => null,                       // packs stay as small dots
             },
-            Poe2Live.EntityCategory.Npc => "NPC",
             Poe2Live.EntityCategory.Player => null,   // party or stranger is not known here
             Poe2Live.EntityCategory.Transition => "Entrance",
             Poe2Live.EntityCategory.Chest => ForPath(e.Metadata) ?? e.Rarity switch

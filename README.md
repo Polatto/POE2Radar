@@ -24,7 +24,7 @@ What changed in each version is in the [changelog](CHANGELOG.md).
 - Built-in **Map Boss** marker: endgame maps mark their boss arena tile as soon as the map loads (toggle in the dashboard). It also covers the other endgame areas opened from the atlas, such as the Breachstone *Twisted Domain* and the Delirium, Abyss and Ritual pinnacle arenas, and it re-scans for a while if the tiles were not loaded yet.
 - **Remember rares & bosses**: rare and unique monsters keep a dimmed outline marker at their last-known spot after they leave network range. A marker is cleared when the monster is seen dead, when you come back and it is gone, or when you change area. Remembered uniques can still be picked as nav targets. Dashboard switch *Remember rares & bosses*, setting `RememberRareUnique` (on by default).
 - **Toggle any feature, from the dashboard or a hotkey**: the new dashboard *Hotkeys* tab lists every on/off feature (overlay visible, terrain, monsters, HP bars, nav paths, loot/hover/ritual/runeforge values, monoliths, atlas routes, fog labels, island rumours, boat → islands, player hideouts, …) with a live switch and a key box: click it and press a combo (Ctrl/Alt/Shift + key). In-game, the key flips the feature while PoE2 is focused and a short on-screen notice confirms it ("Fog labels: OFF"). Built-in keys (F2, F3, F5–F12) can't be reused; duplicate combos are flagged. Bindings are saved as `ToggleHotkeys` in `radar_settings.json`; API `GET/POST /api/features`. New master switch *Overlay visible* (`OverlayEnabled`) hides all drawing.
-- **Market scout**: the panel's *Market scout* page keeps a list of trade site searches with the most you would pay for each. While the game is open it repeats them, one at a time and only with room to spare in the site's limit, and a small box in the game tells what showed up. It has no login, never buys and sends nothing to the game.
+- **Market scout**: the panel's *Market scout* page keeps a list of trade site searches with the most you would pay for each. While the game is open it repeats them, one at a time and only with room to spare in the site's limit, and a small box in the game tells what showed up. *Hunt* repeats a single search every 15 seconds for up to an hour. It has no login, never buys and sends nothing to the game.
 - **Terrain refresh**: the radar map now re-reads the walkable grid when it changes after load (a Breach expanding, doors opening, a grid still streaming in). Before, it was read once per area, so the map could stay incomplete.
 
 Fixes and additions so far:
@@ -108,6 +108,7 @@ Fixes and additions so far:
   **HP bars** over monsters.
 - **Tile landmarks** — static features pulled from terrain tile data (boss arenas, area
   transitions, …), shown the moment you enter an area, with community-curated friendly names.
+  Campaign objectives of acts 1 to 6 are also found by the shape of their room, with the reward when there is one.
 - **Enemy castles (still in testing)**: circles the faction-war castles other factions hold, with arrows to the nearest ones during a *Castle hunt* (from GGG's public list).
 - **Atlas overlay** — on the open Atlas, highlights and labels nodes by content/map type, draws
   off-screen arrows to tracked maps, and auto-routes: shortest-hop route lines from where you are
@@ -123,8 +124,8 @@ Fixes and additions so far:
   smoothed A* route to it: on the in-game map when it's open, or as waypoints on the world ground
   when it's closed. Multi-select (each route its own color). Auto-nav patterns (e.g. the expedition
   encounter) re-acquire their target automatically in each new zone.
-- **The game's own map icons** — whatever Path of Exile 2 marks on its map is drawn with the same art (848 icons), plus
-  skulls for rares and bosses. Each display rule can keep it, pick another game icon or use a drawn shape. Turn it off or resize
+- **The game's own map icons** — whatever Path of Exile 2 marks on its map is drawn with the same art (852 icons), plus
+  skulls for rares and bosses and the face of each NPC that has a portrait in the dialogue window. Each display rule can keep it, pick another game icon or use a drawn shape. Turn it off or resize
   it under *Map*.
 - **Customizable icons & display rules** — per-rule icon shape/color/size/opacity, editable live in
   the dashboard; drop your own `*.svg` into the `icons/` folder next to the exe to add or override

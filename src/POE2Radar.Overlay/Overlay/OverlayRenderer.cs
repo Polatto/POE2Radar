@@ -1608,13 +1608,16 @@ public sealed class OverlayRenderer : IDisposable
     /// and covers the game's own icon underneath. Returns the disc's radius, or 0 when the icon isn't available.</summary>
     private float DrawBadge(ID2D1RenderTarget rt, string name, NumVec2 p, float side, float opacity = 1f, bool gray = false)
     {
+        var face = GameIcons.IsFace(name);
+        if (face) side *= 1.4f;                       // a face needs more pixels than a symbol, and fills the disc
         if (_gameIcons!.Get(rt, name, (int)MathF.Round(side)) is null) return 0f;
-        var r = side * 0.58f;
+        var r = side * (face ? 0.5f : 0.58f);
         _bStyle!.Color = Skin.Steel.Fade(0.82f * opacity);
         rt.FillEllipse(new Ellipse(p, r, r), _bStyle);
+        if (face) DrawGameIcon(rt, name, p, side, opacity, gray);      // under the rim, which cuts it clean
         _bStyle.Color = Skin.Rivet.Fade(opacity);
         rt.DrawEllipse(new Ellipse(p, r, r), _bStyle, MathF.Max(1f, _pen!.S));
-        DrawGameIcon(rt, name, p, side, opacity, gray);
+        if (!face) DrawGameIcon(rt, name, p, side, opacity, gray);
         return r;
     }
 

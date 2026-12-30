@@ -86,10 +86,10 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   text. The palette lives in two places that must match: `Skin` here and `:root` in `Web/Panel/style.css`. Copies that can't import it:
   `WaitingPage.cs`, `PanelWindow.Background`, `Web/Panel/preview.js`, `ROUTE` in `pages/home.js`, the value colors in `RadarApp.cs`.
   The mark is drawn in `OverlayPen.Mark`, `index.html` (small drawing) and `WaitingPage.cs` (large drawing); `radar.ico` and `icon.svg` are the icon.
-- `Overlay/GameIcons.cs` — the game's own map icons (848, `Assets/GameIcons`, rebuilt after a patch by
+- `Overlay/GameIcons.cs` — the game's own map icons (852, then 87 NPC faces, `Assets/GameIcons`, rebuilt after a patch by
   `tools/game-icons/regenerate.py` from the installed game). `EntityDot.IconId` (the MinimapIcons.dat id) picks the exact art; the
   `Terms` table covers what the game leaves unmarked; `DisplayRule.Icon` overrides it (null = automatic, a name, or "none" = the
-  rule's drawn shape). Settings `gameIcons`, `gameIconScale`, `showIconLabels`. Markers draw through `OverlayRenderer.DrawMark`.
+  rule's drawn shape). An NPC with a portrait in the dialogue window draws its face (`faces.txt`: NPC path → `Face...`), the others the game's X. Settings `gameIcons`, `gameIconScale`, `showIconLabels`. Markers draw through `OverlayRenderer.DrawMark`.
 - Temple guide (`temple.*` settings): `Core/Game/Poe2Live.Temple.cs` reads the console (`Poe2Offsets.Temple`; returns null, never a
   guess, when the layout doesn't match), `TempleRules.cs` / `TemplePlanner.cs` / `TempleRoute.cs` are pure logic ported from the
   PoE2 Round Radar overlay (same tie-breaking order: keep it when editing), `RadarApp.UpdateTemple` plans on a worker task,
