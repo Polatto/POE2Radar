@@ -670,6 +670,12 @@ public sealed class RadarApp : IDisposable
                 _settings.Styles.Landmark = new RadarStyles().Landmark;
             _settings.LandmarkLookV1 = true; _settings.Save();
         }
+        if (!_settings.NpcSizeV1)
+        {
+            var rules = _displayRules.All.ToList();
+            if (DisplayRules.RetuneNpcSize(rules)) _displayRules.Replace(rules);
+            _settings.NpcSizeV1 = true; _settings.Save();
+        }
         _displayRulesGen = _displayRules.Generation;
         // User-editable overlay on the baked curated landmark table (the "Landmarks" tab). Inject its
         // lookup so the landmark scan honors user edits on top of the shipped community data.

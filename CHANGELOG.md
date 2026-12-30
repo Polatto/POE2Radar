@@ -2,6 +2,22 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## 0.29.1 (2026-12-30)
+
+### Fixed
+
+- **Campaign objectives that did not show up.** Some rooms were not recognised, such as the *Forgotten Hollow* in Deshar and the *Imperilled Merchant* in Keth. They are now marked as soon as you enter the area.
+- Asala shows her face on the Dreadnought, and so do 24 other places where a known NPC still had the X, such as Alva in the Machinarium.
+- The exit from Deshar to the Ardura Caravan is marked again.
+
+### Added
+
+- The two gate mechanisms of The Halani Gates are marked.
+
+### Changed
+
+- The NPC that walks with you is drawn smaller than the map's mechanics. If you had picked a size for it, yours stays.
+
 ## 0.29.0 (2026-12-30)
 
 ### Added

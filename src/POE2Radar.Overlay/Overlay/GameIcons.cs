@@ -76,11 +76,14 @@ public static class GameIcons
     {
         using var s = new StreamReader(typeof(GameIcons).Assembly.GetManifestResourceStream("gameicons/faces.txt")!);
         return s.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(l => l.Split('\t'))
-            .Where(l => l.Length == 2 && Has(l[1])).ToDictionary(l => l[0], l => l[1], StringComparer.OrdinalIgnoreCase);
+            .Where(l => l.Length == 2 && Has(l[1])).DistinctBy(l => Bare(l[0]), StringComparer.OrdinalIgnoreCase).ToDictionary(l => Bare(l[0]), l => l[1], StringComparer.OrdinalIgnoreCase);
     });
 
-    /// <summary>The face of an NPC, null when the game has no portrait of it. The level at the end of the path ("...Gate@20") does not count.</summary>
-    public static string? Face(string path) => Faces.Value.GetValueOrDefault(path.IndexOf('@') is > 0 and var at ? path[..at] : path);
+    /// <summary>The face of an NPC, null when the game has no portrait of it.</summary>
+    public static string? Face(string path) => Faces.Value.GetValueOrDefault(Bare(path));
+
+    /// <summary>The path without the level ("...Gate@20") and the underscores the game leaves at the end of some ("...Dreadnought_@31").</summary>
+    private static string Bare(string path) => (path.IndexOf('@') is > 0 and var at ? path[..at] : path).TrimEnd('_');
 
     public static bool IsFace(string icon) => icon.StartsWith("Face", StringComparison.Ordinal);
 

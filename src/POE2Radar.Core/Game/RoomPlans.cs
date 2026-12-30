@@ -7,8 +7,8 @@ namespace POE2Radar.Core.Game;
 /// <summary>
 /// Finds the campaign's objectives by the shape of their room, for the rooms no single tile gives away. The game builds an area out of rooms, each
 /// with a plan that says which kind of tile goes where; <c>room_plans.json.gz</c> has the plan of every room that holds an objective (built from the
-/// installed game by <c>tools/room-plans/regenerate.py</c>). A room can be turned and mirrored. ✓ 2026-12-30, two areas: every room that was there
-/// matched whole, and its point was within one grid unit of the object seen live; the ones that were not there stayed under half. Pure logic.
+/// installed game by <c>tools/room-plans/regenerate.py</c>). A room can be turned and mirrored. ✓ 2026-12-30, 15 areas of act 2: the rooms that were there
+/// scored 0.86 to 1.00, the best place for one that was not scored 0.61 (0.82 for a sister of the room that was there, see <see cref="Overlap"/>), and the point was within one grid unit of the object seen live. Pure logic.
 /// </summary>
 public static class RoomPlans
 {
@@ -18,7 +18,8 @@ public static class RoomPlans
         public bool Holds(System.Numerics.Vector2 p) => p.X >= Left && p.X <= Right && p.Y >= Top && p.Y <= Bottom;
     }
 
-    private const double Enough = 0.95;           // of the plan's weight; a neighbour room may cover a tile or two
+    private const double Enough = 0.80;           // of the plan's weight: neighbours, dunes and overlays cover some of the room's border
+    private const double Clear = 0.04;            // another place this close to the best score: no telling which
     private const int TileCells = Poe2.Terrain.TileGridCells;
     private sealed record Plan(int Act, string Room, string Label, int W, int X, int Y, int[] Cells);
     private sealed record Data(List<string>[] Tiles, Plan[] Plans);
@@ -66,7 +67,7 @@ public static class RoomPlans
             if (total <= 0 || mayLose < 0) continue;
             need.Sort((a, b) => b.Weight.CompareTo(a.Weight));
 
-            Hit? best = null; var twice = false;
+            var fits = new List<Hit>();
             for (var turn = 0; turn < 8; turn++)
             {
                 var (tw, th) = turn % 2 == 0 ? (w, h) : (h, w);
@@ -83,16 +84,24 @@ public static class RoomPlans
                             if ((lost += c.Weight) > mayLose) break;
                         }
                         if (lost > mayLose) continue;
-                        var hit = new Hit(plan.Label, plan.Room, new((ox + px) * TileCells, (oy + py) * TileCells), ox * TileCells, oy * TileCells, (ox + tw) * TileCells, (oy + th) * TileCells, 1 - (missing + lost) / total);
-                        if (best is { } b && System.Numerics.Vector2.Distance(b.Point, hit.Point) > 2 * TileCells) twice = true;   // two places fit: no telling which
-                        if (best is null || hit.Score > best.Value.Score) best = hit;
+                        fits.Add(new Hit(plan.Label, plan.Room, new((ox + px) * TileCells, (oy + py) * TileCells), ox * TileCells, oy * TileCells, (ox + tw) * TileCells, (oy + th) * TileCells, 1 - (missing + lost) / total));
                     }
             }
-            if (best is not { } found || twice) continue;
+            if (fits.Count == 0) continue;
+            var found = fits.MaxBy(f => f.Score);
+            if (fits.Exists(f => f.Score > found.Score - Clear && System.Numerics.Vector2.Distance(f.Point, found.Point) > 2 * TileCells)) continue;
             var same = hits.FindIndex(o => o.Label == found.Label && System.Numerics.Vector2.Distance(o.Point, found.Point) < 4 * TileCells);   // variants of one room
             if (same < 0) hits.Add(found); else if (found.Score > hits[same].Score) hits[same] = found;
         }
-        return hits;
+        // Two rooms never share a place: a sister room (the same one reversed) can fit well enough where the true one is.
+        return hits.Where(h => !hits.Exists(o => o.Room != h.Room && o.Score > h.Score && Overlap(o, h) > 0.5)).ToList();
+    }
+
+    /// <summary>How much of the smaller room the other one covers, 0 to 1.</summary>
+    private static double Overlap(in Hit a, in Hit b)
+    {
+        double w = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left), h = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
+        return w <= 0 || h <= 0 ? 0 : w * h / Math.Min((a.Right - a.Left) * (a.Bottom - a.Top), (b.Right - b.Left) * (b.Bottom - b.Top));
     }
 
     /// <summary>A point of the plan after the turn: 0 to 3 quarter turns, 4 to 7 the same on the mirrored plan.</summary>

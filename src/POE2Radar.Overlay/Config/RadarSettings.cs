@@ -243,6 +243,8 @@ public sealed class RadarSettings
 
     /// <summary>One-time: the pink diamond of the landmarks became a small game icon (only when it was never changed).</summary>
     public bool LandmarkLookV1 { get; set; }
+    /// <summary>One-time: the NPC that walks with you was as large as a map mechanic (only when its size was never changed).</summary>
+    public bool NpcSizeV1 { get; set; }
     // One-time guard: folds the built-in tracked-tile rules (DisplayRules.BuiltInTileRules — currently the
     // WaygateDevice waygate) into existing display_rules.json configs. Additive; set true after seeding so a
     // user who deletes the rule keeps it gone. Fresh configs get them via DisplayRules.BuildDefault.

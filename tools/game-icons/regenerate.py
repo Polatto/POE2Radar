@@ -8,7 +8,7 @@ name Poe2Live.ReadMinimapIconId reads from memory. The loot-filter shapes are le
 After the map icons come the faces of the NPCs, cut from the portraits of the dialogue window ("FaceAsala"); faces.txt says which NPC has which.
 temple.* holds the Temple Console's room and medallion art, named after the TempleRoom / TempleMedal it stands for.
 """
-import re, struct, subprocess, sys, tempfile
+import collections, json, re, struct, subprocess, sys, tempfile
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
@@ -93,7 +93,18 @@ with tempfile.TemporaryDirectory() as tmp:
         if (v := npcs.number(i, column)) < portraits.rows and "wayfarer" not in (file := portraits.text(v, 8)).lower():      # those are stones to read
             name = "Face" + re.sub(r"\W", "", file.split("/")[-1])
             art[name] = file.replace("Art/2DArt/", "Art/Textures/Interface/2D/2DArt/") + ".dds"
+            if npcs.text(i).startswith("Metadata/Terrain/") and not any(w in who[v] for w in named[i]):
+                continue                                      # an object someone talks over (Asala's map table)
             face_of[npcs.text(i)] = name
+    # The table forgets some places of a character (Alva in the Machinarium): same name, same face.
+    known = json.loads((HERE.parents[1] / "src/POE2Radar.Core/Game/entity_names.json").read_text(encoding="utf-8-sig"))
+    lower, by_name = {p.lower().rstrip("_") for p in face_of}, collections.defaultdict(collections.Counter)
+    for path, name in face_of.items():
+        if full := known.get(path.lower()):
+            by_name[full][name] += 1
+    for path, full in known.items():
+        if "/npc/" in path and path.rstrip("_") not in lower and full in by_name:
+            face_of[path] = by_name[full].most_common(1)[0][0]
     read(tmp, *art.values())
     for name, file in sorted(art.items()):
         with Image.open(Path(tmp) / Path(file).name) as dds:

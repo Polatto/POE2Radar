@@ -267,6 +267,14 @@ public sealed class DisplayRules
         },
     };
 
+    /// <summary>The NPC that walks with you ("Monsters/NPC/") was drawn as large as a map mechanic. A size the user chose stays.</summary>
+    public static bool RetuneNpcSize(List<DisplayRule> rules)
+    {
+        var n = 0;
+        foreach (var r in rules.Where(r => r.Match is ["Monsters/NPC/"] && Math.Abs(r.Size - 7f) < 0.05f)) { r.Size = 3.2f; n++; }
+        return n > 0;
+    }
+
     /// <summary>Brings a saved stock waygate rule up to date: no automatic route, and the temple's name and icon where the user hadn't
     /// picked their own. True when something changed.</summary>
     public static bool RetuneWaygate(List<DisplayRule> rules)

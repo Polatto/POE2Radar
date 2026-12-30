@@ -25,6 +25,8 @@ NAMES={"HuntingGroundsSecret":"Ritual Site","FarmlandsSecret":"Crop Circle","Mud
 "ClearfellCampsite":"Campsite","G5_3_1_SmugglersStash":"Smugglers' Stash","G5_11_CurrencyDisplay":"Currency Display","G5_11_GemCrafting":"Gem Crafting","TreasureVaultHammer":"","G6_1_OrianaEntrance":"Blocked Entrance","G6_2_Ambush":"Ambush","G6_2_WaterPriestess":"Water Priestess","G6_4_JadeAkoya":"Jade Akoya","LavaChannel":""}
 REWARDS=[("ArtificerOrb","Artificer's Orb"),("JewellersOrb","Jeweller's Orb"),("SpiritGem","Spirit Gem"),("SupportGem","Support Gem"),(r"Gem(Acquired|PickedUp)","Gem"),(r"Ring(PickedUp|Acquired)","Ring"),("RareWeapon","Rare weapon"),(r"Rune(Acquired|PickedUp)","Rune"),
 ("(Sanctum|Ultimatum)Key","Trial key"),("ReforgingHammer","Reforging Hammer"),("Flask","Flasks"),("Currency","Currency"),(r"(Defeated|Killed|RareDead|RareComplete|VampireComplete)$","Rare monster"),(r"(Chest|Looted|Reward|DropTaken|GiftTaken)","Reward")]
+# Quest objects whose icon is not named after the objective, and what to call them.
+EXTRA={"Gates_Switch":"Gate Mechanism","Gates_Switch2":"Gate Mechanism"}
 cache=Path(sys.argv[1]); cache.mkdir(parents=True,exist_ok=True)
 def read(name,folders,files,skip=""):
     f=cache/(name+".json")
@@ -34,7 +36,11 @@ def read(name,folders,files,skip=""):
     return json.loads(f.read_text(encoding="utf-8"))
 words=lambda t: re.findall(r"[A-Za-z0-9_/.\-]{3,}",t.encode("latin1").decode("utf-16le","ignore"))
 edges=lambda names: tuple(sorted({n.split("/")[-1].lower() for n in names if n.lower().endswith(".et") and "wildcard" not in n.lower()}))
-def tile_kind(t): w=words(t); return edges(w),next((x for x in w if "/" not in x and "." not in x),"")
+def mother(t):   # a variant ("Door_01a.tdt") only names the tile it dresses up: the edges and the tag are the mother's
+    w=words(t); return w[0].lower() if w and w[0].lower().endswith(".tdt") else ""
+def tile_kind(t):
+    while (m:=mother(t)): t=tiles.get(m,"")
+    w=words(t); tag=next((x for x in w if "/" not in x and "." not in x),""); return edges(w),"" if tag.lower().startswith("overlay") else tag   # an overlay replaces a plain tile once the room is built
 PIECE=re.compile(r"k (?:-?\d+ ){23}-?\d+|[snf](?: \d+)?")
 def plan(t):   # -> width, height, {(x, y): kind}; None when the file is not a plain grid
     ls=t.split("\n"); n=int(ls[1]); names=[x.strip('"') for x in ls[2:2+n]]; k0=next((i for i,l in enumerate(ls) if l.startswith("k ")),None)
@@ -72,6 +78,9 @@ with ThreadPoolExecutor(6) as pool:
     objs=dict(zip(ACTS,pool.map(lambda a: read("objects"+a,[],refs[a]),ACTS)))
     tdts=sorted({p for d in objs.values() for f,t in d.items() if f.endswith(".tst") for p in re.findall(r'"([^"]+\.tdt)"',t)}|{"Metadata/Terrain/forced_blank.tdt"}); parts=[tdts[i::10] for i in range(10)]
     tiles={k.lower():v for d in pool.map(lambda i: read(f"tiles{i}",[],parts[i]),range(10)) for k,v in d.items()}
+    for step in range(4):
+        if not (lost:=sorted({m for v in tiles.values() if (m:=mother(v)) and m not in tiles})): break
+        tiles.update((k.lower(),v) for k,v in read(f"mothers{step}",[],lost).items())
 text={}
 for f in ("clientstrings","clientstrings2"): text.update(strings(read(f,[],[f"data/balance/{f}.datc64"])[f"data/balance/{f}.datc64"]))
 PLAIN=((),""); plans=[]; kinds={PLAIN:0}   # 0 = no edge and no tag. Ground fill is not in any tile list, so the radar takes every tile it does not know for plain
@@ -79,16 +88,17 @@ for a in ACTS:
     low={k.lower():v for k,v in objs[a].items()}
     for f,t in sorted(rooms[a].items()):
         if not f.endswith(".arm") or t.count("\n")<4: continue
-        found=[]; titles=[]
+        found=[]; titles=[]; extra=[]
         for x,y,o in re.findall(r'^(\d+) (\d+) .*"(Metadata/[^"]+)" \d',t,re.M):
             q=low.get(o.lower()+".ot","")
+            if o.split("/")[-1] in EXTRA: extra.append((int(x),int(y),EXTRA[o.split("/")[-1]])); continue
             titles+=[text[k] for k in re.findall(r"ShowTitleCard\(\s*(\w+)",q) if text.get(k)]; m=re.search(r'\bicon = "(\w+Active)"',q)
             if m and "QuestChestBase" not in o: found.append((int(x),int(y),o.split("/")[-1],m[1],re.findall(r'quest_flag[a-z_0-9]* = "([^"]+)"',q)))
-        if not found or not (p:=plan(t)): continue
+        if not (found or extra) or not (p:=plan(t)): continue
         W,H,cells=p; inner={c:k for c,k in cells.items() if 0<c[0]<W-1 and 0<c[1]<H-1}   # the outer ring is shared with the next room
         if sum(1 for k in inner.values() if k!=PLAIN)<12: continue                      # too plain to tell apart
-        for x,y,o,icon,flags in found:
-            if name:=label(icon,o,titles,flags,len(found)==1):
+        for x,y,name in [(x,y,label(icon,o,titles,flags,len(found)==1)) for x,y,o,icon,flags in found]+extra:
+            if name:
                 grid=[[-1]*W for _ in range(H)]
                 for (cx,cy),k in inner.items(): grid[cy][cx]=kinds.setdefault(k,len(kinds))
                 plans.append({"act":int(a),"room":f.split("/act"+a+"/")[1].replace("/rooms/","/")[:-4],"label":name,"w":W,"x":x,"y":y,"cells":[v for r in grid for v in r]})
