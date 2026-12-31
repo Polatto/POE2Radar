@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 HERE=Path(__file__).resolve().parent; ROOT=HERE.parent.parent; BUNDLES=HERE.parent/"game-icons/node_modules/pathofexile-dat/dist/bundles.js"; ACTS="123456"
 OUT=ROOT/"src/POE2Radar.Core/Game/room_plans.json.gz"; SKIP=r"/rooms/(fills?|fillers?|\d+x\d+[^/]*|rails[^/]*|corridors?|paths?|walls?|edges?|cavern)/|\.rs$"
-# Rooms without a title card: what the icon shows, in plain words.
+# Rooms without a title card: what the icon shows, in plain words. Empty = left out: the cellars are the inside, off the walkable map; the table marks the ladders.
 NAMES={"HuntingGroundsSecret":"Ritual Site","FarmlandsSecret":"Crop Circle","MudBurrowsEggLandmark":"Devourer Eggs","GraveyardSecret":"Sarcophagus","MausoleumSecret":"Secret Room","TombWraithLandmark":"Embattled Trove",
 "G2_10_1FaridunWarCache":"Faridun War Cache","LowerTempleDistrictBeetleAmbush":"Beetle Ambush","KethSanctumOfferingEncounter":"Elemental Offering","MastodonBadlandsEffigyLandmark":"Fossilised Memorial","G2_7TitanSword":"Titan's Sword",
 "G2_8ForgottenHollow":"Forgotten Hollow","MournersPathVaseLandmark":"Shifting Vases","SandsweptMarshCorpseSecret":"Marsh Corpse","UtzaalUltimatumKeyLandmark":"Hidden Key","UtzaalGoldenIdolLandmark":"Golden Idol","SnakePitLandmark":"Snake Pit Chest",
@@ -20,13 +20,13 @@ NAMES={"HuntingGroundsSecret":"Ritual Site","FarmlandsSecret":"Crop Circle","Mud
 "G4_4_2Boss":"Navali","G4_4_2_Yama":"Boss - Yama","G4_4_2_Encounter_ValakoTribe":"Valako Tribe","G4_4_2_Encounter_TasalioTribe":"Tasalio Tribe","G4_4_2_Encounter_NgamahuTribe":"Ngamahu Tribe","G4_5_1Armoury":"Armoury","G4_5_1_Cells":"Prison Cells","G4_5_2GoddessOfJusticeLandmark":"Goddess of Justice",
 "G4_7_ImpaledKarui":"Impaled Karui","G5_1_Cannoneer":"Cannoneer","G5_1_FaustusBoat":"Faustus' Boat","G5_10_RareArcher":"Sniper","G5_10_Gate":"Estate Gate","G5_10_WineCellar":"Wine Cellar","G5_11_Bedroom":"Bedroom","G5_11_MapDevice":"Map Device Room","G5_12_SpiderAmbush":"Spider Ambush",
 "G5_12_SmugglersStash":"Smugglers' Stash","G5_12_Prisoner":"Prisoner","G5_12_VaseMonster":"Vase Storage","G5_13_Headmaster":"Headmaster","G5_13_OrianaOffice":"Oriana's Office","G5_13_Library":"Library","G5_14_Assassin":"Assassin","G5_14_Reliquary":"Reliquary","G5_16_Chest1":"Chest","G5_16_Chest2":"Chest","G5_16_Chest3":"Chest",
-"G5_2_Nun":"Nun","G5_2_CagesAmbush":"Cages","G5_2_Cellar1":"Cellar","G5_2_Cellar2":"Cellar","G5_2_Cellar3":"Cellar","G5_3_1_RafesSupplies":"Rafe's Supplies","G5_3_1_CockroachMan":"Cockroach Man","G5_3_1_StolenArt":"Stolen Art","G5_3_1_Waterwheel":"Waterwheel","G5_5_Sculptor":"Sculptor","G5_6_RareBeasts":"Rare Beasts",
+"G5_2_Nun":"Nun","G5_2_CagesAmbush":"Cages","G5_2_Cellar1":"","G5_2_Cellar2":"","G5_2_Cellar3":"","G5_3_1_RafesSupplies":"Rafe's Supplies","G5_3_1_CockroachMan":"Cockroach Man","G5_3_1_StolenArt":"Stolen Art","G5_3_1_Waterwheel":"Waterwheel","G5_5_Sculptor":"Sculptor","G5_6_RareBeasts":"Rare Beasts",
 "G5_7_StatuePuzzle":"Statue Puzzle","G5_7_Innocence":"Temple of Innocence","G5_8_1_Groundskeeper":"Groundskeeper","G5_8_1_SkeletonAmbush":"Skeleton Ambush","G5_8_2_Parasite":"Parasite Nest","G5_8_2_Sarchophagus":"Sarcophagus","G5_9_ChessBoard":"Chess Board","G5_9_RarePainter":"Painter",
 "ClearfellCampsite":"Campsite","G5_3_1_SmugglersStash":"Smugglers' Stash","G5_11_CurrencyDisplay":"Currency Display","G5_11_GemCrafting":"Gem Crafting","TreasureVaultHammer":"","G6_1_OrianaEntrance":"Blocked Entrance","G6_2_Ambush":"Ambush","G6_2_WaterPriestess":"Water Priestess","G6_4_JadeAkoya":"Jade Akoya","LavaChannel":""}
 REWARDS=[("ArtificerOrb","Artificer's Orb"),("JewellersOrb","Jeweller's Orb"),("SpiritGem","Spirit Gem"),("SupportGem","Support Gem"),(r"Gem(Acquired|PickedUp)","Gem"),(r"Ring(PickedUp|Acquired)","Ring"),("RareWeapon","Rare weapon"),(r"Rune(Acquired|PickedUp)","Rune"),
 ("(Sanctum|Ultimatum)Key","Trial key"),("ReforgingHammer","Reforging Hammer"),("Flask","Flasks"),("Currency","Currency"),(r"(Defeated|Killed|RareDead|RareComplete|VampireComplete)$","Rare monster"),(r"(Chest|Looted|Reward|DropTaken|GiftTaken)","Reward")]
-# Quest objects whose icon is not named after the objective, and what to call them.
-EXTRA={"Gates_Switch":"Gate Mechanism","Gates_Switch2":"Gate Mechanism"}
+# Objects that are an objective without an icon of their own saying so, and what to call them.
+EXTRA={"Gates_Switch":"Gate Mechanism","Gates_Switch2":"Gate Mechanism","CassiusTheWounded@0":"Survivor - Cassius the Wounded"}
 cache=Path(sys.argv[1]); cache.mkdir(parents=True,exist_ok=True)
 def read(name,folders,files,skip=""):
     f=cache/(name+".json")

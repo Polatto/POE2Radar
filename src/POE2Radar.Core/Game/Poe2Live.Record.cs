@@ -91,7 +91,7 @@ public sealed partial class Poe2Live
         var code = AreaCode(areaInstance); var act = RoomPlans.ActOf(code);
         if (act == 0 || RecordTiles(areaInstance) is not { } g) return;
         var taken = new HashSet<int>();
-        foreach (var hit in RoomPlans.Find(act, g.Width, g.Paths, g.Cells)) Place(marks, taken, hit, Curated(code, RoomPath(hit)));
+        foreach (var hit in RoomPlans.Find(act, g.Width, g.Paths, g.Cells, code)) Place(marks, taken, hit, Curated(code, RoomPath(hit)));
     }
 
     private static string RoomPath(in RoomPlans.Hit hit) => $"Metadata/Terrain/Rooms/{hit.Room}.tdt";

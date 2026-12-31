@@ -32,6 +32,7 @@ public static class LandmarkLook
         if (Zones.Value.Contains(Plain(name)) || Says("exit", "entrance", "stairs", "transition")) return new(Exit, name, detail, false);
         if (Says("no reward", "no loot")) return new(null, name, detail, false);
         if (Says("waypoint")) return new(Waypoint, name, detail, false);
+        if (Says("survivor")) return new(Person, name, detail, true);
         if (Says("boss", "arena", "rare fight", "rare monster") || detail.Length > 0 && Tile("boss", "arena")) return new(Boss, name, detail, true);
         if (Says("bench")) return new(Bench, name, detail, true);
         if (Says("vendor", "sells")) return new(Person, name, detail, true);

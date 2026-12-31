@@ -161,6 +161,9 @@
     "Metadata/Terrain/Desert/Pillars/Tall/PillarTall_StairsDown_01.tdtx:1-y:2": "Path of Mourning",
     "Metadata/Terrain/Desert/Pillars/Tops/PillarTopWide_Shrine_01.tdtx:1-y:2": "Sisters of Garukhan (10% Lightning Res)"
   },
+  "G5_2": {
+    "Metadata/Terrain/Oriath/Slums/Features/SlumsThickwall_Cv_CellarEntrance.tdt": "Cellar (Reward)"
+  },
   "G2_10_1": {
     "Metadata/Terrain/Desert/Quarry/Features/Countess.tdt": "Boss - Rashida",
     "Metadata/Terrain/Desert/Quarry/Features/MiningShaftCrane.tdtx:2-y:2": "Mawdun Mine",
