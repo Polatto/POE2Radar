@@ -185,7 +185,7 @@
     "Metadata/Terrain/Jungle/SandsweptMarsh/bossman.tdtx:4-y:4": "Foul Ritual (Level 9)",
     "Metadata/Terrain/Jungle/SandsweptMarsh/marsh_exit.tdtx:3-y:9": "Ziggurat Encampment",
     "Metadata/Terrain/Jungle/JungleExterior/SandToWater/Feature/EntranceCaravanFord_01.tdtx:4-y:4": "Mini Town",
-    "Metadata/Terrain/Jungle/JungleExterior/Fills/JungleGroundPuddle_04.tdtx:2-y:0": "Orok Campfire (Lesser Jeweller's Orb)"
+    "Metadata/Terrain/Rooms/3_1/landmark_01": "Orok Campfire (Lesser Jeweller's Orb)"
   },
   "G3_2_1": {
     "Metadata/Terrain/Jungle/JungleExterior/AreaTransitions/JungleDepths_to_ChimeralWetlands.tdtx:3-y:1": "Chimeral Wetlands",

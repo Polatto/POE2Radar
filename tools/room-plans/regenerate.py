@@ -36,8 +36,8 @@ def read(name,folders,files,skip=""):
     return json.loads(f.read_text(encoding="utf-8"))
 words=lambda t: re.findall(r"[A-Za-z0-9_/.\-]{3,}",t.encode("latin1").decode("utf-16le","ignore"))
 edges=lambda names: tuple(sorted({n.split("/")[-1].lower() for n in names if n.lower().endswith(".et") and "wildcard" not in n.lower()}))
-def mother(t):   # a variant ("Door_01a.tdt") only names the tile it dresses up: the edges and the tag are the mother's
-    w=words(t); return w[0].lower() if w and w[0].lower().endswith(".tdt") else ""
+def mother(t):   # a variant ("Door_01a.tdt") only names the tile it dresses up, after its own model (.tgt) when it has one: the edges and the tag are the mother's
+    w=words(t); w=w[1:] if w and w[0].lower().endswith(".tgt") else w; return w[0].lower() if w and w[0].lower().endswith(".tdt") else ""
 def tile_kind(t):
     while (m:=mother(t)): t=tiles.get(m,"")
     w=words(t); tag=next((x for x in w if "/" not in x and "." not in x),""); return edges(w),"" if tag.lower().startswith("overlay") else tag   # an overlay replaces a plain tile once the room is built
@@ -83,9 +83,11 @@ with ThreadPoolExecutor(6) as pool:
         tiles.update((k.lower(),v) for k,v in read(f"mothers{step}",[],lost).items())
 text={}
 for f in ("clientstrings","clientstrings2"): text.update(strings(read(f,[],[f"data/balance/{f}.datc64"])[f"data/balance/{f}.datc64"]))
+def shape(cells,W,H):   # what the map shows of a room: the league camp's tile ("missiontile") is laid as a forced blank
+    return frozenset((c,(k[0],"forcedblank" if k[1].lower()=="missiontile" else k[1].lower())) for c,k in cells.items() if 0<c[0]<W-1 and 0<c[1]<H-1)
 PLAIN=((),""); plans=[]; kinds={PLAIN:0}   # 0 = no edge and no tag. Ground fill is not in any tile list, so the radar takes every tile it does not know for plain
 for a in ACTS:
-    low={k.lower():v for k,v in objs[a].items()}
+    low={k.lower():v for k,v in objs[a].items()}; camps={shape(p[2],*p[:2]) for f,t in rooms[a].items() if f.endswith(".arm") and "missiontile" in t.lower() and (p:=plan(t))}   # the league camp every area has
     for f,t in sorted(rooms[a].items()):
         if not f.endswith(".arm") or t.count("\n")<4: continue
         found=[]; titles=[]; extra=[]
@@ -95,7 +97,9 @@ for a in ACTS:
             titles+=[text[k] for k in re.findall(r"ShowTitleCard\(\s*(\w+)",q) if text.get(k)]; m=re.search(r'\bicon = "(\w+Active)"',q)
             if m and "QuestChestBase" not in o: found.append((int(x),int(y),o.split("/")[-1],m[1],re.findall(r'quest_flag[a-z_0-9]* = "([^"]+)"',q)))
         if not (found or extra) or not (p:=plan(t)): continue
-        W,H,cells=p; inner={c:k for c,k in cells.items() if 0<c[0]<W-1 and 0<c[1]<H-1}   # the outer ring is shared with the next room
+        W,H,cells=p
+        if shape(cells,W,H) in camps: print("same as the league camp, left out:",f); continue   # Ravaged Camp: nothing on the map tells the two apart
+        inner={c:k for c,k in cells.items() if 0<c[0]<W-1 and 0<c[1]<H-1}   # the outer ring is shared with the next room
         if sum(1 for k in inner.values() if k!=PLAIN)<12: continue                      # too plain to tell apart
         for x,y,name in [(x,y,label(icon,o,titles,flags,len(found)==1)) for x,y,o,icon,flags in found]+extra:
             if name:
