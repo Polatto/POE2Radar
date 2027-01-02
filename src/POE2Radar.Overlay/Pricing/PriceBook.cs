@@ -56,9 +56,10 @@ public sealed class PriceBook
     // "Verisium" is the Expedition-2 / rune-crafting currency family (Runes of Aldur): the Alloys
     // (Mystic/Prismatic/Swift/Runic/… Alloy), Verisium, Starlit Ores, and Crests — the runeforge reward
     // pool. Without it those rewards have no price and draw no overlay label.
+    // "Forgemarks" is the Conquerors of Wraeclast crafting family: the Irons, Hides, Golds, Bloodvials and Sanguar items.
     private static readonly string[] ExchangeTypes =
         { "Currency", "Runes", "Fragments", "Essences", "Expedition", "Verisium", "Breach", "Ritual",
-          "Delirium", "UncutGems", "Abyss", "SoulCores", "LineageSupportGems", "Idols" };
+          "Delirium", "UncutGems", "Abyss", "SoulCores", "LineageSupportGems", "Idols", "Forgemarks" };
 
     private const string NinjaExchange = "https://poe.ninja/poe2/api/economy/exchange/current/overview";
     private const string NinjaStashItem = "https://poe.ninja/poe2/api/economy/stash/current/item/overview";
@@ -429,7 +430,9 @@ public sealed class PriceBook
             _byArt = new Dictionary<string, PricedItem>(dto.ByArt, StringComparer.OrdinalIgnoreCase);
             _byName = new Dictionary<string, PricedItem>(dto.ByName, StringComparer.OrdinalIgnoreCase);
             _league = dto.League;
-            _lastFetchUtc = dto.FetchedUtc;
+            // A cache saved before a type was added to the list has no price for it: fetch now instead of waiting for the next refresh.
+            var saved = _byName.Values.Select(p => p.Category).ToHashSet();
+            _lastFetchUtc = ExchangeTypes.All(saved.Contains) ? dto.FetchedUtc : DateTime.MinValue;
             if (dto.ExPerDivine > 0) ExPerDivine = dto.ExPerDivine;
             if (dto.ExPerChaos > 0) ExPerChaos = dto.ExPerChaos;
             Status = $"cache: {ItemCount} entries for '{_league}'";

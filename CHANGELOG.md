@@ -2,6 +2,22 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
 
+## 0.30.0 (2027-01-02)
+
+### Added
+
+- **Battle guide.** Open a battle on the Atlas and a card beside it tells you which troops to place and how many, like *Place 45 Seraph of Blind Devotion*. It picks the least power that lets you in, because players found that enemy power follows the size of your last armies, and it prefers the troop that dies least against that enemy. Troops that come back after dying, such as the Execratus Poleaxe, come first. It is meant for players who kill the enemy army themselves. It reads your reserve from the game, so you don't need to open the army window. We only tested it with the Ezomytes, so tell us if a number looks wrong with the Karui or the Maraketh. Turn it off under *Atlas*, *Appearance*.
+- **Prices for the league's crafting items**: the Irons, Hides, Golds, Bloodvials and the Sanguar items. For prices on the ground there is a new type to tick, *Forgemarks & Bloodmarks*, under *Prices*.
+- **More campaign objectives are marked**, such as the cellar ladders in the Slums of Theopolis, the Survivor in the Grand Arena, Toxic Bloom in the Chimeral Wetlands, the boss and the Hidden Key in Utzaal, and the shipwreck in Kedge Bay.
+
+### Changed
+
+- NPCs without a portrait, such as town guards, show a silhouette instead of the game's X.
+
+### Fixed
+
+- The Jungle Ruins no longer show a Ravaged Camp, and the Apex of Filth no longer shows Golden Idols that are not there.
+
 ## 0.29.1 (2026-12-30)
 
 ### Fixed

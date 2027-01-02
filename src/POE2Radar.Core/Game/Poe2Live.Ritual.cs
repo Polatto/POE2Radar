@@ -76,9 +76,9 @@ public sealed partial class Poe2Live
     }
 
     /// <summary>The visible direct child with this element name, or 0.</summary>
-    private nint NamedChild(nint el, string name)
+    private nint NamedChild(nint el, string name, int most = 64)
     {
-        if (!ChildSpan(el, out var f, out var n) || n > 64) return 0;
+        if (el == 0 || !ChildSpan(el, out var f, out var n) || n > most) return 0;
         for (long i = 0; i < n; i++)
             if (Ptr(f + (nint)(i * 8)) is var c && UiVisible(c) && ReadStdWString(c + Poe2.UiElement.Name) == name) return c;
         return 0;

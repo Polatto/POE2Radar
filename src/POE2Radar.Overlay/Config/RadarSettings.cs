@@ -172,6 +172,7 @@ public sealed class RadarSettings
     public bool AtlasShowCastles { get; set; } = true;
     // Castle hunt: only while on do the nearest ones get an arrow (AtlasCastleArrows says how many). The circles do not depend on it.
     public bool AtlasCastleHunt { get; set; }
+    public bool BattleGuide { get; set; } = true;   // the smallest army to place, beside a battle window of the Atlas
     public int AtlasCastleArrows { get; set; } = 3;
     // "" = read it from the castles on the Atlas; else Ezomyte, Karui or Maraketh.
     public string AtlasCastleFaction { get; set; } = "";
@@ -712,7 +713,7 @@ public sealed class GroundItemSettings
     public List<string> Categories { get; set; } = new()
     {
         "Uniques", "Currency", "Runes", "SoulCores", "Essences", "Fragments",
-        "UncutGems", "Delirium", "Tablets", "Idols", "Abyss", "Ritual",
+        "UncutGems", "Delirium", "Tablets", "Idols", "Abyss", "Ritual", "Forgemarks",
     };
 }
 

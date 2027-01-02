@@ -748,6 +748,7 @@ internal static class DashboardHtml
               <span class="chip" data-gicat="Ritual">Ritual</span>
               <span class="chip" data-gicat="Breach">Breach</span>
               <span class="chip" data-gicat="Expedition">Expedition</span>
+              <span class="chip" data-gicat="Forgemarks">Forgemarks</span>
             </div>
             <div class="row"><div class="rl hint-row">Minimum value to show, per bucket (Ex) &mdash; drops below the floor are hidden:</div></div>
             <div class="row"><div class="rl">Uniques min<small>hide uniques under this (Ex)</small></div>

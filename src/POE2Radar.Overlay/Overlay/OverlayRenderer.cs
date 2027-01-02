@@ -131,6 +131,7 @@ public sealed class OverlayRenderer : IDisposable
                 DrawMonolithPanel(rt, ctx);            // nearby-monolith reward list (screen-space)
                 DrawExpeditionPanel(rt, ctx);          // Grand Expedition plan order + totals (screen-space, left)
                 if (ctx.ExchangeGuide is { } exchange) DrawExchangeGuide(ctx, exchange);
+                if (ctx.ArmyGuide is { } army) DrawArmyGuide(ctx, army);
             }
             if (ctx.Active && ctx.Toast is { Length: > 0 } toast) DrawToast(rt, ctx, toast);
         }
@@ -1082,6 +1083,13 @@ public sealed class OverlayRenderer : IDisposable
         float k = ctx.WindowHeight / 1079f, w = pen.U(352), right = view.Window.X + view.Window.W - pen.U(14);   // its rect has empty margins
         if (right + w <= ctx.WindowWidth - 662f * k) DrawGuidePanel(view.Lines, MathF.Round(right), MathF.Round(270f * k), w);   // 662 = the inventory
         else DrawGuidePanel(view.Lines, MathF.Round(view.Window.X + (view.Window.W - pen.U(520)) * 0.5f), pen.U(4), pen.U(520));
+    }
+
+    /// <summary>The army to place, right of the battle window (left of it without room).</summary>
+    private void DrawArmyGuide(RenderContext ctx, ArmyGuideView v)
+    {
+        var pen = _pen!; float w = pen.U(352), x = v.Window.X + v.Window.W + pen.U(8);
+        DrawGuidePanel(v.Lines, MathF.Round(x + w <= ctx.WindowWidth ? x : MathF.Max(4f, v.Window.X - w - pen.U(8))), MathF.Round(v.Window.Y), w);
     }
 
     private void DrawGuidePanel(IReadOnlyList<TempleLine> lines, float x, float y, float w)

@@ -110,6 +110,8 @@ Fixes and additions so far:
   transitions, …), shown the moment you enter an area, with community-curated friendly names.
   Campaign objectives of acts 1 to 6 are also found by the shape of their room, with the reward when there is one.
 - **Enemy castles (still in testing)**: circles the faction-war castles other factions hold, with arrows to the nearest ones during a *Castle hunt* (from GGG's public list).
+- **Battle guide**: with a battle open on the Atlas, tells which troops to place and how many: the least power that lets you in, with the troop that dies
+  least against that enemy. Troops, numbers and your reserve are read from memory (dashboard *Atlas* page, *Battle guide*).
 - **Atlas overlay** — on the open Atlas, highlights and labels nodes by content/map type, draws
   off-screen arrows to tracked maps, and auto-routes: shortest-hop route lines from where you are
   to every tracked tile, with hop counts. Track boss tiers (Deadly, Twinned, …), special maps

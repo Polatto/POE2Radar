@@ -99,6 +99,7 @@ public sealed class RadarApp : IDisposable
 
     // ── Currency Exchange guide: built on the world thread, read by the render thread (null = closed). ──
     private volatile ExchangeGuideView? _exchangeGuide;
+    private volatile ArmyGuideView? _armyGuide;
     private readonly Pricing.ExchangeFeed _exchangeFeed = new();       // GGG's public averages of the last hour
     private readonly Dictionary<(string Want, string Have), (double Best, DateTime At)> _exchangeSeen = new();   // best orders of the pairs opened lately. World thread.
 
@@ -2284,6 +2285,7 @@ public sealed class RadarApp : IDisposable
             ExpeditionDetail: ExpeditionPlannerSettings.DetailHeld,
             ShowMonolithPanel: _settings.Monoliths.ShowPanel,
             MonolithPanelCollapsed: _settings.Monoliths.PanelCollapsed,
+            ArmyGuide: _armyGuide,
             ExchangeGuide: _exchangeGuide,
             Temple: _templeView,
             PriceText: _priceBook.Format,
@@ -2431,6 +2433,7 @@ public sealed class RadarApp : IDisposable
         // Currency Exchange (Kalguur market) order book — cheap when the panel is closed (the reader returns
         // Book.Closed without resolving). Publishes _exchangeGuide.
         UpdateCurrencyExchange(inGameState, areaInstance);
+        _armyGuide = _settings.BattleGuide && _live.ReadBattle(inGameState, _window.Width, _window.Height) is { } battle ? ArmyGuide.Build(battle) : null;
         UpdateTemple(inGameState);
 
         // Loot-tag value chips — throttled, invisible-subtree-pruned UI scan; matches tag text → price.
@@ -2699,6 +2702,7 @@ public sealed class RadarApp : IDisposable
             "Expedition" => "Expedition",
             "Verisium"   => "Verisium",
             "Idols"      => "Idols",
+            "Forgemarks" => "Forgemarks",
             "LineageSupportGems" => "Gems",
             _ => "Other",
         };

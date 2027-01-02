@@ -329,6 +329,7 @@ public sealed record RenderContext(
     ExpeditionPlanView? ExpeditionPlan = null,
     // The planner's "details" hold key is down → every remnant shows its full details (not just the nearest one).
     bool ExpeditionDetail = false,
+    ArmyGuideView? ArmyGuide = null,           // the smallest army to place, while a battle window of the Atlas is open
     ExchangeGuideView? ExchangeGuide = null,   // which currency to trade in, while the Currency Exchange is open
     // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
     TempleGuideView? Temple = null,

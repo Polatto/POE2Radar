@@ -78,7 +78,7 @@ public sealed partial class TradeSite : IDisposable
 {
     private const string Ggg = "https://www.pathofexile.com", Ninja = "https://poe.ninja";
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(1.5), CacheFor = TimeSpan.FromMinutes(5), DataFor = TimeSpan.FromHours(12), PricesFor = TimeSpan.FromMinutes(31);
-    private static readonly HashSet<string> NinjaTypes = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores", "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium"];
+    private static readonly HashSet<string> NinjaTypes = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores", "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "Forgemarks"];
 
     private readonly HttpClient _http;
     private readonly string _dir;

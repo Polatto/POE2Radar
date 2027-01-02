@@ -555,6 +555,23 @@ public static class Poe2
         public const double BaseResH = 1600.0;
     }
 
+    /// <summary>Battle window of Conquerors of Wraeclast on the World screen (<c>Poe2Live.ReadBattle</c>). ✓ live 2027-01-02: the Desert Forum battle, 8 enemy
+    /// slots, 1 of the player's and 9 kinds in stock, every number equal to the screen.</summary>
+    public static class Battle
+    {
+        public const string WorldScreen = "WorldScreen", FactionLabel = "conquerors_faction", ArmyParent = "conquerors_unit_comp_parent", Army = "conquerors_unit_comp_w_manage_button";
+        public const string RequiredArt = "Conquerors/MissonRequiredBg.dds", PowerArt = "Conquerors/IconPower.dds";   // "Misson" is the game's spelling
+        public const string EnemySlotsArt = "Conquerors/CompositionEnemyBg.dds", SlotsArt = "Conquerors/CompositionBg.dds";
+        public const int Art = 0x240;            // ptr; +8 → UTF-16 path of the element's art
+        public const int PortraitTroop = 0x2D8;  // ConquerorsTroopTypes row
+        public const int PortraitCount = 0x2E8;  // int
+        public const int ArmyStock = 0x338;      // on Army: ptr to the box with the supplies (+0x04) and the stock
+        public const int StockVec = 0x38, StockStride = 0x18, StockCount = 0x10;   // StdVector of { troop row, table, int count }
+        // ConquerorsTroopTypes row (packed, 310 bytes): name, traits and tags as (count, ptr to 16-byte row refs), ConquerorsUnitTypes row, power, veterancy row
+        public const int TroopName = 0x1D, TroopTraits = 0x2D, TroopUnit = 0x3D, TroopPower = 0x4D, TroopTags = 0xDD, TroopRank = 0xED;
+        public const int UnitLife = 0x1C, UnitDamage = 0x20;
+    }
+
     /// <summary>"Runeshape Combinations" reward panel (rune-crafting league mechanic). The panel is found
     /// by a UI-FLAGS-FINGERPRINT walk with backtracking from GameUi (= <see cref="InGameState.UiRoot"/>,
     /// the UiRootStruct the game treats as a UiElement) — child indices drift per patch/restart, the Flags

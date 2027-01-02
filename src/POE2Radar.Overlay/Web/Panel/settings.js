@@ -60,7 +60,7 @@ export const PAGES = [
   {
     id: 'atlas', title: 'Atlas', icon: 'atlas', group: 2, lead: 'What to highlight and where to draw routes on the Atlas.',
     tabs: [['maps', 'Maps'], ['appearance', 'Appearance'], ['colors', 'Color groups'], ['hideouts', 'Hideouts']],
-    keywords: 'citadel tower boss highlight arrow route color group castle faction conquerors siege',
+    keywords: 'citadel tower boss highlight arrow route color group castle faction conquerors siege battle troops army power',
     sections: [
       { tab: 'appearance', title: 'Routes', rows: [
         { path: 'atlasShowRoute', name: 'Draw routes', help: 'The F10 route and the automatic ones.' },
@@ -74,6 +74,9 @@ export const PAGES = [
         { path: 'atlasCastleArrows', ...num(0, 100, 1), name: 'Arrows during a hunt', help: 'How many castles get an arrow, counted from the maps you can already open.' },
         { path: 'atlasCastleFaction', kind: 'select', name: 'My faction', help: 'Read from the castles your faction holds, once you look at one on the Atlas. Until then every castle is marked. Or pick it here.',
           options: [['', 'Read from the Atlas'], ['Ezomyte', 'Ezomyte'], ['Karui', 'Karui'], ['Maraketh', 'Maraketh']] },
+      ] },
+      { tab: 'appearance', title: 'Battles', rows: [
+        { path: 'battleGuide', name: 'Battle guide', help: 'With a battle open on the Atlas, tells you which troops to place and how many: the least power that lets you in, with the troop that dies least.' },
       ] },
       { tab: 'appearance', title: 'What stays visible', rows: [
         { path: 'atlasHideCompleted', name: 'Hide completed maps' },
@@ -205,7 +208,7 @@ export const PAGES = [
         { path: 'groundItems.highlightMinEx', ...num(0, 100000, 1, EX), name: 'Highlight from' },
         { path: 'groundItems.categories', kind: 'chips', name: 'Types priced on the ground',
           options: [['Uniques', 'Uniques'], ['Currency', 'Currency'], ['Runes', 'Runes'], ['SoulCores', 'Soul Cores'], ['UncutGems', 'Uncut Gems'], ['Essences', 'Essences'], ['Fragments', 'Fragments'],
-            ['Tablets', 'Tablets'], ['Delirium', 'Delirium'], ['Idols', 'Idols'], ['Abyss', 'Abyss'], ['Ritual', 'Ritual'], ['Breach', 'Breach'], ['Expedition', 'Expedition']] },
+            ['Tablets', 'Tablets'], ['Delirium', 'Delirium'], ['Idols', 'Idols'], ['Abyss', 'Abyss'], ['Ritual', 'Ritual'], ['Breach', 'Breach'], ['Expedition', 'Expedition'], ['Forgemarks', 'Forgemarks & Bloodmarks']] },
       ] },
       { title: 'With the mouse on an item', rows: [
         { path: 'hoverPrice.enabled', name: 'Price on hover', help: 'In the inventory, the stash, vendors and rewards.' },

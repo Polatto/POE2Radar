@@ -90,6 +90,9 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   `tools/game-icons/regenerate.py` from the installed game). `EntityDot.IconId` (the MinimapIcons.dat id) picks the exact art; the
   `Terms` table covers what the game leaves unmarked; `DisplayRule.Icon` overrides it (null = automatic, a name, or "none" = the
   rule's drawn shape). An NPC with a portrait in the dialogue window draws its face (`faces.txt`: NPC path → `Face...`), the others a silhouette (`FacePerson`, drawn by the script); the game's X stays in the picker. Settings `gameIcons`, `gameIconScale`, `showIconLabels`. Markers draw through `OverlayRenderer.DrawMark`.
+- Battle guide (`battleGuide` setting): `Core/Game/Poe2Live.Battle.cs` reads the open battle window and the player's stock (`Poe2Offsets.Battle`; windows
+  found by element name and art, troop numbers from the game's live `ConquerorsTroopTypes` rows, null when something doesn't match), `ArmyAdvisor.cs` is the
+  pure rule (least power that gets in, toughest troop first), `Overlay/ArmyGuide.cs` the words.
 - Temple guide (`temple.*` settings): `Core/Game/Poe2Live.Temple.cs` reads the console (`Poe2Offsets.Temple`; returns null, never a
   guess, when the layout doesn't match), `TempleRules.cs` / `TemplePlanner.cs` / `TempleRoute.cs` are pure logic ported from the
   PoE2 Round Radar overlay (same tie-breaking order: keep it when editing), `RadarApp.UpdateTemple` plans on a worker task,
